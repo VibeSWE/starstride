@@ -71,6 +71,18 @@
       "stat_modifiers": { "speed_mult": 0.98, "boost_mult": 0.97, "charge_mult": 1.08, "glide_mult": 1.0, "turn_mult": 1.0, "weight_mult": 1.04 },
       "signature_ability": "overclock",
       "bio": "A clockwork helper whose key spins faster the closer the finish line gets."
+    },
+    {
+      "id": "mr_flying_jelly_bean",
+      "name": "Mr. Flying Jelly Bean",
+      "title": "Sir Confection of the Skies",
+      "model": "models/characters/mr_flying_jelly_bean.glb",
+      "primary_color": [1.0, 0.36, 0.7],
+      "accent_color": [1.0, 0.8, 0.22],
+      "favorite_machine": "sky_chariot",
+      "stat_modifiers": { "speed_mult": 0.99, "boost_mult": 1.03, "charge_mult": 0.95, "glide_mult": 1.07, "turn_mult": 1.01, "weight_mult": 0.95 },
+      "signature_ability": "sugar_flutter",
+      "bio": "A rainbow jelly bean of impeccable breeding who tips his top hat mid-glide and has never once let the wind ruffle his mustache."
     }
   ]
 }

@@ -40,9 +40,10 @@ The runtime loads scene 0 of each catalog model. From the repository root, regen
 python3 tools/generate_characters_and_machines.py
 python3 tools/generate_maps.py
 python3 tools/generate_items.py
+blender --background --python tools/generate_mr_flying_jelly_bean.py
 ```
 
-- `machines.json` and `characters.json` describe 8 machines and 6 riders. Rider multipliers apply before collected patch deltas. Switch machines with Tab and riders with C.
+- `machines.json` and `characters.json` describe 8 machines and 7 riders (including Blender-authored `mr_flying_jelly_bean`). Rider multipliers apply before collected patch deltas. Switch machines with Tab and riders with C.
 - `tracks.json` supplies spawn transforms, arena bounds, trigger sizes and pickup categories for 4 Air Ride circuits and the Sunport Trial arena. M cycles all 5 maps and clears the loadout.
 - `items.json` contains 23 models across 11 stat patches, 4 breakable boxes and 8 equippable abilities. Box loot tables determine the type and number of rewards.
 

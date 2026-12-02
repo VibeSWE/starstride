@@ -348,8 +348,9 @@ mod tests {
                 data.characters.len(),
                 data.tracks.len()
             ),
-            (8, 6, 5)
+            (8, 7, 5)
         );
+        assert!(data.character_by_id("mr_flying_jelly_bean").is_some());
         assert_eq!(
             (
                 data.items.stat_patches.len(),

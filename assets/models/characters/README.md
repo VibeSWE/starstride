@@ -1,9 +1,10 @@
 # Character 3D Models
 
 One `.glb` per rider, matching the `"model"` path in `assets/data/characters.json`
-(`pip.glb`, `nimba.glb`, `blitz.glb`, `bolder.glb`, `vesper.glb`, `tock.glb`).
+(`pip.glb`, `nimba.glb`, `blitz.glb`, `bolder.glb`, `vesper.glb`, `tock.glb`,
+`mr_flying_jelly_bean.glb`).
 
-The files in this folder are generated, low-poly placeholders:
+Most files in this folder are generated, low-poly placeholders:
 
 ```bash
 python3 tools/generate_characters_and_machines.py
@@ -14,6 +15,23 @@ character model from the colors in the data files, then validates each `.glb`.
 It overwrites these files, so save a hand-made replacement under the same name
 only once you no longer want the generated version (or remove that id from the
 script's `CHARACTER_BUILDERS` table and stop running it for that rider).
+
+## Blender-authored riders
+
+Ids listed in the script's `BLENDER_AUTHORED_CHARACTERS` set (currently
+`mr_flying_jelly_bean`, built by `tools/generate_mr_flying_jelly_bean.py`) are
+modelled in Blender instead. For those riders the script:
+
+- never overwrites an existing hand-authored `.glb`; it only validates it
+  (container and accessor integrity, embedded buffers and images, no mesh
+  compression extensions, origin between the feet, 0.4-1.6 m tall in world
+  space) and fails the run if the file is broken;
+- writes a procedural stand-in only when the file is missing, so the game still
+  boots; a stand-in is recognised by its `asset.generator` string and is
+  replaced as soon as the Blender export is saved over it.
+
+Blender exports may use node transforms, UVs, textures, skins and extra root
+nodes; the node-layout rules under Conventions apply to generated files only.
 
 ## Conventions
 
@@ -39,3 +57,4 @@ script's `CHARACTER_BUILDERS` table and stop running it for that rider).
 | `bolder.glb` | Bolder | Faceted rock golem, glowing crystal crest, big fists |
 | `vesper.glb` | Vesper | Tall bat ears, glowing visor band, collar and cape |
 | `tock.glb` | Tock | Barrel robot, face screen, antenna bulb, wind-up key |
+| `mr_flying_jelly_bean.glb` | Mr. Flying Jelly Bean | Rainbow jelly bean, top hat, curled mustache, feathered wings (Blender-authored) |

@@ -8,7 +8,7 @@ An original 3D arcade hover-racer inspired by *Kirby Air Ride*, built with **Rus
 - **Native + WebAssembly from one codebase:** Compiles cleanly to desktop and `wasm32-unknown-unknown` (WebGL2/WebGPU via Bevy + Trunk).
 - **Asset-first, human-editable pipeline:** Swap 3D `.glb` models, audio, and machine/track stats in `assets/` without touching Rust code. Missing `.glb` files automatically fall back to procedural placeholder geometry.
 
-Choose among 8 machines, 6 riders, and 5 maps. Four Air Ride circuits lead into Sunport Trial, a City Trial arena with parked machines and breakable caches. The 23-item catalog contains 11 stat patches, 4 boxes, and 8 abilities.
+Choose among 8 machines, 7 riders (including Mr. Flying Jelly Bean), and 5 maps. Four Air Ride circuits lead into Sunport Trial, a City Trial arena with parked machines and breakable caches. The 23-item catalog contains 11 stat patches, 4 boxes, and 8 abilities.
 
 ## Controls
 
@@ -86,7 +86,7 @@ Trunk.toml            # Browser dev server & build config
 
 ## Modifying Assets Without Touching Code
 
-Regenerate the shipped models with the three Python scripts in `tools/`: `generate_characters_and_machines.py`, `generate_maps.py`, and `generate_items.py`. See [docs/ASSET_PIPELINE.md](docs/ASSET_PIPELINE.md) for Blender export rules and JSON stat definitions.
+Regenerate the shipped models with the scripts in `tools/`: `generate_characters_and_machines.py`, `generate_maps.py`, `generate_items.py`, and `blender --background --python tools/generate_mr_flying_jelly_bean.py`. See [docs/ASSET_PIPELINE.md](docs/ASSET_PIPELINE.md) for Blender export rules and JSON stat definitions.
 
 ## License
 

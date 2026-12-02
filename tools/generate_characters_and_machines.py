@@ -9,6 +9,11 @@ Pure standard library (struct, json, math, pathlib). Reads
 and writes one glTF 2.0 binary per entry to the path in its "model" field
 (relative to assets/). Every file is then re-read and validated.
 
+Riders listed in BLENDER_AUTHORED_CHARACTERS are modelled by hand (each has its
+own tools/generate_<id>.py Blender script). Their .glb is never overwritten
+here: when the file exists it is only validated, and when it is missing a
+procedural stand-in is written so the game still boots.
+
 Conventions: right-handed, +Y up, -Z forward, meters.
   * Machines   ~2 m long, origin at the centre of the underside.
   * Characters ~0.9 m tall, origin between the feet.
@@ -710,6 +715,42 @@ def build_tock(m, spec):
     m.add("feet", "accent", both(tf(revolve([(0.09, 0.0), (0.07, 0.13)], 10), pos=(0.11, 0, -0.02))), 35)
 
 
+RAINBOW = [
+    [0.58, 0.36, 0.95],
+    [0.22, 0.56, 1.0],
+    [0.25, 0.85, 0.45],
+    [1.0, 0.86, 0.2],
+    [1.0, 0.55, 0.15],
+    [1.0, 0.25, 0.32],
+]
+
+
+def build_mr_flying_jelly_bean(m, spec):
+    """Procedural stand-in, used only while the Blender-authored model is absent."""
+    c, r = (0, 0.4, 0), (0.24, 0.32, 0.22)
+    steps = 3
+    for i, color in enumerate(RAINBOW):
+        m.materials[f"rainbow_{i}"] = mat(color, 0.0, 0.3)
+        angles = [math.pi * (i + k / steps) / len(RAINBOW) for k in range(steps + 1)]
+        profile = [(max(math.sin(a), 0.0) if 0 < a < math.pi - 1e-9 else 0.0, -math.cos(a)) for a in angles]
+        m.add(f"body_band_{i}", f"rainbow_{i}", tf(revolve(profile, 18), scale=r, pos=c), 50)
+    m.materials["eye"] = mat([0.05, 0.48, 1.0], 0.0, 0.18)
+    add_eyes(m, 0.085, 0.47, c, r, (0.036, 0.07, 0.02))
+    for side in (-1, 1):
+        z = front_z(0.065, 0.36, c, r) - 0.012
+        m.add("mustache", "white", tf(ellipsoid(0.075, 0.022, 0.022, 10, 6), rot=(0, 0, 22 * side), pos=(side * 0.065, 0.36, z)))
+        m.add("mustache", "white", tf(ellipsoid(0.03, 0.02, 0.018, 8, 4), rot=(0, 0, 60 * side), pos=(side * 0.14, 0.4, z + 0.03)))
+    add_limbs(m, 0.11, (0.085, 0.05, 0.13), "trim", (0.27, 0.34, -0.03), 0.055, "white")
+    hat = dict(rot=(-6, 0, 8), pos=(0.02, 0.69, 0))
+    m.add("hat_brim", "trim", tf(revolve([(0.18, 0.0), (0.18, 0.02)], 16), **hat), 35)
+    m.add("hat_crown", "trim", tf(revolve([(0.11, 0.02), (0.12, 0.2)], 16), **hat), 35)
+    m.add("hat_band", "accent", tf(revolve([(0.115, 0.03), (0.117, 0.07)], 16), **hat), 35)
+    upper = wing([(0.16, 0.44, 0.08, 0.22, 0.04), (0.42, 0.64, 0.12, 0.34, 0.03), (0.66, 0.6, 0.28, 0.4, 0.01)])
+    lower = wing([(0.16, 0.38, 0.1, 0.22, 0.035), (0.36, 0.46, 0.16, 0.34, 0.025), (0.52, 0.4, 0.3, 0.4, 0.01)])
+    m.add("wings", "white", both(upper + lower), 25)
+    m.add("wing_tips", "glow", both(tf(ellipsoid(0.03, 0.03, 0.03, 8, 4), pos=(0.66, 0.6, 0.34))))
+
+
 def build_generic_character(m, spec):
     """Fallback for character ids without a bespoke builder."""
     c, r = (0, 0.4, 0), (0.28, 0.3, 0.27)
@@ -726,7 +767,13 @@ CHARACTER_BUILDERS = {
     "bolder": build_bolder,
     "vesper": build_vesper,
     "tock": build_tock,
+    "mr_flying_jelly_bean": build_mr_flying_jelly_bean,
 }
+
+# Riders whose .glb is authored in Blender (tools/generate_<id>.py). This script
+# preserves and validates such a file; the builder above is only a stand-in for
+# a missing file, and a stand-in this script wrote earlier is refreshed as usual.
+BLENDER_AUTHORED_CHARACTERS = {"mr_flying_jelly_bean"}
 
 # --------------------------------------------------------------------------
 # Validation.
@@ -798,6 +845,183 @@ def validate_glb(data):
 
 
 # --------------------------------------------------------------------------
+# Validation of externally authored (Blender) models. Exporters are free to use
+# node transforms, extra attributes, skins, textures and several root nodes, so
+# this checks integrity and the Starstride conventions rather than exact layout.
+# --------------------------------------------------------------------------
+
+ANY_COMPONENT = {5120: ("b", 1), 5121: ("B", 1), 5122: ("h", 2), 5123: ("H", 2), 5125: ("I", 4), 5126: ("f", 4)}
+ANY_WIDTH = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT2": 4, "MAT3": 9, "MAT4": 16}
+UNSUPPORTED_EXTENSIONS = {"KHR_draco_mesh_compression", "EXT_meshopt_compression", "KHR_mesh_quantization", "KHR_texture_basisu"}
+WEB_IMAGE_TYPES = {"image/png"}
+CHARACTER_HEIGHT = (0.4, 1.6)  # metres; riders are nominally ~0.9 m tall
+CHARACTER_SPAN = 2.5  # metres; widest allowed footprint, wings included
+MAX_AUTHORED_TRIANGLES = 60000
+MAX_AUTHORED_BYTES = 4 * 1024 * 1024
+
+
+def split_glb(data):
+    """Return (gltf_dict, bin_chunk) of a GLB container, raising ValueError if malformed."""
+    if len(data) < 20 or data[:4] != b"glTF":
+        raise ValueError("missing glTF magic")
+    version, total = struct.unpack_from("<II", data, 4)
+    if version != 2:
+        raise ValueError(f"container version {version} != 2")
+    if total != len(data):
+        raise ValueError(f"header length {total} != file size {len(data)}")
+    chunks, offset = [], 12
+    while offset < total:
+        if offset + 8 > total:
+            raise ValueError("truncated chunk header")
+        length, kind = struct.unpack_from("<I4s", data, offset)
+        if offset + 8 + length > total:
+            raise ValueError("chunk overruns file")
+        chunks.append((kind, data[offset + 8 : offset + 8 + length]))
+        offset += 8 + length + (-length % 4)
+    if not chunks or chunks[0][0] != b"JSON":
+        raise ValueError("first chunk is not JSON")
+    blob = next((body for kind, body in chunks[1:] if kind == b"BIN\x00"), b"")
+    return json.loads(chunks[0][1].decode("utf-8")), blob
+
+
+def glb_generator(data):
+    """asset.generator of a GLB, or None when the file cannot be parsed."""
+    try:
+        return split_glb(data)[0].get("asset", {}).get("generator")
+    except (ValueError, KeyError, AttributeError, struct.error):
+        return None
+
+
+def node_matrix(node):
+    """Local transform of a glTF node as a row-major 4x4."""
+    if "matrix" in node:
+        m = node["matrix"]
+        return [[m[c * 4 + r] for c in range(4)] for r in range(4)]
+    t = node.get("translation", (0.0, 0.0, 0.0))
+    x, y, z, w = node.get("rotation", (0.0, 0.0, 0.0, 1.0))
+    s = node.get("scale", (1.0, 1.0, 1.0))
+    rot = [
+        [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+        [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+        [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
+    ]
+    return [[rot[r][0] * s[0], rot[r][1] * s[1], rot[r][2] * s[2], t[r]] for r in range(3)] + [[0.0, 0.0, 0.0, 1.0]]
+
+
+def matmul(a, b):
+    return [[sum(a[r][k] * b[k][c] for k in range(4)) for c in range(4)] for r in range(4)]
+
+
+def validate_authored_glb(data):
+    """Validate a hand/Blender-authored character GLB.
+
+    Returns (triangles, bbox_min, bbox_max, warnings) with the bounding box in
+    world space (node transforms applied, rest pose)."""
+
+    def need(ok, message):
+        if not ok:
+            raise ValueError(message)
+
+    gltf, blob = split_glb(data)
+    need(gltf.get("asset", {}).get("version") == "2.0", "asset.version != 2.0")
+    extensions = set(gltf.get("extensionsRequired", [])) & UNSUPPORTED_EXTENSIONS
+    need(not extensions, f"requires unsupported extension(s): {', '.join(sorted(extensions))}")
+    buffers = gltf.get("buffers", [])
+    need(len(buffers) == 1 and "uri" not in buffers[0], "must have exactly one embedded (BIN chunk) buffer")
+    need(buffers[0]["byteLength"] <= len(blob), "buffer byteLength exceeds BIN chunk")
+    views, accessors = gltf.get("bufferViews", []), gltf.get("accessors", [])
+    nodes, meshes, materials = gltf.get("nodes", []), gltf.get("meshes", []), gltf.get("materials", [])
+    for view in views:
+        need(view.get("byteOffset", 0) + view["byteLength"] <= buffers[0]["byteLength"], "bufferView overruns buffer")
+
+    def read(index):
+        acc = accessors[index]
+        need("bufferView" in acc and "sparse" not in acc, "accessor without plain bufferView data")
+        view = views[acc["bufferView"]]
+        fmt, size = ANY_COMPONENT[acc["componentType"]]
+        width = ANY_WIDTH[acc["type"]]
+        stride = view.get("byteStride", width * size)
+        start = view.get("byteOffset", 0) + acc.get("byteOffset", 0)
+        count = acc["count"]
+        need(count > 0, "empty accessor")
+        need(acc.get("byteOffset", 0) + (count - 1) * stride + width * size <= view["byteLength"], "accessor overruns bufferView")
+        return acc, [struct.unpack_from(f"<{width}{fmt}", blob, start + i * stride) for i in range(count)]
+
+    warnings = []
+    triangles = 0
+    lo, hi = [math.inf] * 3, [-math.inf] * 3
+
+    def visit(index, parent, depth):
+        nonlocal triangles
+        need(depth < 64, "node hierarchy too deep or cyclic")
+        node = nodes[index]
+        world = matmul(parent, node_matrix(node))
+        if "mesh" in node:
+            mesh = meshes[node["mesh"]]
+            label = mesh.get("name", f"mesh {node['mesh']}")
+            for prim in mesh["primitives"]:
+                need(prim.get("mode", 4) == 4, f"{label}: only triangle-list primitives are supported")
+                need("material" not in prim or 0 <= prim["material"] < len(materials), f"{label}: bad material index")
+                need("POSITION" in prim["attributes"], f"{label}: primitive without POSITION")
+                pos_acc, positions = read(prim["attributes"]["POSITION"])
+                need(pos_acc["componentType"] == 5126 and pos_acc["type"] == "VEC3", f"{label}: POSITION must be float VEC3")
+                need(all(math.isfinite(v) for p in positions for v in p), f"{label}: non-finite position")
+                need("min" in pos_acc and "max" in pos_acc, f"{label}: POSITION accessor needs min/max")
+                if "NORMAL" in prim["attributes"]:
+                    _, normals = read(prim["attributes"]["NORMAL"])
+                    need(len(normals) == len(positions), f"{label}: POSITION/NORMAL count mismatch")
+                    need(all(abs(math.sqrt(dot(n, n)) - 1) < 2e-2 for n in normals), f"{label}: non-unit normal")
+                else:
+                    warnings.append(f"{label}: no NORMAL attribute (will shade flat)")
+                if "indices" in prim:
+                    idx_acc, indices = read(prim["indices"])
+                    need(idx_acc["type"] == "SCALAR" and idx_acc["componentType"] in (5121, 5123, 5125), f"{label}: bad index accessor")
+                    need(len(indices) % 3 == 0 and max(i[0] for i in indices) < len(positions), f"{label}: bad indices")
+                    triangles += len(indices) // 3
+                else:
+                    need(len(positions) % 3 == 0, f"{label}: vertex count not a multiple of 3")
+                    triangles += len(positions) // 3
+                for p in positions:
+                    for i in range(3):
+                        v = world[i][0] * p[0] + world[i][1] * p[1] + world[i][2] * p[2] + world[i][3]
+                        lo[i], hi[i] = min(lo[i], v), max(hi[i], v)
+        for child in node.get("children", []):
+            visit(child, world, depth + 1)
+
+    scenes = gltf.get("scenes", [])
+    need(scenes, "no scene")
+    # The Bevy runtime loads GltfAssetLabel::Scene(0), so scene 0 must hold the rider.
+    roots = scenes[0].get("nodes", [])
+    need(roots, "scene 0 has no root nodes")
+    identity = [[float(r == c) for c in range(4)] for r in range(4)]
+    for root in roots:
+        visit(root, identity, 0)
+    need(triangles > 0, "scene contains no triangles")
+
+    for material in materials:
+        pbr = material.get("pbrMetallicRoughness", {})
+        factors = pbr.get("baseColorFactor", [1.0] * 4)
+        need(len(factors) == 4 and all(0 <= v <= 1 for v in factors), "bad baseColorFactor")
+    for image in gltf.get("images", []):
+        need("uri" not in image or image["uri"].startswith("data:"), "image references an external file; embed it in the .glb")
+        if image.get("mimeType") not in WEB_IMAGE_TYPES and "uri" not in image:
+            warnings.append(f"image {image.get('name', '?')}: {image.get('mimeType')} may not decode in every build; prefer PNG")
+
+    height = hi[1]
+    need(lo[1] >= -0.02, f"geometry dips below the origin plane (min y {lo[1]:.3f}); origin must sit between the feet")
+    need(lo[1] <= 0.15, f"model floats {lo[1]:.2f} m above the origin; origin must sit between the feet")
+    need(CHARACTER_HEIGHT[0] <= height <= CHARACTER_HEIGHT[1], f"height {height:.2f} m outside {CHARACTER_HEIGHT[0]}-{CHARACTER_HEIGHT[1]} m (wrong scale or up axis?)")
+    need(max(hi[0] - lo[0], hi[2] - lo[2]) <= CHARACTER_SPAN, f"footprint wider than {CHARACTER_SPAN} m (wrong scale?)")
+    if abs(hi[0] + lo[0]) > 0.25 * (hi[0] - lo[0]):
+        warnings.append("model is noticeably off-centre along X")
+    if triangles > MAX_AUTHORED_TRIANGLES:
+        warnings.append(f"{triangles} triangles is heavy for a rider (budget {MAX_AUTHORED_TRIANGLES})")
+    if len(data) > MAX_AUTHORED_BYTES:
+        warnings.append(f"{len(data)} bytes is a large web download (budget {MAX_AUTHORED_BYTES})")
+    return triangles, lo, hi, warnings
+
+
+# --------------------------------------------------------------------------
 # Entry point.
 # --------------------------------------------------------------------------
 
@@ -809,7 +1033,9 @@ def main():
     jobs += [("character", s, CHARACTER_BUILDERS, build_generic_character, character_materials) for s in characters]
 
     errors = []
+    notes = []
     expected = set()
+    authored_count = 0
     print(f"{'model':42} {'bytes':>7} {'tris':>5}  size (x, y, z) m")
     for kind, spec, builders, fallback, materials in jobs:
         rel = spec["model"]
@@ -817,6 +1043,21 @@ def main():
         if path.suffix != ".glb" or path.stem != spec["id"]:
             errors.append(f"{rel}: model path must be <dir>/{spec['id']}.glb")
         expected.add(path)
+        blender_authored = kind == "character" and spec["id"] in BLENDER_AUTHORED_CHARACTERS
+        if blender_authored and path.exists() and glb_generator(path.read_bytes()) != GENERATOR:
+            # Hand-authored file: never overwrite, only validate.
+            authored_count += 1
+            try:
+                data = path.read_bytes()
+                tris, lo, hi, warnings = validate_authored_glb(data)
+                size = ", ".join(f"{hi[i] - lo[i]:.2f}" for i in range(3))
+                print(f"{rel:42} {len(data):7d} {tris:5d}  {size}  [blender-authored, kept]")
+                notes += [f"{rel}: {w}" for w in warnings]
+            except (ValueError, KeyError, IndexError, TypeError, struct.error) as exc:
+                errors.append(f"{rel}: blender-authored model is invalid: {exc}")
+            continue
+        if blender_authored:
+            notes.append(f"{rel}: blender-authored model not found; wrote a procedural stand-in (run tools/generate_{spec['id']}.py in Blender to replace it)")
         model = Model(spec["id"], kind, materials(spec))
         builders.get(spec["id"], fallback)(model, spec)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -838,9 +1079,17 @@ def main():
         for stray in sorted(set(folder.glob("*.glb")) - expected):
             errors.append(f"{stray.relative_to(ASSETS).as_posix()}: not referenced by any data file")
 
+    unknown = BLENDER_AUTHORED_CHARACTERS - {s["id"] for s in characters}
+    if unknown:
+        errors.append(f"BLENDER_AUTHORED_CHARACTERS lists unknown character id(s): {', '.join(sorted(unknown))}")
+    for note in notes:
+        print(f"note: {note}")
     if errors:
         raise SystemExit("VALIDATION FAILED\n  " + "\n  ".join(errors))
-    print(f"OK: {len(expected)} models generated and validated ({len(machines)} machines, {len(characters)} characters)")
+    print(
+        f"OK: {len(expected)} models validated ({len(machines)} machines, {len(characters)} characters; "
+        f"{len(expected) - authored_count} generated, {authored_count} blender-authored kept)"
+    )
 
 
 if __name__ == "__main__":
