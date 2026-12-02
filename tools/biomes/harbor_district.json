@@ -1,0 +1,345 @@
+{
+  "id": "harbor",
+  "name": "Sunport Coastal Harbor & Beach",
+  "model": "models/biomes/harbor_district.glb",
+  "center": [
+    125.0,
+    0.0,
+    115.0
+  ],
+  "radius": 80.0,
+  "elevation_range": [
+    0.0,
+    32.0
+  ],
+  "boost_pads": [
+    {
+      "id": "BoostPad_Harbor_01",
+      "position": [
+        112.98,
+        2.3,
+        119.95
+      ],
+      "size": [
+        7.0,
+        0.18,
+        9.0
+      ],
+      "impulse": 24.0,
+      "yaw_deg": 135.0
+    },
+    {
+      "id": "BoostPad_Harbor_02",
+      "position": [
+        134.9,
+        2.3,
+        124.9
+      ],
+      "size": [
+        7.0,
+        0.18,
+        9.0
+      ],
+      "impulse": 25.0,
+      "yaw_deg": 45.0
+    },
+    {
+      "id": "BoostPad_Harbor_03",
+      "position": [
+        152.58,
+        2.3,
+        108.64
+      ],
+      "size": [
+        7.0,
+        0.18,
+        9.0
+      ],
+      "impulse": 24.0,
+      "yaw_deg": 45.0
+    }
+  ],
+  "ramps": [
+    {
+      "id": "Ramp_Harbor_01",
+      "position": [
+        145.51,
+        3.6,
+        135.51
+      ],
+      "size": [
+        10.0,
+        2.8,
+        12.0
+      ],
+      "launch_velocity": 21.5,
+      "yaw_deg": 45.0
+    },
+    {
+      "id": "Ramp_Harbor_02",
+      "position": [
+        140.56,
+        3.3,
+        155.31
+      ],
+      "size": [
+        8.5,
+        2.6,
+        14.0
+      ],
+      "launch_velocity": 20.5,
+      "yaw_deg": 110.0
+    }
+  ],
+  "rails": [
+    {
+      "id": "Rail_Harbor_BoardwalkPier",
+      "points": [
+        [
+          100.25,
+          4.2,
+          138.33
+        ],
+        [
+          108.38,
+          5.8,
+          123.84
+        ],
+        [
+          118.99,
+          8.2,
+          111.82
+        ],
+        [
+          135.61,
+          7.6,
+          118.54
+        ],
+        [
+          147.63,
+          6.4,
+          117.83
+        ],
+        [
+          160.36,
+          6.8,
+          119.24
+        ],
+        [
+          161.0,
+          9.2,
+          138.0
+        ]
+      ]
+    }
+  ],
+  "item_spawns": [
+    {
+      "id": "PatchSpawn_Harbor_01",
+      "position": [
+        104.14,
+        2.7,
+        130.91
+      ],
+      "category": "machine_pad"
+    },
+    {
+      "id": "PatchSpawn_Harbor_02",
+      "position": [
+        139.5,
+        2.7,
+        95.55
+      ],
+      "category": "machine_pad"
+    },
+    {
+      "id": "PatchSpawn_Harbor_03",
+      "position": [
+        86.82,
+        3.4,
+        113.59
+      ],
+      "category": "box"
+    },
+    {
+      "id": "PatchSpawn_Harbor_04",
+      "position": [
+        127.83,
+        3.2,
+        117.83
+      ],
+      "category": "box"
+    },
+    {
+      "id": "PatchSpawn_Harbor_05",
+      "position": [
+        125.0,
+        3.4,
+        78.23
+      ],
+      "category": "box"
+    },
+    {
+      "id": "PatchSpawn_Harbor_06",
+      "position": [
+        163.0,
+        3.6,
+        134.5
+      ],
+      "category": "box"
+    },
+    {
+      "id": "PatchSpawn_Harbor_07",
+      "position": [
+        108.03,
+        5.8,
+        112.17
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "PatchSpawn_Harbor_08",
+      "position": [
+        120.76,
+        8.4,
+        99.44
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "PatchSpawn_Harbor_09",
+      "position": [
+        142.32,
+        4.6,
+        154.95
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "PatchSpawn_Harbor_10",
+      "position": [
+        147.63,
+        7.6,
+        117.83
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "PatchSpawn_Harbor_11",
+      "position": [
+        172.2,
+        10.6,
+        145.0
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "PatchSpawn_Harbor_12",
+      "position": [
+        132.07,
+        11.0,
+        88.13
+      ],
+      "category": "ability"
+    },
+    {
+      "id": "PatchSpawn_Harbor_13",
+      "position": [
+        163.5,
+        16.0,
+        137.8
+      ],
+      "category": "ability"
+    },
+    {
+      "id": "PatchSpawn_Harbor_14",
+      "position": [
+        86.82,
+        2.6,
+        136.21
+      ],
+      "category": "ability"
+    }
+  ],
+  "updrafts": [
+    {
+      "id": "Updraft_Harbor_Lighthouse",
+      "position": [
+        157.0,
+        14.0,
+        143.0
+      ],
+      "radius": 10.0,
+      "height": 26.0,
+      "lift": 18.0
+    },
+    {
+      "id": "Updraft_Harbor_CoveBreeze",
+      "position": [
+        144.09,
+        4.0,
+        143.99
+      ],
+      "radius": 11.0,
+      "height": 18.0,
+      "lift": 14.5
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "coastal_lighthouse",
+      "name": "Sunport Coastal Lighthouse",
+      "position": [
+        165.0,
+        0.0,
+        145.0
+      ],
+      "radius": 15.0,
+      "height": 32.0
+    },
+    {
+      "id": "container_stunt_yard",
+      "name": "Container Rooftop Stunt Yard",
+      "position": [
+        120.05,
+        2.2,
+        100.15
+      ],
+      "radius": 28.0,
+      "height": 10.0
+    },
+    {
+      "id": "wooden_shipping_piers",
+      "name": "Sunport Wooden Shipping Piers",
+      "position": [
+        136.31,
+        2.2,
+        126.31
+      ],
+      "radius": 34.0,
+      "height": 13.0
+    },
+    {
+      "id": "cargo_tugboat_ramp",
+      "name": "Moored Cargo Tugboat Ramp",
+      "position": [
+        140.56,
+        1.5,
+        155.31
+      ],
+      "radius": 10.0,
+      "height": 8.5
+    },
+    {
+      "id": "golden_sand_beach",
+      "name": "Sunport Golden Beach & Boardwalk",
+      "position": [
+        109.44,
+        2.2,
+        99.44
+      ],
+      "radius": 45.0,
+      "height": 4.0
+    }
+  ]
+}

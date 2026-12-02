@@ -1,0 +1,592 @@
+{
+  "biome": "western",
+  "name": "Redrock Mountain & Western Frontier",
+  "model": "models/biomes/western_district.glb",
+  "center": [
+    -125.0,
+    0.0,
+    115.0
+  ],
+  "radius": 85.0,
+  "elevation_range": [
+    0.0,
+    38.0
+  ],
+  "boost_pads": [
+    {
+      "id": "western_main_street_ne",
+      "node": "BoostPad_Western_01",
+      "position": [
+        -86.0,
+        0.16,
+        86.0
+      ],
+      "size": [
+        6.6,
+        0.2,
+        8.8
+      ],
+      "yaw_deg": 45.0,
+      "impulse": 24.0
+    },
+    {
+      "id": "western_main_street_sw",
+      "node": "BoostPad_Western_02",
+      "position": [
+        -103.0,
+        0.16,
+        103.0
+      ],
+      "size": [
+        6.6,
+        0.2,
+        8.8
+      ],
+      "yaw_deg": 45.0,
+      "impulse": 24.0
+    },
+    {
+      "id": "western_north_pass",
+      "node": "BoostPad_Western_03",
+      "position": [
+        -124.0,
+        0.16,
+        52.0
+      ],
+      "size": [
+        6.4,
+        0.2,
+        8.6
+      ],
+      "yaw_deg": 170.0,
+      "impulse": 25.0
+    },
+    {
+      "id": "western_canyon_switchback",
+      "node": "BoostPad_Western_04",
+      "position": [
+        -177.2,
+        18.22,
+        118.0
+      ],
+      "size": [
+        5.8,
+        0.2,
+        8.2
+      ],
+      "yaw_deg": 175.0,
+      "impulse": 25.0
+    },
+    {
+      "id": "western_mesa_runway",
+      "node": "BoostPad_Western_05",
+      "position": [
+        -161.5,
+        36.14,
+        146.5
+      ],
+      "size": [
+        7.0,
+        0.2,
+        9.2
+      ],
+      "yaw_deg": -52.0,
+      "impulse": 28.0
+    },
+    {
+      "id": "western_trestle_deck",
+      "node": "BoostPad_Western_06",
+      "position": [
+        -116.0,
+        12.14,
+        146.5
+      ],
+      "size": [
+        4.4,
+        0.2,
+        8.4
+      ],
+      "yaw_deg": 70.0,
+      "impulse": 24.0
+    }
+  ],
+  "ramps": [
+    {
+      "id": "western_summit_cliff_launcher",
+      "node": "Ramp_Western_01",
+      "position": [
+        -153.5,
+        37.35,
+        139.5
+      ],
+      "size": [
+        10.2,
+        2.7,
+        11.8
+      ],
+      "yaw_deg": -52.0,
+      "launch_velocity": 25.0
+    },
+    {
+      "id": "western_town_canyon_ramp",
+      "node": "Ramp_Western_02",
+      "position": [
+        -110.0,
+        1.35,
+        110.0
+      ],
+      "size": [
+        9.5,
+        2.5,
+        12.0
+      ],
+      "yaw_deg": 135.0,
+      "launch_velocity": 19.5
+    },
+    {
+      "id": "western_canyon_tier1_ramp",
+      "node": "Ramp_Western_03",
+      "position": [
+        -156.5,
+        11.75,
+        98.0
+      ],
+      "size": [
+        8.4,
+        2.4,
+        11.0
+      ],
+      "yaw_deg": 118.0,
+      "launch_velocity": 20.5
+    },
+    {
+      "id": "western_east_gateway_ramp",
+      "node": "Ramp_Western_04",
+      "position": [
+        -60.0,
+        1.25,
+        114.0
+      ],
+      "size": [
+        8.6,
+        2.3,
+        11.2
+      ],
+      "yaw_deg": 86.0,
+      "launch_velocity": 18.5
+    }
+  ],
+  "rails": [
+    {
+      "id": "western_mine_canyon_rail",
+      "node": "Rail_Western_01",
+      "points": [
+        [
+          -145.0,
+          12.0,
+          94.0
+        ],
+        [
+          -139.0,
+          14.5,
+          76.0
+        ],
+        [
+          -122.0,
+          13.2,
+          60.0
+        ],
+        [
+          -106.0,
+          6.8,
+          70.0
+        ],
+        [
+          -94.0,
+          3.8,
+          84.0
+        ]
+      ]
+    },
+    {
+      "id": "western_trestle_rail",
+      "node": "Rail_Western_02",
+      "points": [
+        [
+          -85.0,
+          10.2,
+          135.2
+        ],
+        [
+          -97.0,
+          13.5,
+          142.2
+        ],
+        [
+          -115.2,
+          14.2,
+          149.0
+        ],
+        [
+          -135.2,
+          14.2,
+          156.2
+        ],
+        [
+          -151.0,
+          16.5,
+          160.2
+        ]
+      ]
+    },
+    {
+      "id": "western_mesa_rim_rail",
+      "node": "Rail_Western_03",
+      "points": [
+        [
+          -175.0,
+          24.6,
+          128.0
+        ],
+        [
+          -180.0,
+          30.8,
+          146.0
+        ],
+        [
+          -168.0,
+          37.4,
+          160.0
+        ],
+        [
+          -154.0,
+          37.4,
+          146.0
+        ]
+      ]
+    }
+  ],
+  "item_spawns": [
+    {
+      "node": "PatchSpawn_Western_01",
+      "position": [
+        -95.0,
+        0.54,
+        95.0
+      ],
+      "category": "machine_pad"
+    },
+    {
+      "node": "PatchSpawn_Western_02",
+      "position": [
+        -165.0,
+        36.54,
+        149.0
+      ],
+      "category": "machine_pad"
+    },
+    {
+      "node": "PatchSpawn_Western_03",
+      "position": [
+        -143.0,
+        11.04,
+        93.0
+      ],
+      "category": "machine_pad"
+    },
+    {
+      "node": "PatchSpawn_Western_04",
+      "position": [
+        -107.0,
+        1.0,
+        75.0
+      ],
+      "category": "box"
+    },
+    {
+      "node": "PatchSpawn_Western_05",
+      "position": [
+        -78.0,
+        1.0,
+        114.0
+      ],
+      "category": "box"
+    },
+    {
+      "node": "PatchSpawn_Western_06",
+      "position": [
+        -66.0,
+        1.0,
+        104.0
+      ],
+      "category": "box"
+    },
+    {
+      "node": "PatchSpawn_Western_07",
+      "position": [
+        -116.0,
+        1.0,
+        146.5
+      ],
+      "category": "box"
+    },
+    {
+      "node": "PatchSpawn_Western_08",
+      "position": [
+        -146.0,
+        11.5,
+        102.0
+      ],
+      "category": "box"
+    },
+    {
+      "node": "PatchSpawn_Western_09",
+      "position": [
+        -170.0,
+        24.0,
+        136.0
+      ],
+      "category": "box"
+    },
+    {
+      "node": "PatchSpawn_Western_10",
+      "position": [
+        -168.0,
+        37.0,
+        153.0
+      ],
+      "category": "box"
+    },
+    {
+      "node": "PatchSpawn_Western_11",
+      "position": [
+        -77.0,
+        1.2,
+        77.0
+      ],
+      "category": "patch"
+    },
+    {
+      "node": "PatchSpawn_Western_12",
+      "position": [
+        -116.0,
+        1.2,
+        72.0
+      ],
+      "category": "patch"
+    },
+    {
+      "node": "PatchSpawn_Western_13",
+      "position": [
+        -128.0,
+        26.0,
+        118.0
+      ],
+      "category": "patch"
+    },
+    {
+      "node": "PatchSpawn_Western_14",
+      "position": [
+        -116.0,
+        13.6,
+        146.5
+      ],
+      "category": "patch"
+    },
+    {
+      "node": "PatchSpawn_Western_15",
+      "position": [
+        -132.0,
+        15.0,
+        68.0
+      ],
+      "category": "patch"
+    },
+    {
+      "node": "PatchSpawn_Western_16",
+      "position": [
+        -146.0,
+        11.7,
+        86.0
+      ],
+      "category": "patch"
+    },
+    {
+      "node": "PatchSpawn_Western_17",
+      "position": [
+        -177.0,
+        19.4,
+        118.0
+      ],
+      "category": "patch"
+    },
+    {
+      "node": "PatchSpawn_Western_18",
+      "position": [
+        -174.0,
+        32.5,
+        152.0
+      ],
+      "category": "patch"
+    },
+    {
+      "node": "PatchSpawn_Western_19",
+      "position": [
+        -155.0,
+        37.2,
+        141.0
+      ],
+      "category": "patch"
+    },
+    {
+      "node": "PatchSpawn_Western_20",
+      "position": [
+        -91.0,
+        13.2,
+        142.0
+      ],
+      "category": "patch"
+    },
+    {
+      "node": "PatchSpawn_Western_21",
+      "position": [
+        -108.0,
+        1.2,
+        97.0
+      ],
+      "category": "ability"
+    },
+    {
+      "node": "PatchSpawn_Western_22",
+      "position": [
+        -86.0,
+        1.2,
+        98.0
+      ],
+      "category": "ability"
+    },
+    {
+      "node": "PatchSpawn_Western_23",
+      "position": [
+        -145.5,
+        11.7,
+        96.5
+      ],
+      "category": "ability"
+    },
+    {
+      "node": "PatchSpawn_Western_24",
+      "position": [
+        -158.0,
+        37.2,
+        146.0
+      ],
+      "category": "ability"
+    },
+    {
+      "node": "PatchSpawn_Western_25",
+      "position": [
+        -128.0,
+        1.2,
+        122.0
+      ],
+      "category": "ability"
+    }
+  ],
+  "updrafts": [
+    {
+      "id": "western_gulch_thermal",
+      "position": [
+        -128.0,
+        0.0,
+        120.0
+      ],
+      "radius": 10.5,
+      "height": 34.0,
+      "lift": 22.0
+    },
+    {
+      "id": "western_mesa_cliff_thermal",
+      "position": [
+        -134.0,
+        0.0,
+        137.0
+      ],
+      "radius": 9.5,
+      "height": 37.0,
+      "lift": 24.0
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "western_frontier_town",
+      "name": "Starstride Frontier Town",
+      "position": [
+        -95.0,
+        0.0,
+        95.0
+      ],
+      "radius": 28.0
+    },
+    {
+      "id": "western_mesa_glide_cliff",
+      "name": "Redrock Mesa Glide Cliff",
+      "position": [
+        -160.0,
+        36.0,
+        145.0
+      ],
+      "radius": 22.0
+    },
+    {
+      "id": "western_sandstone_arch",
+      "name": "Giant Sandstone Arch",
+      "position": [
+        -128.0,
+        18.0,
+        118.0
+      ],
+      "radius": 18.0
+    },
+    {
+      "id": "western_trestle_bridge",
+      "name": "Canyon Railroad Trestle",
+      "position": [
+        -116.0,
+        12.0,
+        146.5
+      ],
+      "radius": 24.0
+    },
+    {
+      "id": "western_gold_mine",
+      "name": "Redrock Gold Mine",
+      "position": [
+        -150.0,
+        10.5,
+        101.0
+      ],
+      "radius": 12.0
+    },
+    {
+      "id": "western_water_tower",
+      "name": "Frontier Water Tower",
+      "position": [
+        -78.0,
+        9.0,
+        114.0
+      ],
+      "radius": 8.0
+    },
+    {
+      "id": "western_ranch_windmill",
+      "name": "Canyon Ranch Windmill",
+      "position": [
+        -116.0,
+        8.0,
+        72.0
+      ],
+      "radius": 8.0
+    }
+  ]
+}

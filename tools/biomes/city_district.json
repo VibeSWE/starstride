@@ -1,0 +1,887 @@
+{
+  "biome": "city",
+  "name": "Sunport City Downtown",
+  "model": "models/biomes/city_district.glb",
+  "coordinate_system": "glTF +Y up, -Z north, 1 unit = 1 meter",
+  "center": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "radius": 85.0,
+  "bounds": {
+    "min": [
+      -85.5,
+      -0.35,
+      -85.5
+    ],
+    "max": [
+      85.5,
+      46,
+      85.5
+    ]
+  },
+  "mesh_stats": {
+    "triangles": 16012,
+    "file_bytes": 717688,
+    "nodes": 65,
+    "materials": 30
+  },
+  "boulevard_connections": {
+    "north": [
+      0.0,
+      0.0,
+      -85.0
+    ],
+    "south": [
+      0.0,
+      0.0,
+      85.0
+    ],
+    "east": [
+      85.0,
+      0.0,
+      0.0
+    ],
+    "west": [
+      -85.0,
+      0.0,
+      0.0
+    ]
+  },
+  "boost_pads": [
+    {
+      "id": "boostpad_city_northblvd",
+      "node": "BoostPad_City_NorthBlvd",
+      "position": [
+        0.0,
+        0.08,
+        -50.0
+      ],
+      "size": [
+        6.5,
+        0.16,
+        9.0
+      ],
+      "impulse": 24.0,
+      "yaw_deg": 0.0
+    },
+    {
+      "id": "boostpad_city_southblvd",
+      "node": "BoostPad_City_SouthBlvd",
+      "position": [
+        0.0,
+        0.08,
+        48.0
+      ],
+      "size": [
+        6.5,
+        0.16,
+        9.0
+      ],
+      "impulse": 24.0,
+      "yaw_deg": 0.0
+    },
+    {
+      "id": "boostpad_city_eastblvd",
+      "node": "BoostPad_City_EastBlvd",
+      "position": [
+        48.0,
+        0.08,
+        0.0
+      ],
+      "size": [
+        9.0,
+        0.16,
+        6.5
+      ],
+      "impulse": 24.0,
+      "yaw_deg": 90.0
+    },
+    {
+      "id": "boostpad_city_westblvd",
+      "node": "BoostPad_City_WestBlvd",
+      "position": [
+        -48.0,
+        0.08,
+        0.0
+      ],
+      "size": [
+        9.0,
+        0.16,
+        6.5
+      ],
+      "impulse": 24.0,
+      "yaw_deg": 90.0
+    },
+    {
+      "id": "boostpad_city_plazaeast",
+      "node": "BoostPad_City_PlazaEast",
+      "position": [
+        19.5,
+        0.08,
+        0.0
+      ],
+      "size": [
+        5.0,
+        0.16,
+        8.0
+      ],
+      "impulse": 22.0,
+      "yaw_deg": 0.0
+    },
+    {
+      "id": "boostpad_city_plazawest",
+      "node": "BoostPad_City_PlazaWest",
+      "position": [
+        -19.5,
+        0.08,
+        0.0
+      ],
+      "size": [
+        5.0,
+        0.16,
+        8.0
+      ],
+      "impulse": 22.0,
+      "yaw_deg": 0.0
+    },
+    {
+      "id": "boostpad_city_parkingentry",
+      "node": "BoostPad_City_ParkingEntry",
+      "position": [
+        21.0,
+        0.08,
+        46.4
+      ],
+      "size": [
+        8.0,
+        0.16,
+        5.5
+      ],
+      "impulse": 23.0,
+      "yaw_deg": 90.0
+    },
+    {
+      "id": "boostpad_city_eastoverpass",
+      "node": "BoostPad_City_EastOverpass",
+      "position": [
+        44.0,
+        9.28,
+        -2.0
+      ],
+      "size": [
+        5.5,
+        0.16,
+        9.0
+      ],
+      "impulse": 25.0,
+      "yaw_deg": 0.0
+    },
+    {
+      "id": "boostpad_city_westoverpass",
+      "node": "BoostPad_City_WestOverpass",
+      "position": [
+        -46.0,
+        9.58,
+        0.0
+      ],
+      "size": [
+        5.5,
+        0.16,
+        9.0
+      ],
+      "impulse": 25.0,
+      "yaw_deg": 0.0
+    },
+    {
+      "id": "boostpad_city_northgate",
+      "node": "BoostPad_City_NorthGate",
+      "position": [
+        0.0,
+        0.08,
+        -76.0
+      ],
+      "size": [
+        7.0,
+        0.16,
+        8.5
+      ],
+      "impulse": 26.0,
+      "yaw_deg": 0.0
+    }
+  ],
+  "ramps": [
+    {
+      "id": "ramp_city_northapproach",
+      "node": "Ramp_City_NorthApproach",
+      "position": [
+        -14.0,
+        1.3,
+        -38.0
+      ],
+      "size": [
+        7.5,
+        2.6,
+        11.5
+      ],
+      "launch_velocity": 20.0,
+      "yaw_deg": 180.0
+    },
+    {
+      "id": "ramp_city_southapproach",
+      "node": "Ramp_City_SouthApproach",
+      "position": [
+        14.0,
+        1.3,
+        38.0
+      ],
+      "size": [
+        7.5,
+        2.6,
+        11.5
+      ],
+      "launch_velocity": 20.0,
+      "yaw_deg": 0.0
+    },
+    {
+      "id": "ramp_city_swboutiqueaccess",
+      "node": "Ramp_City_SWBoutiqueAccess",
+      "position": [
+        -72.0,
+        2.2,
+        23.0
+      ],
+      "size": [
+        8.0,
+        4.4,
+        12.0
+      ],
+      "launch_velocity": 19.5,
+      "yaw_deg": -90.0
+    },
+    {
+      "id": "ramp_city_parkingroofwest",
+      "node": "Ramp_City_ParkingRoofWest",
+      "position": [
+        30.5,
+        8.2,
+        31.0
+      ],
+      "size": [
+        8.0,
+        2.4,
+        9.5
+      ],
+      "launch_velocity": 22.5,
+      "yaw_deg": 90.0
+    },
+    {
+      "id": "ramp_city_nwhotelroof",
+      "node": "Ramp_City_NWHotelRoof",
+      "position": [
+        -37.0,
+        10.7,
+        -33.0
+      ],
+      "size": [
+        7.5,
+        2.4,
+        9.5
+      ],
+      "launch_velocity": 24.0,
+      "yaw_deg": -135.0
+    },
+    {
+      "id": "ramp_city_nemetroroof",
+      "node": "Ramp_City_NEMetroRoof",
+      "position": [
+        37.5,
+        10.4,
+        -33.0
+      ],
+      "size": [
+        7.5,
+        2.4,
+        9.5
+      ],
+      "launch_velocity": 24.0,
+      "yaw_deg": 135.0
+    },
+    {
+      "id": "ramp_city_swarcaderoof",
+      "node": "Ramp_City_SWArcadeRoof",
+      "position": [
+        -37.5,
+        10.7,
+        33.0
+      ],
+      "size": [
+        7.5,
+        2.4,
+        9.5
+      ],
+      "launch_velocity": 23.5,
+      "yaw_deg": -45.0
+    },
+    {
+      "id": "ramp_city_nwcornerpark",
+      "node": "Ramp_City_NWCornerPark",
+      "position": [
+        -62.0,
+        1.5,
+        -56.0
+      ],
+      "size": [
+        9.0,
+        3.0,
+        11.5
+      ],
+      "launch_velocity": 21.5,
+      "yaw_deg": 45.0
+    }
+  ],
+  "rails": [
+    {
+      "id": "city_monorail_loop",
+      "node": "Rail_City_Monorail_Loop",
+      "closed": true,
+      "points": [
+        [
+          28.6,
+          9.6,
+          0.0
+        ],
+        [
+          25.68,
+          9.13,
+          10.64
+        ],
+        [
+          19.09,
+          8.0,
+          19.09
+        ],
+        [
+          10.64,
+          6.87,
+          25.68
+        ],
+        [
+          0.0,
+          6.4,
+          28.6
+        ],
+        [
+          -10.64,
+          6.87,
+          25.68
+        ],
+        [
+          -19.09,
+          8.0,
+          19.09
+        ],
+        [
+          -25.68,
+          9.13,
+          10.64
+        ],
+        [
+          -28.6,
+          9.6,
+          0.0
+        ],
+        [
+          -25.68,
+          9.13,
+          -10.64
+        ],
+        [
+          -19.09,
+          8.0,
+          -19.09
+        ],
+        [
+          -10.64,
+          6.87,
+          -25.68
+        ],
+        [
+          -0.0,
+          6.4,
+          -28.6
+        ],
+        [
+          10.64,
+          6.87,
+          -25.68
+        ],
+        [
+          19.09,
+          8.0,
+          -19.09
+        ],
+        [
+          25.68,
+          9.13,
+          -10.64
+        ],
+        [
+          28.6,
+          9.6,
+          0.0
+        ]
+      ]
+    },
+    {
+      "id": "city_parking_express",
+      "node": "Rail_City_Parking_Express",
+      "closed": false,
+      "points": [
+        [
+          33.0,
+          7.6,
+          22.0
+        ],
+        [
+          31.0,
+          8.4,
+          8.0
+        ],
+        [
+          31.5,
+          9.2,
+          -8.0
+        ],
+        [
+          35.5,
+          9.7,
+          -26.0
+        ]
+      ]
+    }
+  ],
+  "item_spawns": [
+    {
+      "id": "patchspawn_city_machinebay_01",
+      "node": "PatchSpawn_City_MachineBay_01",
+      "position": [
+        58.0,
+        7.25,
+        22.5
+      ],
+      "category": "machine_pad"
+    },
+    {
+      "id": "patchspawn_city_machinebay_02",
+      "node": "PatchSpawn_City_MachineBay_02",
+      "position": [
+        58.0,
+        7.25,
+        30.5
+      ],
+      "category": "machine_pad"
+    },
+    {
+      "id": "patchspawn_city_machinebay_03",
+      "node": "PatchSpawn_City_MachineBay_03",
+      "position": [
+        58.0,
+        7.25,
+        38.5
+      ],
+      "category": "machine_pad"
+    },
+    {
+      "id": "patchspawn_city_box_plazase",
+      "node": "PatchSpawn_City_Box_PlazaSE",
+      "position": [
+        16.5,
+        1.0,
+        16.5
+      ],
+      "category": "box"
+    },
+    {
+      "id": "patchspawn_city_box_plazanw",
+      "node": "PatchSpawn_City_Box_PlazaNW",
+      "position": [
+        -16.5,
+        1.0,
+        -16.5
+      ],
+      "category": "box"
+    },
+    {
+      "id": "patchspawn_city_box_parkinglow1",
+      "node": "PatchSpawn_City_Box_ParkingLow1",
+      "position": [
+        44.0,
+        1.0,
+        28.0
+      ],
+      "category": "box"
+    },
+    {
+      "id": "patchspawn_city_box_parkinglow2",
+      "node": "PatchSpawn_City_Box_ParkingLow2",
+      "position": [
+        36.0,
+        1.0,
+        35.0
+      ],
+      "category": "box"
+    },
+    {
+      "id": "patchspawn_city_box_westoverpass",
+      "node": "PatchSpawn_City_Box_WestOverpass",
+      "position": [
+        -46.0,
+        10.5,
+        15.0
+      ],
+      "category": "box"
+    },
+    {
+      "id": "patchspawn_city_box_eastoverpass",
+      "node": "PatchSpawn_City_Box_EastOverpass",
+      "position": [
+        44.0,
+        10.2,
+        -15.0
+      ],
+      "category": "box"
+    },
+    {
+      "id": "patchspawn_city_box_neblvd",
+      "node": "PatchSpawn_City_Box_NEBlvd",
+      "position": [
+        28.0,
+        1.0,
+        -14.0
+      ],
+      "category": "box"
+    },
+    {
+      "id": "patchspawn_city_box_swblvd",
+      "node": "PatchSpawn_City_Box_SWBlvd",
+      "position": [
+        -28.0,
+        1.0,
+        14.0
+      ],
+      "category": "box"
+    },
+    {
+      "id": "patchspawn_city_patch_plazasouth",
+      "node": "PatchSpawn_City_Patch_PlazaSouth",
+      "position": [
+        0.0,
+        1.2,
+        20.0
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "patchspawn_city_patch_plazanorth",
+      "node": "PatchSpawn_City_Patch_PlazaNorth",
+      "position": [
+        0.0,
+        1.2,
+        -20.0
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "patchspawn_city_patch_monoraileast",
+      "node": "PatchSpawn_City_Patch_MonorailEast",
+      "position": [
+        28.6,
+        10.4,
+        0.0
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "patchspawn_city_patch_monorailwest",
+      "node": "PatchSpawn_City_Patch_MonorailWest",
+      "position": [
+        -28.6,
+        10.4,
+        0.0
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "patchspawn_city_patch_monorailnorth",
+      "node": "PatchSpawn_City_Patch_MonorailNorth",
+      "position": [
+        0.0,
+        7.4,
+        -28.6
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "patchspawn_city_patch_parkingupper",
+      "node": "PatchSpawn_City_Patch_ParkingUpper",
+      "position": [
+        45.0,
+        8.2,
+        30.5
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "patchspawn_city_patch_nwhotelroof",
+      "node": "PatchSpawn_City_Patch_NWHotelRoof",
+      "position": [
+        -46.0,
+        10.7,
+        -33.0
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "patchspawn_city_patch_nemetroroof",
+      "node": "PatchSpawn_City_Patch_NEMetroRoof",
+      "position": [
+        46.0,
+        10.4,
+        -33.0
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "patchspawn_city_patch_swarcaderoof",
+      "node": "PatchSpawn_City_Patch_SWArcadeRoof",
+      "position": [
+        -46.0,
+        10.7,
+        33.0
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "patchspawn_city_patch_southgate",
+      "node": "PatchSpawn_City_Patch_SouthGate",
+      "position": [
+        0.0,
+        1.2,
+        68.0
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "patchspawn_city_ability_fountaineast",
+      "node": "PatchSpawn_City_Ability_FountainEast",
+      "position": [
+        11.5,
+        1.4,
+        0.0
+      ],
+      "category": "ability"
+    },
+    {
+      "id": "patchspawn_city_ability_fountainwest",
+      "node": "PatchSpawn_City_Ability_FountainWest",
+      "position": [
+        -11.5,
+        1.4,
+        0.0
+      ],
+      "category": "ability"
+    },
+    {
+      "id": "patchspawn_city_ability_parkinglowse",
+      "node": "PatchSpawn_City_Ability_ParkingLowSE",
+      "position": [
+        58.0,
+        1.2,
+        46.0
+      ],
+      "category": "ability"
+    },
+    {
+      "id": "patchspawn_city_ability_swboutiqueroof",
+      "node": "PatchSpawn_City_Ability_SWBoutiqueRoof",
+      "position": [
+        -59.0,
+        8.7,
+        23.0
+      ],
+      "category": "ability"
+    },
+    {
+      "id": "patchspawn_city_ability_northarchdeck",
+      "node": "PatchSpawn_City_Ability_NorthArchDeck",
+      "position": [
+        0.0,
+        10.7,
+        -66.0
+      ],
+      "category": "ability"
+    }
+  ],
+  "updrafts": [
+    {
+      "id": "updraft_city_sky_garden",
+      "name": "Sky Garden Plaza Updraft",
+      "position": [
+        0.0,
+        0.5,
+        -35.0
+      ],
+      "radius": 6.5,
+      "height": 60.0,
+      "lift": 28.0
+    },
+    {
+      "id": "updraft_city_plaza_sw",
+      "name": "Plaza Southwest Thermal Vent",
+      "position": [
+        -17.5,
+        0.5,
+        17.5
+      ],
+      "radius": 4.8,
+      "height": 22.0,
+      "lift": 22.0
+    },
+    {
+      "id": "updraft_city_parking_shortcut",
+      "name": "Parking Deck Corner Lift Vent",
+      "position": [
+        22.0,
+        0.5,
+        24.0
+      ],
+      "radius": 4.0,
+      "height": 14.0,
+      "lift": 20.0
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "sky_spire",
+      "name": "Sunport Sky Spire",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "bounds_min": [
+        -9.5,
+        0.0,
+        -9.5
+      ],
+      "bounds_max": [
+        9.5,
+        46.0,
+        9.5
+      ],
+      "description": "Gleaming tiered central tower with 3 orbiting golden halo rings."
+    },
+    {
+      "id": "plaza_fountain",
+      "name": "Central Plaza Fountain Terrace",
+      "position": [
+        0.0,
+        0.5,
+        0.0
+      ],
+      "bounds_min": [
+        -25.0,
+        0.0,
+        -25.0
+      ],
+      "bounds_max": [
+        25.0,
+        2.8,
+        25.0
+      ],
+      "description": "Sunlit circular plaza ring road and turquoise water fountain with 4 bridges."
+    },
+    {
+      "id": "parking_deck",
+      "name": "Sunport 2-Story Parking Deck",
+      "position": [
+        45.0,
+        7.0,
+        35.0
+      ],
+      "bounds_min": [
+        26.0,
+        0.0,
+        18.0
+      ],
+      "bounds_max": [
+        64.0,
+        13.5,
+        52.0
+      ],
+      "description": "Two-level open parking deck with drivable ramp to y=7m and 3 glowing machine bays."
+    },
+    {
+      "id": "west_overpass",
+      "name": "West Boulevard Highway Overpass",
+      "position": [
+        -46.0,
+        9.5,
+        0.0
+      ],
+      "bounds_min": [
+        -50.8,
+        0.0,
+        -30.5
+      ],
+      "bounds_max": [
+        -41.2,
+        10.6,
+        29.5
+      ],
+      "description": "Elevated neon highway viaduct linking SW Starlight Arcade and NW Grand Hotel."
+    },
+    {
+      "id": "east_overpass",
+      "name": "East Boulevard Highway Overpass",
+      "position": [
+        44.0,
+        9.2,
+        -5.0
+      ],
+      "bounds_min": [
+        39.2,
+        0.0,
+        -29.5
+      ],
+      "bounds_max": [
+        48.8,
+        10.3,
+        18.2
+      ],
+      "description": "Elevated bridge connecting Parking Deck upper level to NE Cobalt Metro Center."
+    },
+    {
+      "id": "city_monorail",
+      "name": "Central Plaza Monorail Loop",
+      "position": [
+        0.0,
+        8.0,
+        0.0
+      ],
+      "bounds_min": [
+        -29.5,
+        0.0,
+        -29.5
+      ],
+      "bounds_max": [
+        29.5,
+        10.2,
+        29.5
+      ],
+      "description": "Elevated glowing cyan grind rail encircling the central plaza at y=6.4..9.6m."
+    }
+  ]
+}

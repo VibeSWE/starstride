@@ -1,6 +1,7 @@
 pub mod config;
 pub mod game;
 pub mod items;
+pub mod mechanics;
 pub mod physics;
 
 use avian3d::prelude::*;

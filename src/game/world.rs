@@ -5,6 +5,15 @@ use super::{model, racer::PlayerRacer};
 use crate::{
     config::{GameData, LootTable, SpawnCategory, TrackMode},
     items::CollectedPatches,
+    mechanics::{
+        abilities::{AbilityRuntime, pull_pickup_toward_rider},
+        city_trial::CityTrialMatch,
+        combat::QuickSpinState,
+        juice::{AudioCue, AudioCueQueue},
+        racing::RaceProgress,
+        rails::RailNetwork,
+        terrain::{SurfaceKind, TerrainField},
+    },
     physics::HoverKinematics,
 };
 
@@ -12,25 +21,33 @@ pub struct WorldPlugin;
 
 impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, |mut commands: Commands| {
-            commands.spawn((
-                DirectionalLight {
-                    illuminance: 16000.,
-                    shadow_maps_enabled: true,
-                    ..default()
-                },
-                Transform::from_xyz(40., 65., 35.).looking_at(Vec3::ZERO, Vec3::Y),
-            ));
-        });
+        app.insert_resource(TerrainField::flat(SurfaceKind::Road))
+            .insert_resource(RailNetwork::default())
+            .insert_resource(CityTrialMatch::default())
+            .insert_resource(AudioCueQueue::default())
+            .add_systems(Startup, |mut commands: Commands| {
+                commands.spawn((
+                    DirectionalLight {
+                        illuminance: 16000.,
+                        shadow_maps_enabled: true,
+                        ..default()
+                    },
+                    Transform::from_xyz(40., 65., 35.).looking_at(Vec3::ZERO, Vec3::Y),
+                ));
+            })
+            .add_systems(Update, flush_audio_cues);
     }
 }
+
 #[derive(Component)]
 pub struct TrackScoped;
+
 #[derive(Component)]
 pub struct BoostPad {
     pub half_extents: Vec3,
     pub impulse: f32,
 }
+
 #[derive(Component)]
 pub struct LaunchRamp {
     pub half_extents: Vec3,
@@ -46,10 +63,15 @@ pub(super) struct Pickup {
     loot_seed: usize,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn switch_map(
     mut commands: Commands,
     data: Res<GameData>,
     server: Res<AssetServer>,
+    mut terrain: ResMut<TerrainField>,
+    mut rails: ResMut<RailNetwork>,
+    mut city_trial: ResMut<CityTrialMatch>,
+    mut race_progress: Query<&mut RaceProgress, With<PlayerRacer>>,
     old: Query<Entity, With<TrackScoped>>,
     mut previous: Local<Option<usize>>,
 ) {
@@ -63,6 +85,21 @@ pub(super) fn switch_map(
     let track = data.active_track();
     let [r, g, b] = track.sky_color;
     commands.insert_resource(ClearColor(Color::srgb(r, g, b)));
+
+    *terrain = match track.mode {
+        TrackMode::CityTrial => TerrainField::grand_island(),
+        TrackMode::AirRide => TerrainField::flat(SurfaceKind::Road),
+    };
+    *rails = RailNetwork::from_specs(&track.rails);
+
+    *city_trial = CityTrialMatch::default();
+    if track.mode == TrackMode::CityTrial {
+        city_trial.start_round();
+    }
+    if let Ok(mut progress) = race_progress.single_mut() {
+        *progress = RaceProgress::for_track(track);
+    }
+
     let width = track.arena_radius.max(132.) * 2.;
     commands.spawn((
         TrackScoped,
@@ -138,35 +175,90 @@ pub(super) fn switch_map(
     }
 }
 
+#[allow(clippy::type_complexity)]
 pub(super) fn update_pickups(
     time: Res<Time>,
     mut data: ResMut<GameData>,
-    mut rider: Single<(&HoverKinematics, &mut CollectedPatches), With<PlayerRacer>>,
+    city_trial: Option<Res<CityTrialMatch>>,
+    mut audio_queue: Option<ResMut<AudioCueQueue>>,
+    mut rider: Single<
+        (
+            &HoverKinematics,
+            &mut CollectedPatches,
+            Option<&QuickSpinState>,
+            Option<&AbilityRuntime>,
+        ),
+        With<PlayerRacer>,
+    >,
     mut pickups: Query<(&mut Pickup, &mut Transform, &mut Visibility)>,
 ) {
+    let spin_reach = rider
+        .2
+        .map_or(0.0, |spin| spin.current_attack_radius())
+        .max(3.0);
+    let magnet_radius = rider.3.map_or(0.0, |rt| rt.magnet_pull_radius);
+    let dt = time.delta_secs();
+
     for (mut pickup, mut transform, mut visibility) in &mut pickups {
-        pickup.cooldown = (pickup.cooldown - time.delta_secs()).max(0.);
+        pickup.cooldown = (pickup.cooldown - dt).max(0.);
         if pickup.cooldown > 0. {
             continue;
         }
         *visibility = Visibility::Inherited;
         let phase = time.elapsed_secs() + pickup.index as f32;
-        transform.translation.y = pickup.origin.y + phase.sin() * 0.22;
+        if magnet_radius > 0.0 && pickup.category != SpawnCategory::MachinePad {
+            let pulled = pull_pickup_toward_rider(
+                rider.0.position,
+                transform.translation,
+                magnet_radius,
+                dt,
+            );
+            transform.translation = pulled;
+        } else {
+            transform.translation.x = pickup.origin.x;
+            transform.translation.z = pickup.origin.z;
+            transform.translation.y = pickup.origin.y + phase.sin() * 0.22;
+        }
         transform.rotation = Quat::from_rotation_y(phase * 0.7);
-        if rider.0.position.distance_squared(pickup.origin) > 3.0_f32.powi(2) {
+        let check_pos = if magnet_radius > 0.0 && pickup.category != SpawnCategory::MachinePad {
+            transform.translation
+        } else {
+            pickup.origin
+        };
+        let collect_radius = if pickup.category == SpawnCategory::Box {
+            spin_reach
+        } else {
+            3.0
+        };
+        if rider.0.position.distance_squared(check_pos) > collect_radius * collect_radius {
             continue;
         }
         let items = &data.items;
-        match pickup.category {
-            SpawnCategory::Patch => rider.1.collect(&items.stat_patches[pickup.index]),
+        let cue = match pickup.category {
+            SpawnCategory::Patch => {
+                let patch = &items.stat_patches[pickup.index];
+                rider.1.collect(patch);
+                if patch.delta < 0.0 {
+                    AudioCue::CursePatch
+                } else {
+                    AudioCue::PatchPickup
+                }
+            }
             SpawnCategory::Ability => {
-                rider.1.ability = Some(items.abilities[pickup.index].id.clone())
+                rider.1.ability = Some(items.abilities[pickup.index].id.clone());
+                AudioCue::AbilityPickup
             }
             SpawnCategory::Box => {
-                let cache = &items.boxes[pickup.index];
-                for drop in 0..cache.drop_count {
+                let default_box = &items.boxes[pickup.index];
+                let box_id = city_trial.as_deref().map_or(default_box.id.as_str(), |m| {
+                    m.resolve_box_id(&default_box.id)
+                });
+                let cache = data.box_by_id(box_id).unwrap_or(default_box);
+                let drop_count = cache.drop_count;
+                let loot_table = cache.loot_table;
+                for drop in 0..drop_count {
                     let seed = pickup.loot_seed.wrapping_add(drop);
-                    let ability = match cache.loot_table {
+                    let ability = match loot_table {
                         LootTable::StatPatch => false,
                         LootTable::Jackpot => drop == 0,
                         LootTable::ActiveItem | LootTable::Ability => true,
@@ -180,17 +272,36 @@ pub(super) fn update_pickups(
                             .collect(&items.stat_patches[seed % items.stat_patches.len()]);
                     }
                 }
-                pickup.loot_seed = pickup.loot_seed.wrapping_add(cache.drop_count);
+                pickup.loot_seed = pickup.loot_seed.wrapping_add(drop_count);
+                AudioCue::BoxBreak
             }
             SpawnCategory::MachinePad => {
                 if data.active_track().mode != TrackMode::CityTrial {
                     continue;
                 }
                 data.active_machine_index = pickup.index;
+                AudioCue::MachineSwap
             }
+        };
+        if let Some(q) = audio_queue.as_deref_mut() {
+            q.push(cue);
         }
+        transform.translation = pickup.origin;
         pickup.cooldown = 8.;
         *visibility = Visibility::Hidden;
+    }
+}
+
+fn flush_audio_cues(
+    mut commands: Commands,
+    server: Res<AssetServer>,
+    mut queue: ResMut<AudioCueQueue>,
+) {
+    for cue in queue.drain() {
+        commands.spawn((
+            AudioPlayer::new(server.load(cue.asset_path())),
+            PlaybackSettings::DESPAWN,
+        ));
     }
 }
 

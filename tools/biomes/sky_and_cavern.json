@@ -1,0 +1,611 @@
+{
+  "biome": "sky_and_cavern",
+  "model": "models/biomes/sky_and_cavern.glb",
+  "coordinate_system": "gltf_yup_meters",
+  "zones": {
+    "sky_garden": {
+      "center": [
+        0.0,
+        58.0,
+        -35.0
+      ],
+      "elevation_range": [
+        58.0,
+        64.0
+      ],
+      "radius": 40.0
+    },
+    "cavern": {
+      "start": [
+        -60.0,
+        0.0,
+        -85.0
+      ],
+      "end": [
+        60.0,
+        0.0,
+        -85.0
+      ],
+      "elevation_range": [
+        0.0,
+        11.0
+      ],
+      "width": 18.0
+    }
+  },
+  "boost_pads": [
+    {
+      "id": "BoostPad_Secret_SkyRunway",
+      "zone": "sky_garden",
+      "position": [
+        0.0,
+        58.08,
+        -16.0
+      ],
+      "size": [
+        7.0,
+        0.16,
+        9.0
+      ],
+      "impulse": 28.0,
+      "direction": [
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "id": "BoostPad_Secret_Cavern_01",
+      "zone": "cavern",
+      "position": [
+        -46.0,
+        0.13,
+        -85.0
+      ],
+      "size": [
+        8.0,
+        0.16,
+        6.0
+      ],
+      "impulse": 25.0,
+      "direction": [
+        1.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "BoostPad_Secret_Cavern_02",
+      "zone": "cavern",
+      "position": [
+        -23.0,
+        0.13,
+        -85.0
+      ],
+      "size": [
+        8.0,
+        0.16,
+        6.0
+      ],
+      "impulse": 26.0,
+      "direction": [
+        1.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "BoostPad_Secret_Cavern_03",
+      "zone": "cavern",
+      "position": [
+        0.0,
+        0.13,
+        -85.0
+      ],
+      "size": [
+        8.0,
+        0.16,
+        6.0
+      ],
+      "impulse": 28.0,
+      "direction": [
+        1.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "BoostPad_Secret_Cavern_04",
+      "zone": "cavern",
+      "position": [
+        23.0,
+        0.13,
+        -85.0
+      ],
+      "size": [
+        8.0,
+        0.16,
+        6.0
+      ],
+      "impulse": 26.0,
+      "direction": [
+        1.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "BoostPad_Secret_Cavern_05",
+      "zone": "cavern",
+      "position": [
+        46.0,
+        0.13,
+        -85.0
+      ],
+      "size": [
+        8.0,
+        0.16,
+        6.0
+      ],
+      "impulse": 25.0,
+      "direction": [
+        1.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "BoostPad_Secret_Cavern_Alcove",
+      "zone": "cavern",
+      "position": [
+        0.0,
+        0.13,
+        -95.5
+      ],
+      "size": [
+        5.0,
+        0.16,
+        6.0
+      ],
+      "impulse": 24.0,
+      "direction": [
+        0.0,
+        0.0,
+        1.0
+      ]
+    }
+  ],
+  "ramps": [
+    {
+      "id": "Ramp_Secret_SkyLaunch",
+      "zone": "sky_garden",
+      "position": [
+        0.0,
+        59.5,
+        -5.5
+      ],
+      "size": [
+        11.0,
+        3.0,
+        13.0
+      ],
+      "launch_velocity": 28.0,
+      "direction": [
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "id": "Ramp_Secret_SkyOverlookWest",
+      "zone": "sky_garden",
+      "position": [
+        -14.0,
+        60.5,
+        -58.5
+      ],
+      "size": [
+        6.5,
+        5.0,
+        13.5
+      ],
+      "launch_velocity": 15.0,
+      "direction": [
+        0.8944,
+        0.0,
+        -0.4472
+      ]
+    },
+    {
+      "id": "Ramp_Secret_SkyOverlookEast",
+      "zone": "sky_garden",
+      "position": [
+        14.0,
+        60.5,
+        -58.5
+      ],
+      "size": [
+        6.5,
+        5.0,
+        13.5
+      ],
+      "launch_velocity": 15.0,
+      "direction": [
+        -0.8944,
+        0.0,
+        -0.4472
+      ]
+    }
+  ],
+  "rails": [
+    {
+      "id": "Rail_Secret_SkyHalo",
+      "zone": "sky_garden",
+      "points": [
+        [
+          24.0,
+          60.4,
+          -49.0
+        ],
+        [
+          30.8,
+          62.6,
+          -35.0
+        ],
+        [
+          26.5,
+          64.0,
+          -19.5
+        ],
+        [
+          14.0,
+          61.8,
+          -8.5
+        ]
+      ]
+    },
+    {
+      "id": "Rail_Secret_CavernCrystal",
+      "zone": "cavern",
+      "points": [
+        [
+          -38.0,
+          2.6,
+          -78.2
+        ],
+        [
+          -18.0,
+          3.8,
+          -77.8
+        ],
+        [
+          0.0,
+          4.2,
+          -77.6
+        ],
+        [
+          18.0,
+          3.8,
+          -77.8
+        ],
+        [
+          38.0,
+          2.6,
+          -78.2
+        ]
+      ]
+    }
+  ],
+  "item_spawns": [
+    {
+      "id": "PatchSpawn_Secret_SkyGazeboJackpot",
+      "zone": "sky_garden",
+      "position": [
+        0.0,
+        61.65,
+        -35.0
+      ],
+      "category": "box",
+      "preferred_item": "solar_box"
+    },
+    {
+      "id": "PatchSpawn_Secret_SkyColonnadeWestBox",
+      "zone": "sky_garden",
+      "position": [
+        -19.5,
+        59.2,
+        -46.0
+      ],
+      "category": "box",
+      "preferred_item": "solar_box"
+    },
+    {
+      "id": "PatchSpawn_Secret_SkyColonnadeEastBox",
+      "zone": "sky_garden",
+      "position": [
+        19.0,
+        59.2,
+        -21.0
+      ],
+      "category": "box",
+      "preferred_item": "solar_box"
+    },
+    {
+      "id": "PatchSpawn_Secret_SkyRareMachinePad",
+      "zone": "sky_garden",
+      "position": [
+        0.0,
+        63.55,
+        -62.5
+      ],
+      "category": "machine_pad",
+      "preferred_item": "rare_secret"
+    },
+    {
+      "id": "PatchSpawn_Secret_SkyPatch_01",
+      "zone": "sky_garden",
+      "position": [
+        -10.5,
+        60.6,
+        -45.5
+      ],
+      "category": "patch",
+      "preferred_item": "all_up"
+    },
+    {
+      "id": "PatchSpawn_Secret_SkyPatch_02",
+      "zone": "sky_garden",
+      "position": [
+        10.5,
+        60.6,
+        -45.5
+      ],
+      "category": "patch",
+      "preferred_item": "top_speed"
+    },
+    {
+      "id": "PatchSpawn_Secret_SkyPatch_03",
+      "zone": "sky_garden",
+      "position": [
+        -10.5,
+        60.6,
+        -24.5
+      ],
+      "category": "patch",
+      "preferred_item": "glide"
+    },
+    {
+      "id": "PatchSpawn_Secret_SkyPatch_04",
+      "zone": "sky_garden",
+      "position": [
+        10.5,
+        60.6,
+        -24.5
+      ],
+      "category": "patch",
+      "preferred_item": "boost"
+    },
+    {
+      "id": "PatchSpawn_Secret_SkyPatch_05_Rail",
+      "zone": "sky_garden",
+      "position": [
+        30.8,
+        63.4,
+        -35.0
+      ],
+      "category": "patch",
+      "preferred_item": "all_up"
+    },
+    {
+      "id": "PatchSpawn_Secret_SkyPatch_06_RailApex",
+      "zone": "sky_garden",
+      "position": [
+        26.5,
+        64.8,
+        -19.5
+      ],
+      "category": "patch",
+      "preferred_item": "charge"
+    },
+    {
+      "id": "PatchSpawn_Secret_SkyAbility",
+      "zone": "sky_garden",
+      "position": [
+        -11.5,
+        59.2,
+        -14.5
+      ],
+      "category": "ability",
+      "preferred_item": "solar_flare"
+    },
+    {
+      "id": "PatchSpawn_Secret_CavernAlcoveJackpot",
+      "zone": "cavern",
+      "position": [
+        0.0,
+        1.55,
+        -102.5
+      ],
+      "category": "box",
+      "preferred_item": "solar_box"
+    },
+    {
+      "id": "PatchSpawn_Secret_CavernAlcovePatchWest",
+      "zone": "cavern",
+      "position": [
+        -5.5,
+        1.2,
+        -100.5
+      ],
+      "category": "patch",
+      "preferred_item": "boost"
+    },
+    {
+      "id": "PatchSpawn_Secret_CavernAlcovePatchEast",
+      "zone": "cavern",
+      "position": [
+        5.5,
+        1.2,
+        -100.5
+      ],
+      "category": "patch",
+      "preferred_item": "offense"
+    },
+    {
+      "id": "PatchSpawn_Secret_CavernAlcoveAbility",
+      "zone": "cavern",
+      "position": [
+        0.0,
+        1.2,
+        -97.5
+      ],
+      "category": "ability",
+      "preferred_item": "frost_nova"
+    },
+    {
+      "id": "PatchSpawn_Secret_CavernLanePatchWest",
+      "zone": "cavern",
+      "position": [
+        -34.5,
+        1.2,
+        -85.0
+      ],
+      "category": "patch",
+      "preferred_item": "top_speed"
+    },
+    {
+      "id": "PatchSpawn_Secret_CavernLanePatchEast",
+      "zone": "cavern",
+      "position": [
+        34.5,
+        1.2,
+        -85.0
+      ],
+      "category": "patch",
+      "preferred_item": "charge"
+    },
+    {
+      "id": "PatchSpawn_Secret_CavernRailPatch",
+      "zone": "cavern",
+      "position": [
+        0.0,
+        5.0,
+        -77.6
+      ],
+      "category": "patch",
+      "preferred_item": "glide"
+    }
+  ],
+  "updrafts": [
+    {
+      "id": "updraft_sky_garden_launch_ring",
+      "zone": "sky_garden",
+      "position": [
+        0.0,
+        58.0,
+        1.5
+      ],
+      "radius": 7.5,
+      "height": 22.0,
+      "lift_velocity": 22.0
+    },
+    {
+      "id": "updraft_sky_garden_ne_approach",
+      "zone": "sky_garden",
+      "position": [
+        32.0,
+        38.0,
+        -61.0
+      ],
+      "radius": 10.0,
+      "height": 28.0,
+      "lift_velocity": 21.0
+    },
+    {
+      "id": "updraft_sky_garden_sw_approach",
+      "zone": "sky_garden",
+      "position": [
+        -32.0,
+        38.0,
+        -9.0
+      ],
+      "radius": 10.0,
+      "height": 28.0,
+      "lift_velocity": 21.0
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "landmark_sky_garden_pavilion",
+      "name": "Golden Star Gazebo Pavilion",
+      "zone": "sky_garden",
+      "position": [
+        0.0,
+        60.5,
+        -35.0
+      ],
+      "radius": 10.5,
+      "description": "Central golden-domed marble pavilion crowning the Floating Sky Garden with a jackpot Solar Strongbox."
+    },
+    {
+      "id": "landmark_sky_garden_launch_ring",
+      "name": "Radiant Sky Launch Ring",
+      "zone": "sky_garden",
+      "position": [
+        0.0,
+        65.5,
+        1.5
+      ],
+      "radius": 7.0,
+      "description": "Double-halo golden sky gate launching gliders southward across the Grand Island."
+    },
+    {
+      "id": "landmark_sky_garden_overlook",
+      "name": "Northern Star Overlook",
+      "zone": "sky_garden",
+      "position": [
+        0.0,
+        63.0,
+        -62.5
+      ],
+      "radius": 8.5,
+      "description": "Elevated marble balcony at y=63m housing a secret rare machine pad."
+    },
+    {
+      "id": "landmark_cavern_west_portal",
+      "name": "Crystal Cavern West Portal",
+      "zone": "cavern",
+      "position": [
+        -60.0,
+        4.5,
+        -85.0
+      ],
+      "radius": 11.0,
+      "description": "Western stone-and-crystal archway entrance to the subterranean boost corridor."
+    },
+    {
+      "id": "landmark_cavern_east_portal",
+      "name": "Crystal Cavern East Portal",
+      "zone": "cavern",
+      "position": [
+        60.0,
+        4.5,
+        -85.0
+      ],
+      "radius": 11.0,
+      "description": "Eastern stone-and-crystal archway entrance bordering the forest and volcano approach."
+    },
+    {
+      "id": "landmark_cavern_treasure_alcove",
+      "name": "Recessed Crystal Treasure Alcove",
+      "zone": "cavern",
+      "position": [
+        0.0,
+        1.0,
+        -102.5
+      ],
+      "radius": 12.0,
+      "description": "Secret crystal-lined grotto chamber branching north off the cavern midpoint."
+    }
+  ]
+}

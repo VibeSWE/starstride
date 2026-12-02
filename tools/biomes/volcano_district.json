@@ -1,0 +1,515 @@
+{
+  "biome_id": "volcano",
+  "name": "Magma Volcano",
+  "model": "models/biomes/volcano_district.glb",
+  "center": [
+    125.0,
+    0.0,
+    -110.0
+  ],
+  "radius": 85.0,
+  "crater_center": [
+    135.0,
+    33.2,
+    -120.0
+  ],
+  "summit_height": 46.0,
+  "connections": {
+    "city_sw": [
+      74.0,
+      0.2,
+      -64.0
+    ],
+    "forest_w": [
+      60.0,
+      0.2,
+      -114.0
+    ],
+    "harbor_s": [
+      124.0,
+      0.2,
+      -44.0
+    ],
+    "sky_garden_target": [
+      0.0,
+      60.0,
+      -35.0
+    ]
+  },
+  "boost_pads": [
+    {
+      "id": "BoostPad_Volcano_01",
+      "position": [
+        85.5,
+        0.26,
+        -71.5
+      ],
+      "size": [
+        6.5,
+        0.18,
+        9.0
+      ],
+      "yaw_deg": -48.65,
+      "impulse": 24.0
+    },
+    {
+      "id": "BoostPad_Volcano_02",
+      "position": [
+        135.0,
+        14.01,
+        -174.24
+      ],
+      "size": [
+        6.2,
+        0.18,
+        9.0
+      ],
+      "yaw_deg": -95.26,
+      "impulse": 25.0
+    },
+    {
+      "id": "BoostPad_Volcano_03",
+      "position": [
+        135.0,
+        32.33,
+        -81.44
+      ],
+      "size": [
+        6.2,
+        0.18,
+        9.0
+      ],
+      "yaw_deg": 82.62,
+      "impulse": 26.0
+    },
+    {
+      "id": "BoostPad_Volcano_04",
+      "position": [
+        154.0,
+        0.77,
+        -80.75
+      ],
+      "size": [
+        6.4,
+        0.18,
+        9.5
+      ],
+      "yaw_deg": -65.18,
+      "impulse": 28.0
+    },
+    {
+      "id": "BoostPad_Volcano_05",
+      "position": [
+        124.0,
+        0.24,
+        -32.0
+      ],
+      "size": [
+        6.5,
+        0.18,
+        9.0
+      ],
+      "yaw_deg": -0.0,
+      "impulse": 24.0
+    }
+  ],
+  "ramps": [
+    {
+      "id": "Ramp_Volcano_01_SummitSkyGarden",
+      "position": [
+        113.6,
+        47.0,
+        -106.6
+      ],
+      "size": [
+        10.5,
+        2.8,
+        14.5
+      ],
+      "yaw_deg": 122.22,
+      "aim_direction": [
+        -0.846,
+        0.0,
+        0.533
+      ],
+      "launch_velocity": 32.0,
+      "notes": "Summit obsidian glide ramp aimed directly at the Floating Sky Garden (0, 60, -35)."
+    },
+    {
+      "id": "Ramp_Volcano_02_WestFlankLeap",
+      "position": [
+        81.5,
+        8.7,
+        -144.5
+      ],
+      "size": [
+        10.0,
+        2.6,
+        13.0
+      ],
+      "yaw_deg": 61.64,
+      "aim_direction": [
+        -0.88,
+        0.0,
+        -0.475
+      ],
+      "launch_velocity": 23.0,
+      "notes": "Mid-west spiral overlook jump launching out toward the Forest border."
+    },
+    {
+      "id": "Ramp_Volcano_03_MagmaGateJump",
+      "position": [
+        92.0,
+        1.45,
+        -62.0
+      ],
+      "size": [
+        10.0,
+        2.6,
+        13.0
+      ],
+      "yaw_deg": -39.81,
+      "aim_direction": [
+        0.64,
+        0.0,
+        -0.768
+      ],
+      "launch_velocity": 21.5,
+      "notes": "SW volcanic gate ramp launching toward the volcano flank and Lava Cascade rail."
+    }
+  ],
+  "rails": [
+    {
+      "id": "Rail_Volcano_CraterRim",
+      "points": [
+        [
+          121.244,
+          47.1,
+          -136.393
+        ],
+        [
+          131.284,
+          47.655,
+          -141.075
+        ],
+        [
+          142.319,
+          48.125,
+          -140.109
+        ],
+        [
+          152.53,
+          48.44,
+          -132.275
+        ],
+        [
+          156.4,
+          48.55,
+          -120.0
+        ],
+        [
+          152.53,
+          48.44,
+          -107.725
+        ],
+        [
+          142.319,
+          48.125,
+          -99.891
+        ],
+        [
+          129.461,
+          47.655,
+          -99.329
+        ],
+        [
+          121.244,
+          47.1,
+          -103.607
+        ]
+      ]
+    },
+    {
+      "id": "Rail_Volcano_LavaCascade",
+      "points": [
+        [
+          106.0,
+          4.2,
+          -57.0
+        ],
+        [
+          98.0,
+          5.8,
+          -50.5
+        ],
+        [
+          90.0,
+          6.2,
+          -48.5
+        ],
+        [
+          81.0,
+          5.2,
+          -52.5
+        ],
+        [
+          74.0,
+          3.8,
+          -58.5
+        ]
+      ]
+    }
+  ],
+  "item_spawns": [
+    {
+      "id": "PatchSpawn_Volcano_01",
+      "position": [
+        159.5,
+        46.8,
+        -120.0
+      ],
+      "category": "box",
+      "preferred_id": "solar_box",
+      "location": "East Crater Rim Solar Strongbox"
+    },
+    {
+      "id": "PatchSpawn_Volcano_02",
+      "position": [
+        119.5,
+        46.8,
+        -101.0
+      ],
+      "category": "box",
+      "preferred_id": "solar_box",
+      "location": "Summit Launch Deck Solar Strongbox"
+    },
+    {
+      "id": "PatchSpawn_Volcano_03",
+      "position": [
+        135.0,
+        49.4,
+        -141.4
+      ],
+      "category": "patch",
+      "preferred_id": "all_up",
+      "location": "Crater Rim Grind Rail North Apex"
+    },
+    {
+      "id": "PatchSpawn_Volcano_04",
+      "position": [
+        135.0,
+        46.8,
+        -96.0
+      ],
+      "category": "ability",
+      "preferred_id": "solar_flare",
+      "location": "South Crater Rim Overlook"
+    },
+    {
+      "id": "PatchSpawn_Volcano_05",
+      "position": [
+        116.05,
+        47.15,
+        -138.95
+      ],
+      "category": "patch",
+      "preferred_id": "glide",
+      "location": "NW Crater Rim Spiral Arrival"
+    },
+    {
+      "id": "PatchSpawn_Volcano_06",
+      "position": [
+        143.82,
+        1.71,
+        -75.087
+      ],
+      "category": "box",
+      "preferred_id": "solar_box",
+      "location": "Lava-Tube Cavern Hidden Strongbox"
+    },
+    {
+      "id": "PatchSpawn_Volcano_07",
+      "position": [
+        171.213,
+        1.663,
+        -88.648
+      ],
+      "category": "patch",
+      "preferred_id": "boost",
+      "location": "Lava-Tube East Bend"
+    },
+    {
+      "id": "PatchSpawn_Volcano_08",
+      "position": [
+        193.5,
+        1.3,
+        -98.0
+      ],
+      "category": "ability",
+      "preferred_id": "solar_flare",
+      "location": "ESE Lava-Tube Exit Terrace"
+    },
+    {
+      "id": "PatchSpawn_Volcano_09",
+      "position": [
+        72.92,
+        5.93,
+        -120.0
+      ],
+      "category": "patch",
+      "preferred_id": "top_speed",
+      "location": "West Spiral Ascent Curve"
+    },
+    {
+      "id": "PatchSpawn_Volcano_10",
+      "position": [
+        181.4,
+        24.25,
+        -120.0
+      ],
+      "category": "patch",
+      "preferred_id": "charge",
+      "location": "East Spiral Ascent Curve"
+    },
+    {
+      "id": "PatchSpawn_Volcano_11",
+      "position": [
+        104.808,
+        40.28,
+        -107.494
+      ],
+      "category": "ability",
+      "preferred_id": "plasma_arc",
+      "location": "Upper WSW Spiral Overlook"
+    },
+    {
+      "id": "PatchSpawn_Volcano_12",
+      "position": [
+        55.5,
+        1.2,
+        -108.0
+      ],
+      "category": "box",
+      "preferred_id": "crimson_box",
+      "location": "Western Magma Bridge Basalt Plaza"
+    },
+    {
+      "id": "PatchSpawn_Volcano_13",
+      "position": [
+        90.0,
+        7.2,
+        -48.5
+      ],
+      "category": "patch",
+      "preferred_id": "offense",
+      "location": "Lava Cascade Grind Rail Apex"
+    },
+    {
+      "id": "PatchSpawn_Volcano_14",
+      "position": [
+        82.0,
+        0.55,
+        -56.0
+      ],
+      "category": "machine_pad",
+      "preferred_id": "wing_star",
+      "location": "SW Volcanic Gate Machine Pad"
+    }
+  ],
+  "updrafts": [
+    {
+      "id": "Updraft_Volcano_CraterThermal",
+      "position": [
+        135.0,
+        33.2,
+        -120.0
+      ],
+      "radius": 18.0,
+      "min_y": 33.2,
+      "max_y": 70.0,
+      "lift_velocity": 26.0,
+      "target_height": 70.0,
+      "notes": "Glowing molten crater thermal column launching gliders toward y=70m to reach the Floating Sky Garden."
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "Volcano_CraterLake",
+      "name": "Molten Crater Lake",
+      "position": [
+        135.0,
+        33.2,
+        -120.0
+      ],
+      "radius": 18.0,
+      "description": "Incandescent molten orange-gold lava lake recessed inside the 46m terraced obsidian caldera."
+    },
+    {
+      "id": "Collider_Volcano_SpiralRoad",
+      "name": "Spiral Obsidian Ascent Road",
+      "position": [
+        88.331,
+        0.15,
+        -73.331
+      ],
+      "summit_position": [
+        116.05,
+        45.95,
+        -138.95
+      ],
+      "description": "Wide 10.8m volcanic ascent highway winding 1.25 turns from the SW City approach up to the NW Crater Rim."
+    },
+    {
+      "id": "Collider_Volcano_LavaTube",
+      "name": "Lava-Tube Cave Tunnel",
+      "position": [
+        156.0,
+        1.1,
+        -82.0
+      ],
+      "portals": [
+        [
+          112.0,
+          0.2,
+          -61.0
+        ],
+        [
+          192.0,
+          0.2,
+          -98.0
+        ]
+      ],
+      "description": "Subterranean volcanic cavern slicing through the SE base of the volcano with a molten gutter and hidden Solar Strongbox."
+    },
+    {
+      "id": "Collider_Volcano_Bridge_West",
+      "name": "Western Magma Bridge",
+      "position": [
+        60.0,
+        2.2,
+        -114.0
+      ],
+      "description": "Forged-stone arched bridge crossing the Western Lava Cascade toward the Forest biome."
+    },
+    {
+      "id": "Collider_Volcano_Bridge_SW",
+      "name": "Southwestern Magma Bridge",
+      "position": [
+        74.0,
+        2.3,
+        -64.0
+      ],
+      "description": "Forged-stone arched bridge connecting the Central City road onto the volcano's Spiral Ascent."
+    },
+    {
+      "id": "Collider_Volcano_Bridge_South",
+      "name": "Southern Magma Bridge",
+      "position": [
+        124.0,
+        2.2,
+        -44.0
+      ],
+      "description": "Forged-stone arched bridge crossing the Southern Lava Cascade from the Harbor biome."
+    }
+  ]
+}

@@ -1,7 +1,11 @@
 use bevy::prelude::*;
 
-use crate::config::GameData;
+use crate::config::{GameData, TrackMode};
 use crate::game::racer::PlayerRacer;
+use crate::items::CollectedPatches;
+use crate::mechanics::{
+    city_trial::CityTrialMatch, combat::QuickSpinState, racing::RaceProgress, rails::RailGrindState,
+};
 use crate::physics::HoverKinematics;
 
 pub struct HudPlugin;
@@ -31,24 +35,23 @@ fn setup_hud(mut commands: Commands) {
                 row_gap: Val::Px(8.0),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.06, 0.09, 0.18, 0.78)),
+            BackgroundColor(Color::srgba(0.06, 0.09, 0.18, 0.80)),
         ))
         .with_children(|panel| {
             panel.spawn((
                 TelemetryText,
                 Text::new("Starstride"),
                 TextFont {
-                    font_size: FontSize::Px(16.0),
+                    font_size: FontSize::Px(15.0),
                     ..default()
                 },
                 TextColor(Color::srgb(0.95, 0.97, 1.0)),
             ));
 
-            // Charge gauge track.
             panel
                 .spawn((
                     Node {
-                        width: Val::Px(220.0),
+                        width: Val::Px(240.0),
                         height: Val::Px(14.0),
                         ..default()
                     },
@@ -67,9 +70,9 @@ fn setup_hud(mut commands: Commands) {
                 });
 
             panel.spawn((
-                Text::new("A/D Steer  |  SPACE Charge/Boost  |  W/S Glide  |  TAB Machine  |  C Rider  |  M Map  |  R Reset"),
+                Text::new("A/D Steer | SPACE Charge/Boost | W/S Glide | E Spin | Q Ability | SHIFT Signature | TAB Machine | C Rider | M Map | R Reset"),
                 TextFont {
-                    font_size: FontSize::Px(12.0),
+                    font_size: FontSize::Px(11.5),
                     ..default()
                 },
                 TextColor(Color::srgba(0.82, 0.88, 0.98, 0.88)),
@@ -77,18 +80,34 @@ fn setup_hud(mut commands: Commands) {
         });
 }
 
+#[allow(clippy::type_complexity)]
 fn update_hud(
     game_data: Res<GameData>,
-    racer_query: Query<(&HoverKinematics, &crate::items::CollectedPatches), With<PlayerRacer>>,
+    city_trial: Res<CityTrialMatch>,
+    racer_query: Query<
+        (
+            &HoverKinematics,
+            &CollectedPatches,
+            &RailGrindState,
+            &QuickSpinState,
+            &RaceProgress,
+        ),
+        With<PlayerRacer>,
+    >,
     mut text_query: Query<&mut Text, With<TelemetryText>>,
     mut bar_query: Query<(&mut Node, &mut BackgroundColor), With<ChargeBarFill>>,
 ) {
-    let Ok((kin, patches)) = racer_query.single() else {
+    let Ok((kin, patches, rail_state, spin_state, race)) = racer_query.single() else {
         return;
     };
 
     let machine = game_data.active_machine();
-    let state_label = if !kin.grounded {
+    let track = game_data.active_track();
+    let state_label = if rail_state.is_grinding() {
+        "GRINDING!"
+    } else if spin_state.is_spinning() {
+        "QUICK SPIN!"
+    } else if !kin.grounded {
         "GLIDING"
     } else if kin.boost_flash > 0.25 {
         "BOOST!"
@@ -98,14 +117,31 @@ fn update_hud(
         "CRUISING"
     };
 
+    let mode_status = match track.mode {
+        TrackMode::CityTrial => {
+            let mut s = format!(
+                "CITY TRIAL {}  |  Zone: {}",
+                city_trial.formatted_clock(),
+                city_trial.current_biome_label
+            );
+            if let Some(ev) = &city_trial.active_event {
+                s.push_str(&format!("  |  EVENT: {}", ev.kind.title()));
+            }
+            s
+        }
+        TrackMode::AirRide => format!(
+            "AIR RIDE  |  Lap {}/{}  |  {:>4.1}s",
+            race.current_lap,
+            race.total_laps.max(1),
+            race.elapsed_secs
+        ),
+    };
+
     if let Ok(mut text) = text_query.single_mut() {
         **text = format!(
-            "{} · {}  |  {}\n{} ({})  |  {:>4.1} m/s  |  {}\nPatches {}  |  Ability {}",
-            game_data.active_track().name,
-            match game_data.active_track().mode {
-                crate::config::TrackMode::AirRide => "AIR RIDE",
-                crate::config::TrackMode::CityTrial => "CITY TRIAL",
-            },
+            "{}  —  {}\n{} on {} ({})  |  {:>4.1} m/s  |  {}\nPatches {}  |  Ability {}  |  Signature {}",
+            track.name,
+            mode_status,
             game_data.active_character().name,
             machine.name,
             machine.archetype,
@@ -116,7 +152,8 @@ fn update_hud(
                 .ability
                 .as_deref()
                 .and_then(|id| game_data.ability_by_id(id))
-                .map_or("—", |ability| ability.name.as_str())
+                .map_or("—", |ability| ability.name.as_str()),
+            game_data.active_character().signature_ability
         );
     }
 
