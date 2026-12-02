@@ -1,5 +1,6 @@
 pub mod config;
 pub mod game;
+pub mod items;
 pub mod physics;
 
 use avian3d::prelude::*;

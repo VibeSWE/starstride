@@ -67,7 +67,7 @@ fn setup_hud(mut commands: Commands) {
                 });
 
             panel.spawn((
-                Text::new("A/D Steer  |  Hold SPACE Charge/Drift -> Release Boost  |  W/S Glide Pitch  |  TAB Machine  |  R Reset"),
+                Text::new("A/D Steer  |  SPACE Charge/Boost  |  W/S Glide  |  TAB Machine  |  C Rider  |  M Map  |  R Reset"),
                 TextFont {
                     font_size: FontSize::Px(12.0),
                     ..default()
@@ -79,11 +79,11 @@ fn setup_hud(mut commands: Commands) {
 
 fn update_hud(
     game_data: Res<GameData>,
-    racer_query: Query<&HoverKinematics, With<PlayerRacer>>,
+    racer_query: Query<(&HoverKinematics, &crate::items::CollectedPatches), With<PlayerRacer>>,
     mut text_query: Query<&mut Text, With<TelemetryText>>,
     mut bar_query: Query<(&mut Node, &mut BackgroundColor), With<ChargeBarFill>>,
 ) {
-    let Ok(kin) = racer_query.single() else {
+    let Ok((kin, patches)) = racer_query.single() else {
         return;
     };
 
@@ -100,8 +100,23 @@ fn update_hud(
 
     if let Ok(mut text) = text_query.single_mut() {
         **text = format!(
-            "{} ({})  |  {:>4.1} m/s  |  {}",
-            machine.name, machine.archetype, kin.forward_speed, state_label
+            "{} · {}  |  {}\n{} ({})  |  {:>4.1} m/s  |  {}\nPatches {}  |  Ability {}",
+            game_data.active_track().name,
+            match game_data.active_track().mode {
+                crate::config::TrackMode::AirRide => "AIR RIDE",
+                crate::config::TrackMode::CityTrial => "CITY TRIAL",
+            },
+            game_data.active_character().name,
+            machine.name,
+            machine.archetype,
+            kin.forward_speed,
+            state_label,
+            patches.count,
+            patches
+                .ability
+                .as_deref()
+                .and_then(|id| game_data.ability_by_id(id))
+                .map_or("—", |ability| ability.name.as_str())
         );
     }
 

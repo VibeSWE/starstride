@@ -1,0 +1,338 @@
+{
+  "stat_patches": [
+    {
+      "id": "top_speed",
+      "name": "Horizon Arrow",
+      "stat": "max_speed",
+      "delta": 2.0,
+      "rarity": "common",
+      "color": [
+        0.212,
+        0.678,
+        1.0
+      ],
+      "model": "models/items/patch_top_speed.glb",
+      "description": "Raises the boosted speed ceiling."
+    },
+    {
+      "id": "boost",
+      "name": "Kickcoil",
+      "stat": "boost_impulse",
+      "delta": 1.5,
+      "rarity": "common",
+      "color": [
+        1.0,
+        0.576,
+        0.165
+      ],
+      "model": "models/items/patch_boost.glb",
+      "description": "Adds punch to a charged launch."
+    },
+    {
+      "id": "charge",
+      "name": "Flash Relay",
+      "stat": "charge_rate",
+      "delta": 0.06,
+      "rarity": "common",
+      "color": [
+        1.0,
+        0.875,
+        0.259
+      ],
+      "model": "models/items/patch_charge.glb",
+      "description": "Fills the charge gauge faster."
+    },
+    {
+      "id": "glide",
+      "name": "Slipfeather",
+      "stat": "glide_lift",
+      "delta": 0.8,
+      "rarity": "common",
+      "color": [
+        0.329,
+        0.953,
+        0.831
+      ],
+      "model": "models/items/patch_glide.glb",
+      "description": "Holds the machine aloft longer."
+    },
+    {
+      "id": "turn",
+      "name": "Switchback",
+      "stat": "turn_rate",
+      "delta": 0.12,
+      "rarity": "common",
+      "color": [
+        0.576,
+        0.875,
+        0.278
+      ],
+      "model": "models/items/patch_turn.glb",
+      "description": "Tightens steering through corners."
+    },
+    {
+      "id": "weight",
+      "name": "Ballast Seal",
+      "stat": "weight",
+      "delta": 0.1,
+      "rarity": "uncommon",
+      "color": [
+        0.6,
+        0.545,
+        0.827
+      ],
+      "model": "models/items/patch_weight.glb",
+      "description": "Adds mass for contact with rivals."
+    },
+    {
+      "id": "offense",
+      "name": "Ramspur",
+      "stat": "offense",
+      "delta": 1.0,
+      "rarity": "uncommon",
+      "color": [
+        1.0,
+        0.384,
+        0.243
+      ],
+      "model": "models/items/patch_offense.glb",
+      "description": "Strengthens outgoing hits."
+    },
+    {
+      "id": "defense",
+      "name": "Shellplate",
+      "stat": "defense",
+      "delta": 1.0,
+      "rarity": "uncommon",
+      "color": [
+        0.318,
+        0.745,
+        0.608
+      ],
+      "model": "models/items/patch_defense.glb",
+      "description": "Softens incoming hits."
+    },
+    {
+      "id": "max_hp",
+      "name": "Pulse Stitch",
+      "stat": "max_hp",
+      "delta": 5.0,
+      "rarity": "uncommon",
+      "color": [
+        1.0,
+        0.408,
+        0.62
+      ],
+      "model": "models/items/patch_max_hp.glb",
+      "description": "Extends the hull health gauge."
+    },
+    {
+      "id": "all_up",
+      "name": "Spectrum Crest",
+      "stat": "all",
+      "delta": 1.0,
+      "rarity": "rare",
+      "color": [
+        1.0,
+        0.941,
+        0.569
+      ],
+      "model": "models/items/patch_all_up.glb",
+      "description": "Grants one upgrade step in every stat."
+    },
+    {
+      "id": "curse_down",
+      "name": "Fault Shard",
+      "stat": "all",
+      "delta": -1.0,
+      "rarity": "hazard",
+      "color": [
+        0.627,
+        0.329,
+        0.792
+      ],
+      "model": "models/items/patch_curse_down.glb",
+      "description": "Removes one upgrade step from every stat."
+    }
+  ],
+  "boxes": [
+    {
+      "id": "cobalt_box",
+      "name": "Cobalt Cache",
+      "hp": 12.0,
+      "loot_table": "stat_patch",
+      "drop_count": 2,
+      "color": [
+        0.157,
+        0.42,
+        0.961
+      ],
+      "model": "models/items/box_cobalt_box.glb",
+      "description": "Break the blue bands to release machine upgrades."
+    },
+    {
+      "id": "emerald_box",
+      "name": "Emerald Locker",
+      "hp": 14.0,
+      "loot_table": "active_item",
+      "drop_count": 1,
+      "color": [
+        0.129,
+        0.863,
+        0.529
+      ],
+      "model": "models/items/box_emerald_box.glb",
+      "description": "Carries a ready-to-use field item."
+    },
+    {
+      "id": "crimson_box",
+      "name": "Crimson Arsenal",
+      "hp": 18.0,
+      "loot_table": "ability",
+      "drop_count": 1,
+      "color": [
+        1.0,
+        0.216,
+        0.298
+      ],
+      "model": "models/items/box_crimson_box.glb",
+      "description": "Crack the armored shell to claim a combat ability."
+    },
+    {
+      "id": "solar_box",
+      "name": "Solar Strongbox",
+      "hp": 30.0,
+      "loot_table": "jackpot",
+      "drop_count": 5,
+      "color": [
+        1.0,
+        0.725,
+        0.212
+      ],
+      "model": "models/items/box_solar_box.glb",
+      "description": "A rare gilded vault stuffed with mixed rewards."
+    }
+  ],
+  "abilities": [
+    {
+      "id": "plasma_arc",
+      "name": "Arc Splinter",
+      "category": "offense",
+      "duration_secs": 0.4,
+      "cooldown_secs": 4.0,
+      "power": 14.0,
+      "color": [
+        0.451,
+        0.667,
+        1.0
+      ],
+      "model": "models/items/ability_plasma_arc.glb",
+      "description": "Discharges a fork of plasma ahead."
+    },
+    {
+      "id": "frost_nova",
+      "name": "Rime Bell",
+      "category": "offense",
+      "duration_secs": 2.0,
+      "cooldown_secs": 6.0,
+      "power": 8.0,
+      "color": [
+        0.447,
+        0.918,
+        1.0
+      ],
+      "model": "models/items/ability_frost_nova.glb",
+      "description": "Chills nearby rivals in an expanding pulse."
+    },
+    {
+      "id": "solar_flare",
+      "name": "Cinder Halo",
+      "category": "offense",
+      "duration_secs": 1.0,
+      "cooldown_secs": 6.0,
+      "power": 16.0,
+      "color": [
+        1.0,
+        0.482,
+        0.161
+      ],
+      "model": "models/items/ability_solar_flare.glb",
+      "description": "Scorches the lane with a burst of heat."
+    },
+    {
+      "id": "whirl_blade",
+      "name": "Gyre Fang",
+      "category": "offense",
+      "duration_secs": 3.0,
+      "cooldown_secs": 7.0,
+      "power": 9.0,
+      "color": [
+        0.494,
+        0.91,
+        0.796
+      ],
+      "model": "models/items/ability_whirl_blade.glb",
+      "description": "Twin blades circle the rider."
+    },
+    {
+      "id": "grav_magnet",
+      "name": "Flux Hook",
+      "category": "utility",
+      "duration_secs": 5.0,
+      "cooldown_secs": 8.0,
+      "power": 7.0,
+      "color": [
+        0.992,
+        0.349,
+        0.482
+      ],
+      "model": "models/items/ability_grav_magnet.glb",
+      "description": "Draws loose pickups toward the machine."
+    },
+    {
+      "id": "aegis_orb",
+      "name": "Prism Ward",
+      "category": "defense",
+      "duration_secs": 4.0,
+      "cooldown_secs": 9.0,
+      "power": 22.0,
+      "color": [
+        0.514,
+        0.612,
+        1.0
+      ],
+      "model": "models/items/ability_aegis_orb.glb",
+      "description": "Wraps the hull in a damage-absorbing shield."
+    },
+    {
+      "id": "nitro_cell",
+      "name": "Sprint Ampoule",
+      "category": "mobility",
+      "duration_secs": 2.0,
+      "cooldown_secs": 5.0,
+      "power": 12.0,
+      "color": [
+        0.694,
+        0.969,
+        0.294
+      ],
+      "model": "models/items/ability_nitro_cell.glb",
+      "description": "Feeds a short burst of speed into the drive."
+    },
+    {
+      "id": "star_mine",
+      "name": "Bristle Spark",
+      "category": "offense",
+      "duration_secs": 10.0,
+      "cooldown_secs": 5.0,
+      "power": 20.0,
+      "color": [
+        1.0,
+        0.733,
+        0.306
+      ],
+      "model": "models/items/ability_star_mine.glb",
+      "description": "Drops a spiked proximity charge behind the rider."
+    }
+  ]
+}

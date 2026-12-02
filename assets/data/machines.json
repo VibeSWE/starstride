@@ -18,7 +18,9 @@
       "boost_impulse": 26.0,
       "glide_lift": 11.5,
       "gravity": 26.0,
-      "weight": 1.0
+      "weight": 1.0,
+      "tagline": "The all-rounder star board every rider learns on.",
+      "stats_rating": { "speed": 3, "acceleration": 3, "handling": 3, "charge": 3, "boost": 3, "glide": 3, "weight": 3 }
     },
     {
       "id": "zephyr_wing",
@@ -38,7 +40,9 @@
       "boost_impulse": 23.0,
       "glide_lift": 19.5,
       "gravity": 21.0,
-      "weight": 0.75
+      "weight": 0.75,
+      "tagline": "Featherlight gull wings that turn every ramp into a long flight.",
+      "stats_rating": { "speed": 2, "acceleration": 3, "handling": 4, "charge": 3, "boost": 2, "glide": 5, "weight": 1 }
     },
     {
       "id": "turbo_wedge",
@@ -58,7 +62,9 @@
       "boost_impulse": 34.0,
       "glide_lift": 8.0,
       "gravity": 29.0,
-      "weight": 1.25
+      "weight": 1.25,
+      "tagline": "Slow to wind up, but a full charge fires it like a cannon.",
+      "stats_rating": { "speed": 4, "acceleration": 2, "handling": 2, "charge": 4, "boost": 5, "glide": 1, "weight": 4 }
     },
     {
       "id": "anvil_cruiser",
@@ -78,7 +84,97 @@
       "boost_impulse": 28.0,
       "glide_lift": 6.5,
       "gravity": 32.0,
-      "weight": 1.6
+      "weight": 1.6,
+      "tagline": "An armored bruiser that shrugs off bumps and never lifts off.",
+      "stats_rating": { "speed": 3, "acceleration": 4, "handling": 2, "charge": 2, "boost": 3, "glide": 1, "weight": 5 }
+    },
+    {
+      "id": "shadow_dart",
+      "name": "Shadow Dart",
+      "archetype": "top_speed",
+      "model": "models/machines/shadow_dart.glb",
+      "primary_color": [0.2, 0.17, 0.32],
+      "accent_color": [0.9, 0.25, 1.0],
+      "hover_height": 1.0,
+      "cruise_speed": 40.0,
+      "max_speed": 74.0,
+      "acceleration": 16.0,
+      "brake_deceleration": 32.0,
+      "turn_rate": 1.6,
+      "drift_turn_rate": 3.4,
+      "charge_rate": 0.85,
+      "boost_impulse": 30.0,
+      "glide_lift": 9.5,
+      "gravity": 27.0,
+      "weight": 0.9,
+      "tagline": "A twin-fin needle with the highest top speed and the widest turns.",
+      "stats_rating": { "speed": 5, "acceleration": 1, "handling": 1, "charge": 2, "boost": 4, "glide": 2, "weight": 2 }
+    },
+    {
+      "id": "jet_skimmer",
+      "name": "Jet Skimmer",
+      "archetype": "sprinter",
+      "model": "models/machines/jet_skimmer.glb",
+      "primary_color": [0.12, 0.72, 0.7],
+      "accent_color": [1.0, 0.6, 0.15],
+      "hover_height": 1.0,
+      "cruise_speed": 35.0,
+      "max_speed": 60.0,
+      "acceleration": 36.0,
+      "brake_deceleration": 40.0,
+      "turn_rate": 2.2,
+      "drift_turn_rate": 3.6,
+      "charge_rate": 1.6,
+      "boost_impulse": 22.0,
+      "glide_lift": 7.5,
+      "gravity": 28.0,
+      "weight": 1.1,
+      "tagline": "A turbine pod that snaps to speed and tops up its charge in a blink.",
+      "stats_rating": { "speed": 3, "acceleration": 5, "handling": 3, "charge": 5, "boost": 1, "glide": 1, "weight": 3 }
+    },
+    {
+      "id": "swerve_blade",
+      "name": "Swerve Blade",
+      "archetype": "handling",
+      "model": "models/machines/swerve_blade.glb",
+      "primary_color": [0.62, 0.95, 0.3],
+      "accent_color": [0.9, 0.95, 1.0],
+      "hover_height": 1.05,
+      "cruise_speed": 32.0,
+      "max_speed": 55.0,
+      "acceleration": 27.0,
+      "brake_deceleration": 46.0,
+      "turn_rate": 3.1,
+      "drift_turn_rate": 5.2,
+      "charge_rate": 1.2,
+      "boost_impulse": 24.0,
+      "glide_lift": 10.0,
+      "gravity": 25.0,
+      "weight": 0.85,
+      "tagline": "A twin-blade crescent that carves hairpins nothing else can hold.",
+      "stats_rating": { "speed": 2, "acceleration": 3, "handling": 5, "charge": 4, "boost": 2, "glide": 3, "weight": 2 }
+    },
+    {
+      "id": "sky_chariot",
+      "name": "Sky Chariot",
+      "archetype": "soarer",
+      "model": "models/machines/sky_chariot.glb",
+      "primary_color": [0.98, 0.95, 0.88],
+      "accent_color": [1.0, 0.76, 0.2],
+      "hover_height": 1.4,
+      "cruise_speed": 33.0,
+      "max_speed": 57.0,
+      "acceleration": 22.0,
+      "brake_deceleration": 32.0,
+      "turn_rate": 2.1,
+      "drift_turn_rate": 3.3,
+      "charge_rate": 0.9,
+      "boost_impulse": 27.0,
+      "glide_lift": 17.0,
+      "gravity": 22.0,
+      "weight": 1.35,
+      "tagline": "A stately winged chariot: heavy, steady, and happiest in the air.",
+      "stats_rating": { "speed": 3, "acceleration": 2, "handling": 2, "charge": 2, "boost": 3, "glide": 4, "weight": 4 }
     }
   ]
 }

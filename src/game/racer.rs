@@ -1,7 +1,9 @@
 use bevy::prelude::*;
 
-use crate::config::{GameData, MachineSpec};
+use super::model;
+use crate::config::GameData;
 use crate::game::world::{BoostPad, LaunchRamp};
+use crate::items::{CollectedPatches, effective_machine_spec};
 use crate::physics::{HoverKinematics, RiderInput};
 
 pub struct RacerPlugin;
@@ -12,8 +14,11 @@ impl Plugin for RacerPlugin {
             .add_systems(
                 Update,
                 (
-                    handle_machine_switch_and_reset,
+                    handle_controls,
+                    super::world::switch_map,
                     drive_player_racer,
+                    super::world::update_pickups,
+                    sync_visuals,
                     update_follow_camera,
                 )
                     .chain(),
@@ -30,36 +35,20 @@ pub struct MachineVisual;
 #[derive(Component)]
 pub struct FollowCamera;
 
-fn spawn_player_and_camera(
-    mut commands: Commands,
-    game_data: Res<GameData>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-) {
+fn spawn_player_and_camera(mut commands: Commands, game_data: Res<GameData>) {
     let track = game_data.active_track();
-    let machine = game_data.active_machine();
 
     let spawn_pos = Vec3::from_array(track.spawn);
     let spawn_yaw = track.spawn_yaw_deg.to_radians();
     let kinematics = HoverKinematics::at_spawn(spawn_pos, spawn_yaw);
 
-    let racer_entity = commands
-        .spawn((
-            PlayerRacer,
-            kinematics.clone(),
-            kinematics.transform(),
-            Visibility::default(),
-        ))
-        .id();
-
-    spawn_machine_visual(
-        &mut commands,
-        racer_entity,
-        machine,
-        &mut meshes,
-        &mut materials,
-    );
-
+    commands.spawn((
+        PlayerRacer,
+        CollectedPatches::default(),
+        kinematics.clone(),
+        kinematics.transform(),
+        Visibility::default(),
+    ));
     commands.spawn((
         FollowCamera,
         Camera3d::default(),
@@ -68,105 +57,66 @@ fn spawn_player_and_camera(
     ));
 }
 
-fn spawn_machine_visual(
-    commands: &mut Commands,
-    parent: Entity,
-    machine: &MachineSpec,
-    meshes: &mut Assets<Mesh>,
-    materials: &mut Assets<StandardMaterial>,
+fn sync_visuals(
+    mut commands: Commands,
+    server: Res<AssetServer>,
+    data: Res<GameData>,
+    racer: Single<Entity, With<PlayerRacer>>,
+    visuals: Query<Entity, With<MachineVisual>>,
+    mut previous: Local<Option<(usize, usize)>>,
 ) {
-    let body_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(
-            machine.primary_color[0],
-            machine.primary_color[1],
-            machine.primary_color[2],
+    let selected = (data.active_machine_index, data.active_character_index);
+    if *previous == Some(selected) {
+        return;
+    }
+    *previous = Some(selected);
+    for entity in &visuals {
+        commands.entity(entity).despawn();
+    }
+    let machine = data.active_machine();
+    let rider = data.active_character();
+    commands.spawn((
+        ChildOf(*racer),
+        MachineVisual,
+        model(
+            &server,
+            &machine.model,
+            Vec3::new(1.8, 0.32, 2.3),
+            machine.primary_color,
         ),
-        metallic: 0.25,
-        perceptual_roughness: 0.35,
-        ..default()
-    });
-    let accent_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(
-            machine.accent_color[0],
-            machine.accent_color[1],
-            machine.accent_color[2],
+    ));
+    commands.spawn((
+        ChildOf(*racer),
+        MachineVisual,
+        model(
+            &server,
+            &rider.model,
+            Vec3::splat(0.75),
+            rider.primary_color,
         ),
-        emissive: LinearRgba::new(
-            machine.accent_color[0] * 0.45,
-            machine.accent_color[1] * 0.45,
-            machine.accent_color[2] * 0.45,
-            1.0,
-        ),
-        ..default()
-    });
-
-    // Procedural star-board placeholder (replaced once custom .glb models are added).
-    let visual_root = commands
-        .spawn((MachineVisual, Transform::default(), Visibility::default()))
-        .with_children(|root| {
-            // Core star-board hull.
-            root.spawn((
-                Mesh3d(meshes.add(Cuboid::new(1.8, 0.32, 2.3))),
-                MeshMaterial3d(body_mat.clone()),
-                Transform::from_xyz(0.0, 0.0, 0.0),
-            ));
-            // Swept wingtips.
-            root.spawn((
-                Mesh3d(meshes.add(Cuboid::new(2.7, 0.18, 0.9))),
-                MeshMaterial3d(body_mat),
-                Transform::from_xyz(0.0, 0.02, 0.35),
-            ));
-            // Rear thruster glow.
-            root.spawn((
-                Mesh3d(meshes.add(Sphere::new(0.32))),
-                MeshMaterial3d(accent_mat.clone()),
-                Transform::from_xyz(0.0, 0.04, 1.15),
-            ));
-            // Stylized rider silhouette.
-            root.spawn((
-                Mesh3d(meshes.add(Sphere::new(0.45))),
-                MeshMaterial3d(accent_mat),
-                Transform::from_xyz(0.0, 0.62, 0.1),
-            ));
-        })
-        .id();
-
-    commands.entity(parent).add_child(visual_root);
+        Transform::from_xyz(0., 0.35, 0.05),
+    ));
 }
 
-fn handle_machine_switch_and_reset(
-    mut commands: Commands,
+fn handle_controls(
     keys: Res<ButtonInput<KeyCode>>,
-    mut game_data: ResMut<GameData>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-    mut racer_query: Query<(Entity, &mut HoverKinematics), With<PlayerRacer>>,
-    visual_query: Query<Entity, With<MachineVisual>>,
+    mut data: ResMut<GameData>,
+    mut racer: Single<(&mut HoverKinematics, &mut CollectedPatches), With<PlayerRacer>>,
 ) {
-    let Ok((racer_entity, mut kin)) = racer_query.single_mut() else {
-        return;
-    };
-
-    if keys.just_pressed(KeyCode::KeyR) {
-        let track = game_data.active_track();
-        *kin = HoverKinematics::at_spawn(
-            Vec3::from_array(track.spawn),
-            track.spawn_yaw_deg.to_radians(),
-        );
-    }
-
     if keys.just_pressed(KeyCode::Tab) {
-        let machine = game_data.cycle_machine().clone();
-        for visual in &visual_query {
-            commands.entity(visual).despawn();
-        }
-        spawn_machine_visual(
-            &mut commands,
-            racer_entity,
-            &machine,
-            &mut meshes,
-            &mut materials,
-        );
+        data.cycle_machine();
+    }
+    if keys.just_pressed(KeyCode::KeyC) {
+        data.cycle_character();
+    }
+    let switching = keys.just_pressed(KeyCode::KeyM);
+    if switching {
+        data.cycle_track();
+        *racer.1 = CollectedPatches::default();
+    }
+    if switching || keys.just_pressed(KeyCode::KeyR) {
+        let track = data.active_track();
+        *racer.0 = HoverKinematics::at_spawn(track.spawn.into(), track.spawn_yaw_deg.to_radians());
     }
 }
 
@@ -177,9 +127,12 @@ fn drive_player_racer(
     game_data: Res<GameData>,
     boost_pads: Query<(&Transform, &BoostPad), Without<PlayerRacer>>,
     ramps: Query<(&Transform, &LaunchRamp), Without<PlayerRacer>>,
-    mut racer_query: Query<(&mut HoverKinematics, &mut Transform), With<PlayerRacer>>,
+    mut racer_query: Query<
+        (&mut HoverKinematics, &mut Transform, &CollectedPatches),
+        With<PlayerRacer>,
+    >,
 ) {
-    let Ok((mut kin, mut transform)) = racer_query.single_mut() else {
+    let Ok((mut kin, mut transform, patches)) = racer_query.single_mut() else {
         return;
     };
 
@@ -230,18 +183,22 @@ fn drive_player_racer(
         action_just_released,
     };
 
-    let spec = game_data.active_machine();
-    kin.step(input, spec, 0.0, time.delta_secs());
+    let spec = effective_machine_spec(
+        game_data.active_machine(),
+        game_data.active_character(),
+        patches,
+    );
+    kin.step(input, &spec, 0.0, time.delta_secs());
 
     // Keep player inside the playable meadow arena bounds.
-    let arena_limit = 132.0;
-    if kin.position.x.abs() > arena_limit {
-        kin.position.x = kin.position.x.clamp(-arena_limit, arena_limit);
-        kin.yaw += std::f32::consts::FRAC_PI_2;
-    }
-    if kin.position.z.abs() > arena_limit {
-        kin.position.z = kin.position.z.clamp(-arena_limit, arena_limit);
-        kin.yaw += std::f32::consts::FRAC_PI_2;
+    let radius = game_data.active_track().arena_radius;
+    let arena_limit = if radius > 0.0 { radius } else { 132.0 };
+    let horizontal = Vec2::new(kin.position.x, kin.position.z);
+    if horizontal.length_squared() > arena_limit * arena_limit {
+        let boundary = horizontal.normalize() * arena_limit;
+        kin.position.x = boundary.x;
+        kin.position.z = boundary.y;
+        kin.yaw = boundary.x.atan2(boundary.y);
     }
 
     // Trigger boost pads.

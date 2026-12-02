@@ -11,6 +11,10 @@ pub struct MachineCatalog {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MachineSpec {
+    #[serde(default)]
+    pub tagline: String,
+    #[serde(default)]
+    pub stats_rating: MachineRatings,
     pub id: String,
     pub name: String,
     pub archetype: String,
@@ -38,6 +42,21 @@ pub struct TrackCatalog {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TrackSpec {
+    #[serde(default)]
+    pub mode: TrackMode,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub laps: u32,
+    #[serde(default)]
+    pub arena_radius: f32,
+    #[serde(default)]
+    pub checkpoints: Vec<CheckpointSpec>,
+    #[serde(default)]
+    pub rails: Vec<RailSpec>,
+    #[serde(default)]
+    pub item_spawns: Vec<ItemSpawnSpec>,
+
     pub id: String,
     pub name: String,
     pub model: String,
@@ -64,8 +83,171 @@ pub struct RampSpec {
     pub launch_velocity: f32,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CharacterCatalog {
+    pub characters: Vec<CharacterSpec>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CharacterSpec {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub title: String,
+    pub model: String,
+    pub favorite_machine: String,
+    #[serde(default)]
+    pub signature_ability: String,
+    #[serde(default)]
+    pub bio: String,
+    pub primary_color: [f32; 3],
+    pub accent_color: [f32; 3],
+    #[serde(default)]
+    pub stat_modifiers: CharacterStatModifiers,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CharacterStatModifiers {
+    pub speed_mult: f32,
+    pub boost_mult: f32,
+    pub charge_mult: f32,
+    pub glide_mult: f32,
+    pub turn_mult: f32,
+    pub weight_mult: f32,
+}
+
+impl Default for CharacterStatModifiers {
+    fn default() -> Self {
+        Self {
+            speed_mult: 1.0,
+            boost_mult: 1.0,
+            charge_mult: 1.0,
+            glide_mult: 1.0,
+            turn_mult: 1.0,
+            weight_mult: 1.0,
+        }
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct MachineRatings {
+    pub speed: u8,
+    pub acceleration: u8,
+    pub handling: u8,
+    pub charge: u8,
+    pub boost: u8,
+    pub glide: u8,
+    pub weight: u8,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ItemCatalog {
+    pub stat_patches: Vec<StatPatchSpec>,
+    pub boxes: Vec<BoxSpec>,
+    pub abilities: Vec<AbilitySpec>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StatPatchSpec {
+    pub id: String,
+    pub name: String,
+    pub model: String,
+    #[serde(default)]
+    pub description: String,
+    pub color: [f32; 3],
+    pub stat: PatchStat,
+    pub rarity: String,
+    pub delta: f32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BoxSpec {
+    pub id: String,
+    pub name: String,
+    pub model: String,
+    #[serde(default)]
+    pub description: String,
+    pub color: [f32; 3],
+    pub loot_table: LootTable,
+    pub drop_count: usize,
+    pub hp: f32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AbilitySpec {
+    pub id: String,
+    pub name: String,
+    pub model: String,
+    #[serde(default)]
+    pub description: String,
+    pub color: [f32; 3],
+    pub category: String,
+    pub duration_secs: f32,
+    pub cooldown_secs: f32,
+    pub power: f32,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum PatchStat {
+    MaxSpeed,
+    BoostImpulse,
+    ChargeRate,
+    GlideLift,
+    TurnRate,
+    Weight,
+    Offense,
+    Defense,
+    MaxHp,
+    All,
+}
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum LootTable {
+    StatPatch,
+    ActiveItem,
+    Ability,
+    Jackpot,
+}
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum SpawnCategory {
+    Patch,
+    Box,
+    Ability,
+    MachinePad,
+}
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[derive(Default)]
+pub enum TrackMode {
+    #[default]
+    AirRide,
+    CityTrial,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CheckpointSpec {
+    pub position: [f32; 3],
+    pub radius: f32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RailSpec {
+    pub id: String,
+    pub points: Vec<[f32; 3]>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ItemSpawnSpec {
+    pub position: [f32; 3],
+    pub category: SpawnCategory,
+}
+
 #[derive(Resource, Debug, Clone)]
 pub struct GameData {
+    pub characters: Vec<CharacterSpec>,
+    pub items: ItemCatalog,
+    pub active_character_index: usize,
     pub machines: Vec<MachineSpec>,
     pub tracks: Vec<TrackSpec>,
     pub active_machine_index: usize,
@@ -73,6 +255,35 @@ pub struct GameData {
 }
 
 impl GameData {
+    pub fn active_character(&self) -> &CharacterSpec {
+        &self.characters[self.active_character_index]
+    }
+    pub fn cycle_character(&mut self) -> &CharacterSpec {
+        self.active_character_index = (self.active_character_index + 1) % self.characters.len();
+        self.active_character()
+    }
+    pub fn cycle_track(&mut self) -> &TrackSpec {
+        self.active_track_index = (self.active_track_index + 1) % self.tracks.len();
+        self.active_track()
+    }
+    pub fn box_by_id(&self, id: &str) -> Option<&BoxSpec> {
+        self.items.boxes.iter().find(|entry| entry.id == id)
+    }
+    pub fn ability_by_id(&self, id: &str) -> Option<&AbilitySpec> {
+        self.items.abilities.iter().find(|entry| entry.id == id)
+    }
+    pub fn patch_by_id(&self, id: &str) -> Option<&StatPatchSpec> {
+        self.items.stat_patches.iter().find(|entry| entry.id == id)
+    }
+    pub fn track_by_id(&self, id: &str) -> Option<&TrackSpec> {
+        self.tracks.iter().find(|entry| entry.id == id)
+    }
+    pub fn character_by_id(&self, id: &str) -> Option<&CharacterSpec> {
+        self.characters.iter().find(|entry| entry.id == id)
+    }
+    pub fn machine_by_id(&self, id: &str) -> Option<&MachineSpec> {
+        self.machines.iter().find(|entry| entry.id == id)
+    }
     pub fn load_embedded() -> Self {
         let machine_catalog: MachineCatalog =
             serde_json::from_str(DEFAULT_MACHINES_JSON).expect("valid assets/data/machines.json");
@@ -88,7 +299,21 @@ impl GameData {
             "tracks.json must define at least one track"
         );
 
+        let riders: CharacterCatalog =
+            serde_json::from_str(include_str!("../assets/data/characters.json"))
+                .expect("valid character catalog");
+        let items: ItemCatalog = serde_json::from_str(include_str!("../assets/data/items.json"))
+            .expect("valid item catalog");
+        assert!(
+            !riders.characters.is_empty()
+                && !items.stat_patches.is_empty()
+                && !items.boxes.is_empty()
+                && !items.abilities.is_empty()
+        );
         Self {
+            characters: riders.characters,
+            items,
+            active_character_index: 0,
             machines: machine_catalog.machines,
             tracks: track_catalog.tracks,
             active_machine_index: 0,
@@ -117,8 +342,59 @@ mod tests {
     #[test]
     fn embedded_data_parses_and_is_valid() {
         let data = GameData::load_embedded();
-        assert!(data.machines.len() >= 4);
-        assert!(!data.tracks.is_empty());
+        assert_eq!(
+            (
+                data.machines.len(),
+                data.characters.len(),
+                data.tracks.len()
+            ),
+            (8, 6, 5)
+        );
+        assert_eq!(
+            (
+                data.items.stat_patches.len(),
+                data.items.boxes.len(),
+                data.items.abilities.len()
+            ),
+            (11, 4, 8)
+        );
+        for character in &data.characters {
+            assert!(data.machine_by_id(&character.favorite_machine).is_some());
+        }
+        let paths = data
+            .machines
+            .iter()
+            .map(|v| &v.model)
+            .chain(data.characters.iter().map(|v| &v.model))
+            .chain(data.tracks.iter().map(|v| &v.model))
+            .chain(data.items.stat_patches.iter().map(|v| &v.model))
+            .chain(data.items.boxes.iter().map(|v| &v.model))
+            .chain(data.items.abilities.iter().map(|v| &v.model));
+        for path in paths {
+            assert!(
+                path.starts_with("models/") && path.ends_with(".glb"),
+                "{path}"
+            );
+            #[cfg(not(target_arch = "wasm32"))]
+            assert!(
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("assets")
+                    .join(path)
+                    .is_file(),
+                "{path}"
+            );
+        }
+        for track in &data.tracks {
+            assert!(!track.item_spawns.is_empty());
+            for position in
+                std::iter::once(track.spawn).chain(track.item_spawns.iter().map(|s| s.position))
+            {
+                let [x, y, z] = position;
+                assert!(x.hypot(z) <= track.arena_radius && y.is_finite() && y >= 0.0);
+            }
+            assert!(track.spawn_yaw_deg.is_finite());
+            assert!(track.mode == TrackMode::CityTrial || track.laps > 0);
+        }
 
         for machine in &data.machines {
             assert!(!machine.id.is_empty());
@@ -131,8 +407,16 @@ mod tests {
     }
 
     #[test]
-    fn cycling_machine_wraps_around() {
+    fn selection_cycles_visit_each_entry_and_wrap() {
         let mut data = GameData::load_embedded();
+        for i in 1..=data.characters.len() {
+            let expected = data.characters[i % data.characters.len()].id.clone();
+            assert_eq!(data.cycle_character().id, expected);
+        }
+        for i in 1..=data.tracks.len() {
+            let expected = data.tracks[i % data.tracks.len()].id.clone();
+            assert_eq!(data.cycle_track().id, expected);
+        }
         let count = data.machines.len();
         let first_id = data.active_machine().id.clone();
 

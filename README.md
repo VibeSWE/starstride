@@ -8,6 +8,8 @@ An original 3D arcade hover-racer inspired by *Kirby Air Ride*, built with **Rus
 - **Native + WebAssembly from one codebase:** Compiles cleanly to desktop and `wasm32-unknown-unknown` (WebGL2/WebGPU via Bevy + Trunk).
 - **Asset-first, human-editable pipeline:** Swap 3D `.glb` models, audio, and machine/track stats in `assets/` without touching Rust code. Missing `.glb` files automatically fall back to procedural placeholder geometry.
 
+Choose among 8 machines, 6 riders, and 5 maps. Four Air Ride circuits lead into Sunport Trial, a City Trial arena with parked machines and breakable caches. The 23-item catalog contains 11 stat patches, 4 boxes, and 8 abilities.
+
 ## Controls
 
 | Action | Keyboard | Gamepad |
@@ -16,6 +18,8 @@ An original 3D arcade hover-racer inspired by *Kirby Air Ride*, built with **Rus
 | Glide Pitch (Airborne) | `W` / `S` or `Up` / `Down` | Left Stick Y |
 | Brake / Drift / Charge → Release Boost | `Space` or `J` | South Button (`A` / `Cross`) |
 | Cycle Machine | `Tab` | — |
+| Cycle Rider | `C` | — |
+| Cycle Map and Clear Loadout | `M` | — |
 | Reset to Spawn | `R` | — |
 
 ## Quickstart
@@ -61,6 +65,8 @@ cargo check --target wasm32-unknown-unknown
 assets/
   data/
     machines.json     # Tunable machine stats & model references
+    characters.json   # Rider models and stat multipliers
+    items.json        # Patches, boxes, abilities, and loot rules
     tracks.json       # Track colors, spawn, boost pads, and ramps
   models/
     machines/         # Drop custom .glb hover-machines here
@@ -80,7 +86,7 @@ Trunk.toml            # Browser dev server & build config
 
 ## Modifying Assets Without Touching Code
 
-See [docs/ASSET_PIPELINE.md](docs/ASSET_PIPELINE.md) for Blender export rules and JSON stat definitions.
+Regenerate the shipped models with the three Python scripts in `tools/`: `generate_characters_and_machines.py`, `generate_maps.py`, and `generate_items.py`. See [docs/ASSET_PIPELINE.md](docs/ASSET_PIPELINE.md) for Blender export rules and JSON stat definitions.
 
 ## License
 
