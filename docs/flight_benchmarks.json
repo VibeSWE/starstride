@@ -1,0 +1,198 @@
+{
+  "frequency_hz": 60,
+  "launch_horizontal_speed_mps": 45.0,
+  "scenarios": {
+    "standard_ramp": {
+      "start_y_m": 2,
+      "landing_y_m": 0,
+      "launch_vy_mps": 18,
+      "pitch": 1.0,
+      "flights": {
+        "comet_star": {
+          "landed": true,
+          "airtime_s": 2.8855,
+          "distance_m": 102.6308,
+          "max_glide_secs": 5.5,
+          "glide_patches": 0
+        },
+        "zephyr_wing": {
+          "landed": true,
+          "airtime_s": 7.1036,
+          "distance_m": 168.7381,
+          "max_glide_secs": 9.5,
+          "glide_patches": 0
+        },
+        "turbo_wedge": {
+          "landed": true,
+          "airtime_s": 1.8528,
+          "distance_m": 72.1195,
+          "max_glide_secs": 3.0,
+          "glide_patches": 0
+        },
+        "anvil_cruiser": {
+          "landed": true,
+          "airtime_s": 1.5424,
+          "distance_m": 61.5929,
+          "max_glide_secs": 2.2,
+          "glide_patches": 0
+        },
+        "shadow_dart": {
+          "landed": true,
+          "airtime_s": 2.1571,
+          "distance_m": 81.8295,
+          "max_glide_secs": 4.2,
+          "glide_patches": 0
+        },
+        "jet_skimmer": {
+          "landed": true,
+          "airtime_s": 1.9575,
+          "distance_m": 75.5286,
+          "max_glide_secs": 3.4,
+          "glide_patches": 0
+        },
+        "swerve_blade": {
+          "landed": true,
+          "airtime_s": 2.8833,
+          "distance_m": 102.5744,
+          "max_glide_secs": 5.0,
+          "glide_patches": 0
+        },
+        "sky_chariot": {
+          "landed": true,
+          "airtime_s": 5.7694,
+          "distance_m": 153.6785,
+          "max_glide_secs": 8.0,
+          "glide_patches": 0
+        }
+      }
+    },
+    "frostpeak_ski_jump": {
+      "start_y_m": 63,
+      "landing_y_m": 2,
+      "launch_vy_mps": 22,
+      "pitch": 0.65,
+      "flights": {
+        "comet_star": {
+          "landed": true,
+          "airtime_s": 4.7965,
+          "distance_m": 167.073,
+          "max_glide_secs": 5.5,
+          "glide_patches": 0
+        },
+        "zephyr_wing": {
+          "landed": true,
+          "airtime_s": 10.6095,
+          "distance_m": 255.9152,
+          "max_glide_secs": 9.5,
+          "glide_patches": 0
+        },
+        "turbo_wedge": {
+          "landed": true,
+          "airtime_s": 3.8103,
+          "distance_m": 140.6594,
+          "max_glide_secs": 3.0,
+          "glide_patches": 0
+        },
+        "anvil_cruiser": {
+          "landed": true,
+          "airtime_s": 3.4595,
+          "distance_m": 130.2718,
+          "max_glide_secs": 2.2,
+          "glide_patches": 0
+        },
+        "shadow_dart": {
+          "landed": true,
+          "airtime_s": 4.1477,
+          "distance_m": 150.1586,
+          "max_glide_secs": 4.2,
+          "glide_patches": 0
+        },
+        "jet_skimmer": {
+          "landed": true,
+          "airtime_s": 3.9364,
+          "distance_m": 144.2665,
+          "max_glide_secs": 3.4,
+          "glide_patches": 0
+        },
+        "swerve_blade": {
+          "landed": true,
+          "airtime_s": 4.8164,
+          "distance_m": 167.5626,
+          "max_glide_secs": 5.0,
+          "glide_patches": 0
+        },
+        "sky_chariot": {
+          "landed": true,
+          "airtime_s": 7.9288,
+          "distance_m": 224.0682,
+          "max_glide_secs": 8.0,
+          "glide_patches": 0
+        }
+      }
+    },
+    "sky_citadel_stress": {
+      "start_y_m": 165,
+      "landing_y_m": 2,
+      "launch_vy_mps": 22,
+      "pitch": 1.0,
+      "flights": {
+        "comet_star": {
+          "landed": true,
+          "airtime_s": 8.0057,
+          "distance_m": 184.4593,
+          "max_glide_secs": 5.5,
+          "glide_patches": 0
+        },
+        "zephyr_wing": {
+          "landed": true,
+          "airtime_s": 14.1852,
+          "distance_m": 253.7165,
+          "max_glide_secs": 14.0,
+          "glide_patches": 25
+        },
+        "turbo_wedge": {
+          "landed": true,
+          "airtime_s": 6.7816,
+          "distance_m": 171.1429,
+          "max_glide_secs": 3.0,
+          "glide_patches": 0
+        },
+        "anvil_cruiser": {
+          "landed": true,
+          "airtime_s": 6.3913,
+          "distance_m": 163.8072,
+          "max_glide_secs": 2.2,
+          "glide_patches": 0
+        },
+        "shadow_dart": {
+          "landed": true,
+          "airtime_s": 7.2052,
+          "distance_m": 179.7344,
+          "max_glide_secs": 4.2,
+          "glide_patches": 0
+        },
+        "jet_skimmer": {
+          "landed": true,
+          "airtime_s": 6.9322,
+          "distance_m": 170.7154,
+          "max_glide_secs": 3.4,
+          "glide_patches": 0
+        },
+        "swerve_blade": {
+          "landed": true,
+          "airtime_s": 7.9688,
+          "distance_m": 181.489,
+          "max_glide_secs": 5.0,
+          "glide_patches": 0
+        },
+        "sky_chariot": {
+          "landed": true,
+          "airtime_s": 10.9666,
+          "distance_m": 222.2817,
+          "max_glide_secs": 8.0,
+          "glide_patches": 0
+        }
+      }
+    }
+  }
+}

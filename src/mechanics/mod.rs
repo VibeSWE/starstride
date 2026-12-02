@@ -1,6 +1,8 @@
 pub mod abilities;
 pub mod city_trial;
 pub mod combat;
+pub mod flight;
+pub mod hud_telemetry;
 pub mod juice;
 pub mod racing;
 pub mod rails;

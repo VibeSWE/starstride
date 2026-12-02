@@ -55,6 +55,19 @@ impl HoverKinematics {
 
     /// Advances the hover-racer state by `dt` seconds against a floor elevation `ground_y`.
     pub fn step(&mut self, input: RiderInput, spec: &MachineSpec, ground_y: f32, dt: f32) {
+        self.step_with_flight(input, spec, ground_y, dt, None);
+    }
+
+    /// Advances the hover-racer state by `dt` seconds, optionally integrating finite-flight
+    /// `(net_vertical_accel, airspeed_drag)` computed by `crate::mechanics::flight::step_finite_flight`.
+    pub fn step_with_flight(
+        &mut self,
+        input: RiderInput,
+        spec: &MachineSpec,
+        ground_y: f32,
+        dt: f32,
+        finite_flight: Option<(f32, f32)>,
+    ) {
         let dt = dt.clamp(0.0, 0.05);
         let steer = input.steer.clamp(-1.0, 1.0);
         let pitch_input = input.pitch.clamp(-1.0, 1.0);
@@ -99,18 +112,28 @@ impl HoverKinematics {
             }
             self.pitch += (0.0 - self.pitch) * (dt * 8.0).min(1.0);
         } else {
-            // Airborne glide physics: pulling back trades a little speed for lift.
+            // Airborne glide physics: pulling back trades speed for finite lift (never infinite hover).
             let target_pitch = pitch_input * 0.42;
             self.pitch += (target_pitch - self.pitch) * (dt * 5.0).min(1.0);
 
-            let speed_factor = (self.forward_speed / spec.cruise_speed.max(1.0)).clamp(0.2, 1.8);
-            let glide_lift = spec.glide_lift * speed_factor * (0.45 + 0.55 * pitch_input.max(0.0));
-            let net_vertical_accel = glide_lift - spec.gravity;
+            if let Some((net_vertical_accel, airspeed_drag)) = finite_flight {
+                self.vertical_velocity =
+                    (self.vertical_velocity + net_vertical_accel * dt).clamp(-40.0, 28.0);
+                self.forward_speed =
+                    (self.forward_speed - airspeed_drag * dt).clamp(0.0, spec.max_speed * 1.15);
+            } else {
+                let speed_factor =
+                    (self.forward_speed / spec.cruise_speed.max(1.0)).clamp(0.2, 1.35);
+                let lift_cap = spec.gravity * spec.glide_lift_cap_ratio.clamp(0.55, 0.94);
+                let raw_lift =
+                    spec.glide_lift * speed_factor * (0.45 + 0.55 * pitch_input.max(0.0));
+                let net_vertical_accel = raw_lift.min(lift_cap) - spec.gravity;
 
-            self.vertical_velocity =
-                (self.vertical_velocity + net_vertical_accel * dt).clamp(-35.0, 28.0);
-            self.forward_speed = (self.forward_speed - pitch_input * 6.5 * dt)
-                .clamp(spec.cruise_speed * 0.4, spec.max_speed);
+                self.vertical_velocity =
+                    (self.vertical_velocity + net_vertical_accel * dt).clamp(-35.0, 28.0);
+                self.forward_speed = (self.forward_speed - pitch_input * 6.5 * dt)
+                    .clamp(spec.cruise_speed * 0.4, spec.max_speed);
+            }
 
             if input.action_held {
                 // Holding A mid-air drops faster for crisp landings.

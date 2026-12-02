@@ -11,6 +11,10 @@ use crate::mechanics::{
     },
     city_trial::{CityTrialMatch, CityTrialNotification},
     combat::QuickSpinState,
+    flight::{
+        FlightState, FlightStatus, SKY_RING_ENERGY_REFILL, UPDRAFT_ENERGY_REFILL_PER_SEC,
+        derive_flight_tuning, step_finite_flight,
+    },
     juice::{AudioCue, AudioCueQueue, CameraRigState, MachineJuiceState},
     racing::{RaceEvent, RaceProgress},
     rails::{
@@ -94,6 +98,7 @@ fn spawn_player_and_camera(mut commands: Commands, game_data: Res<GameData>) {
         MachineJuiceState::new(),
         CannonFlightState::default(),
         SkyComboState::default(),
+        FlightState::default(),
         kinematics.clone(),
         kinematics.transform(),
         Visibility::default(),
@@ -164,6 +169,7 @@ fn handle_controls(
             &mut RaceProgress,
             &mut CannonFlightState,
             &mut SkyComboState,
+            &mut FlightState,
         ),
         With<PlayerRacer>,
     >,
@@ -189,6 +195,7 @@ fn handle_controls(
         *racer.5 = RaceProgress::for_track(track);
         *racer.6 = CannonFlightState::default();
         *racer.7 = SkyComboState::default();
+        racer.8.reset_grounded();
     }
 }
 
@@ -229,6 +236,7 @@ fn drive_player_racer(
             &mut MachineJuiceState,
             &mut CannonFlightState,
             &mut SkyComboState,
+            &mut FlightState,
         ),
         With<PlayerRacer>,
     >,
@@ -245,6 +253,7 @@ fn drive_player_racer(
         mut juice_state,
         mut cannon_state,
         mut sky_combo,
+        mut flight_state,
     )) = racer_query.single_mut()
     else {
         return;
@@ -415,7 +424,7 @@ fn drive_player_racer(
     }
 
     if !cannon_state.is_controlling() {
-        // Grind rails first; fall back to 3D hover + updraft/air-current physics when not grinding.
+        // Grind rails first; fall back to 3D hover + finite flight physics when not grinding.
         if !rail_state.is_grinding()
             && try_attach_rail(&kin, &mut rail_state, &rails, DEFAULT_SNAP_RADIUS)
         {
@@ -437,6 +446,7 @@ fn drive_player_racer(
                     }
                     if accel.y > 4.0 {
                         kin.grounded = false;
+                        flight_state.refill_energy(UPDRAFT_ENERGY_REFILL_PER_SEC * dt);
                         if *geyser_sfx_cd <= 0.0 {
                             audio_queue.push(AudioCue::GeyserWhoosh);
                             *geyser_sfx_cd = 1.6;
@@ -448,9 +458,31 @@ fn drive_player_racer(
                 if updraft > 0.0 {
                     kin.vertical_velocity = (kin.vertical_velocity + updraft * dt).min(36.0);
                     kin.grounded = false;
+                    flight_state.refill_energy(UPDRAFT_ENERGY_REFILL_PER_SEC * dt);
                 }
             }
-            kin.step(input, &spec, ground_height, dt);
+
+            let was_grounded = flight_state.status == FlightStatus::Grounded;
+            let prev_overdrive = kin.forward_speed >= spec.max_speed * 0.98;
+            let flight_tuning = derive_flight_tuning(&spec, patches.glide);
+            let flight_res =
+                step_finite_flight(&kin, input, &spec, &flight_tuning, &mut flight_state, dt);
+            if was_grounded && flight_res.status == FlightStatus::Gliding {
+                audio_queue.push(AudioCue::GlideWind);
+            }
+            if flight_res.just_entered_low_lift || flight_res.just_stalled {
+                audio_queue.push(AudioCue::StallWarning);
+            }
+            kin.step_with_flight(
+                input,
+                &spec,
+                ground_height,
+                dt,
+                Some((flight_res.net_vertical_accel, flight_res.airspeed_drag)),
+            );
+            if !prev_overdrive && kin.forward_speed >= spec.max_speed * 0.98 {
+                audio_queue.push(AudioCue::SpeedOverdrive);
+            }
         }
     }
 
@@ -466,6 +498,7 @@ fn drive_player_racer(
         )
         .is_some()
         {
+            flight_state.refill_energy(SKY_RING_ENERGY_REFILL);
             audio_queue.push(AudioCue::SkyRingPass);
         }
 
@@ -545,6 +578,7 @@ fn drive_player_racer(
             && delta.y.abs() <= 3.5
         {
             kin.launch_ramp(ramp.launch_velocity);
+            flight_state.on_ramp_launch();
         }
     }
 

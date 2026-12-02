@@ -96,11 +96,14 @@ pub enum AudioCue {
     WallShatter,
     SkyRingPass,
     GeyserWhoosh,
+    GlideWind,
+    StallWarning,
+    SpeedOverdrive,
 }
 
 impl AudioCue {
     /// Every cue, in declaration order (handy for preloading).
-    pub const ALL: [AudioCue; 22] = [
+    pub const ALL: [AudioCue; 25] = [
         AudioCue::BoostRelease,
         AudioCue::BoostPad,
         AudioCue::RampLaunch,
@@ -123,6 +126,9 @@ impl AudioCue {
         AudioCue::WallShatter,
         AudioCue::SkyRingPass,
         AudioCue::GeyserWhoosh,
+        AudioCue::GlideWind,
+        AudioCue::StallWarning,
+        AudioCue::SpeedOverdrive,
     ];
 
     /// Asset-server path (relative to `assets/`) of this cue's sound file.
@@ -150,6 +156,9 @@ impl AudioCue {
             AudioCue::WallShatter => "audio/wall_shatter.ogg",
             AudioCue::SkyRingPass => "audio/sky_ring_pass.ogg",
             AudioCue::GeyserWhoosh => "audio/geyser_whoosh.ogg",
+            AudioCue::GlideWind => "audio/glide_wind.ogg",
+            AudioCue::StallWarning => "audio/stall_warning.ogg",
+            AudioCue::SpeedOverdrive => "audio/speed_overdrive.ogg",
         }
     }
 }
@@ -828,7 +837,7 @@ mod tests {
             );
             assert!(seen.insert(path), "duplicate path {path}");
         }
-        assert_eq!(seen.len(), 22);
+        assert_eq!(seen.len(), 25);
     }
 
     #[test]

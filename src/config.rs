@@ -33,6 +33,12 @@ pub struct MachineSpec {
     pub glide_lift: f32,
     pub gravity: f32,
     pub weight: f32,
+    #[serde(default)]
+    pub max_glide_secs: f32,
+    #[serde(default)]
+    pub glide_lift_cap_ratio: f32,
+    #[serde(default)]
+    pub stall_speed_ratio: f32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

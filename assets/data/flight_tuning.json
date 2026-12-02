@@ -1,0 +1,38 @@
+{
+  "flight": {
+    "absolute_max_glide_secs": 14.0,
+    "patch_glide_bonus_per_tier_secs": 0.55,
+    "patch_diminishing_half_life": 8.0,
+    "pitch_up_drain_mult": 1.45,
+    "dive_drain_mult": 0.75,
+    "ground_recharge_per_sec": 1.25,
+    "sky_ring_energy_refill": 0.35,
+    "updraft_energy_refill_per_sec": 0.45,
+    "low_lift_threshold": 0.28,
+    "stall_threshold": 0.05,
+    "stall_sink_accel": 14.0,
+    "air_pitch_drag_per_sec": 7.5
+  },
+  "speedometer_hud": {
+    "anchor": "bottom_left",
+    "offset_px": [18, 18],
+    "kmh_per_mps": 3.6,
+    "max_display_kmh": 280.0,
+    "gauge_segments": 18,
+    "needle_min_deg": -130.0,
+    "needle_max_deg": 130.0,
+    "stall_blink_hz": 6.0,
+    "zones": [
+      { "id": "idle", "min_ratio": 0.0, "color_rgb": [166, 182, 200] },
+      { "id": "cruise", "min_ratio": 0.15, "color_rgb": [65, 213, 238] },
+      { "id": "boost", "min_ratio": 0.60, "color_rgb": [255, 197, 64] },
+      { "id": "overdrive", "min_ratio": 0.85, "color_rgb": [255, 76, 112] }
+    ],
+    "glide_colors": {
+      "grounded": [166, 182, 200],
+      "gliding": [65, 213, 238],
+      "low_lift": [255, 197, 64],
+      "stalled": [255, 76, 112]
+    }
+  }
+}
