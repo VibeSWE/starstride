@@ -19,10 +19,10 @@ use super::model;
 use super::racer::PlayerRacer;
 use super::schedule::StarstrideSet;
 use super::world::TrackScoped;
-use crate::config::{GameData, TrackMode};
+use crate::config::GameData;
 use crate::mechanics::perf_cache::VisibilityCuller;
 use crate::world_interact::garages::GarageCatalog;
-use crate::world_interact::mega_obstacles::MEGA_ISLAND_TRACK_ID;
+use crate::world_interact::mega_obstacles::is_mega_island_track;
 use crate::world_interact::moving_platforms::MovingPlatformRegistry;
 use crate::world_interact::sky_rings::SkyRingNetwork;
 
@@ -333,11 +333,13 @@ fn spawn_platform_visuals(
     }
 }
 
-fn is_city_trial(data: Option<&GameData>) -> bool {
+/// Sky Boost Rings and Moving Platforms exist on every open-world track
+/// (City Trial and Free Run).
+fn is_open_world(data: Option<&GameData>) -> bool {
     data.is_some_and(|d| {
         d.tracks
             .get(d.active_track_index)
-            .is_some_and(|t| t.mode == TrackMode::CityTrial || t.id == MEGA_ISLAND_TRACK_ID)
+            .is_some_and(|t| t.mode.is_open_world() || is_mega_island_track(&t.id))
     })
 }
 
@@ -352,7 +354,7 @@ fn auto_spawn_setpieces(
     ring_visuals: Query<(), With<SkyBoostRingVisual>>,
     platform_visuals: Query<(), With<MovingPlatformVisual>>,
 ) {
-    if !is_city_trial(data.as_deref()) {
+    if !is_open_world(data.as_deref()) {
         return;
     }
     if let Some(rings) = sky_rings.as_deref()

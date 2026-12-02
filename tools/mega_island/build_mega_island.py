@@ -3,7 +3,7 @@
 
 Builds the cohesive 1,600 m (10x GameCube City Trial area) continuous sculpted
 Mega-Island terrain base (`assets/models/mega/mega_base.glb`) and coordinates
-full assembly (`--assemble`) with all 9 regional biome builders into the unified
+full assembly (`--assemble`) with all regional biome and connector builders into the unified
 playable world (`assets/models/tracks/sunport_city.glb`).
 
 Coordinate convention: glTF +Y up, 1 unit = 1 meter, North = -Z, East = +X.
@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import struct
 import sys
 from pathlib import Path
 from typing import Any
@@ -78,6 +79,7 @@ CANONICAL_REGION_NAMES = [
     "meadows",
     "cavern",
     "sky_citadel",
+    "connectors",
 ]
 
 CANONICAL_REGION_GLBS = [f"{name}.glb" for name in CANONICAL_REGION_NAMES]
@@ -1401,8 +1403,76 @@ def export_glb(output_path: Path) -> None:
     )
 
 
+def pack_assembled_glb(path: Path) -> None:
+    """Pack Blender's static, embedded GLB using core glTF color and index formats."""
+    raw = path.read_bytes()
+    json_length = struct.unpack_from("<I", raw, 12)[0]
+    doc = json.loads(raw[20:20 + json_length])
+    binary = memoryview(raw)[28 + json_length:]
+    accessors = doc["accessors"]
+    views = doc["bufferViews"]
+    # This fast path is for the exporter's static mesh layout, one packed
+    # accessor per view. Preserve other GLBs verbatim if new inputs use another layout.
+    if (len(doc["buffers"]) != 1 or len(accessors) != len(views)
+            or {a.get("bufferView") for a in accessors} != set(range(len(views)))
+            or any(a.get("byteOffset", 0) or "sparse" in a for a in accessors)
+            or any(v.get("target") not in (34962, 34963) or "byteStride" in v for v in views)
+            or any(k in doc for k in ("images", "animations", "skins", "extensions"))):
+        return
+    primitives = [p for mesh in doc["meshes"] for p in mesh["primitives"]]
+    colors = {p["attributes"]["COLOR_0"] for p in primitives if "COLOR_0" in p["attributes"]}
+    groups = {}
+    new_views = []
+    for index, acc in enumerate(accessors):
+        view = views[acc["bufferView"]]
+        start = view.get("byteOffset", 0)
+        blob = binary[start:start + view["byteLength"]]
+        if index in colors and (acc["type"], acc["componentType"]) == ("VEC3", 5126):
+            # COLOR_0 comes from painted byte colors. RGBA8 gives aligned 4-byte vertices.
+            rgba = bytearray()
+            for rgb in struct.iter_unpack("<3f", blob):
+                rgba.extend(round(clamp(c, 0.0, 1.0) * 255) for c in rgb)
+                rgba.append(255)
+            blob = rgba
+            acc.update(type="VEC4", componentType=5121, normalized=True)
+        elif view["target"] == 34963 and acc["componentType"] == 5123:
+            values = [n for (n,) in struct.iter_unpack("<H", blob)]
+            if max(values) < 255:  # glTF reserves the all-ones primitive restart index.
+                blob = bytes(values)
+                acc["componentType"] = 5121
+
+        # Accessors with the same vertex stride can share a GPU buffer view.
+        # Index accessors in an element array buffer are always tightly packed.
+        stride = len(blob) // acc["count"] if view["target"] == 34962 else 0
+        key = (view["target"], stride)
+        if key not in groups:
+            header = {"buffer": 0, "target": view["target"]}
+            if stride:
+                header["byteStride"] = stride
+            groups[key] = (len(new_views), bytearray())
+            new_views.append(header)
+        view_id, group = groups[key]
+        group.extend(bytes(-len(group) % 4))
+        acc.update(bufferView=view_id, byteOffset=len(group))
+        group.extend(blob)
+
+    packed = bytearray()
+    for view_id, group in groups.values():
+        packed.extend(bytes(-len(packed) % 4))
+        new_views[view_id].update(byteOffset=len(packed), byteLength=len(group))
+        packed.extend(group)
+    doc["bufferViews"] = new_views
+    doc["buffers"][0]["byteLength"] = len(packed)
+    packed.extend(bytes(-len(packed) % 4))
+    metadata = json.dumps(doc, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    metadata += b" " * (-len(metadata) % 4)
+    header = struct.pack("<4sIIII", b"glTF", 2, 28 + len(metadata) + len(packed),
+                         len(metadata), 0x4E4F534A)
+    path.write_bytes(header + metadata + struct.pack("<I4s", len(packed), b"BIN\0") + packed)
+
+
 def discover_region_glbs() -> tuple[list[Path], list[str]]:
-    """Find all existing regional GLBs (canonical 9 first, plus any extras; never mega_base.glb)."""
+    """Find all existing regional GLBs (canonical regions first, plus any extras; never mega_base.glb)."""
     found: list[Path] = []
     missing: list[str] = []
     seen: set[str] = set()
@@ -1757,6 +1827,7 @@ def run_assemble_mode() -> None:
     print(f"Optimized assembled scene: deduplicated {deduped_mats} material slots, joined {joined_count} region meshes")
     mesh_objs, total_tris = count_scene_geometry()
     export_glb(UNIFIED_ISLAND_GLB)
+    pack_assembled_glb(UNIFIED_ISLAND_GLB)
     size_bytes = UNIFIED_ISLAND_GLB.stat().st_size
 
     manifest_paths = discover_region_manifests()

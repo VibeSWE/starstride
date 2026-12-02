@@ -3,12 +3,14 @@ pub mod app_state;
 pub mod audio_bus;
 pub mod feedback_hud;
 pub mod feel_vfx;
+pub mod free_run;
 pub mod hud;
 pub mod menu;
 pub mod racer;
 pub mod rivals;
 pub mod schedule;
 pub mod stadium;
+pub mod ui_text;
 pub mod wasm_perf;
 pub mod world;
 
@@ -34,6 +36,7 @@ impl Plugin for StarstrideGamePlugin {
             hud::HudPlugin,
             feedback_hud::FeedbackHudPlugin,
             menu::MenuPlugin,
+            free_run::FreeRunPlugin,
         ))
         .add_systems(
             Update,

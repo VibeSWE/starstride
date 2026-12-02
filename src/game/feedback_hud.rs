@@ -10,10 +10,13 @@
 use bevy::prelude::*;
 
 use super::app_state::{AppState, CountdownTimer};
+use super::free_run::{FreeRunState, free_run_badge_text};
 use super::racer::PlayerRacer;
 use super::rivals::LiveStandings;
 use super::schedule::{FramePerfTracker, StarstrideSet};
 use super::stadium::StadiumScoreboard;
+use super::ui_text::ascii_ui;
+use crate::config::GameData;
 use crate::mechanics::flight_assist::{FlightAssistState, PreTouchdownReadiness};
 use crate::mechanics::touchdown_feedback::TouchdownFeedbackState;
 
@@ -31,6 +34,10 @@ const RISK_CRIMSON: [f32; 3] = [0.95, 0.12, 0.22];
 const COUNTDOWN_GOLD: [f32; 3] = [1.0, 0.82, 0.18];
 const GO_GREEN: [f32; 3] = [0.35, 1.0, 0.45];
 const PANEL_BG: [f32; 3] = [0.04, 0.07, 0.16];
+/// Free Run banner / badge accent (emerald-teal).
+const FREE_RUN_RGB: [f32; 3] = [0.30, 0.92, 0.70];
+/// Pre-touchdown pill label for a perfectly aligned landing (ASCII only).
+pub const PERFECT_ALIGN_LABEL: &str = "SLOPE ALIGNED [PERFECT!]";
 
 pub struct FeedbackHudPlugin;
 
@@ -75,7 +82,7 @@ pub fn ordinal_badge(rank: usize) -> &'static str {
 pub fn align_pill_content(readiness: PreTouchdownReadiness) -> Option<(&'static str, [f32; 3])> {
     match readiness {
         PreTouchdownReadiness::AirborneHigh => None,
-        PreTouchdownReadiness::PerfectAligned => Some(("SLOPE ALIGNED ✓ (PERFECT!)", GOLD_EMERALD)),
+        PreTouchdownReadiness::PerfectAligned => Some((PERFECT_ALIGN_LABEL, GOLD_EMERALD)),
         PreTouchdownReadiness::Adjusting => Some(("HOLD SPACE TO LEVEL", HOLD_CYAN)),
         PreTouchdownReadiness::DangerNoseBonk => Some(("NOSE BONK RISK!", RISK_CRIMSON)),
     }
@@ -169,11 +176,13 @@ struct PerfPillText;
 #[derive(Resource, Debug, Default)]
 pub struct FeedbackHudCache {
     overlay_visible: Option<bool>,
-    banner_key: Option<(&'static str, String)>,
+    banner_key: Option<(String, String)>,
     banner_alpha: Option<u8>,
     align_key: Option<Option<&'static str>>,
     card_text: String,
     card_visible: Option<bool>,
+    /// Biome count shown by the Free Run badge (`None` outside Free Run).
+    card_free_run: Option<usize>,
     countdown_key: Option<Option<&'static str>>,
     /// Whether the F3 perf pill is shown.
     pub perf_enabled: bool,
@@ -355,20 +364,51 @@ fn update_overlay_visibility(
     }
 }
 
-#[allow(clippy::type_complexity)]
+/// True when the active track is Free Run.
+fn free_run_on(data: Option<&GameData>) -> bool {
+    data.is_some_and(|d| {
+        d.tracks
+            .get(d.active_track_index)
+            .is_some_and(|t| t.mode.is_free_run())
+    })
+}
+
+/// Banner content: touchdown / combo banners win; otherwise the Free Run
+/// biome-arrival / machine-swap banner. `(headline, detail, alpha, rgb)`.
+fn banner_content<'a>(
+    touchdown: Option<&'a crate::mechanics::touchdown_feedback::FeedbackBanner>,
+    free_run: Option<&'a FreeRunState>,
+) -> Option<(&'a str, &'a str, f32, [f32; 3])> {
+    if let Some(b) = touchdown {
+        return Some((b.headline, b.detail.as_str(), b.alpha(), b.color_rgb));
+    }
+    free_run.filter(|f| f.banner_active()).map(|f| {
+        (
+            f.biome_banner_title.as_str(),
+            f.biome_banner_detail.as_str(),
+            f.banner_alpha(),
+            FREE_RUN_RGB,
+        )
+    })
+}
+
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn update_feedback_banner(
     mut cache: ResMut<FeedbackHudCache>,
+    data: Option<Res<GameData>>,
+    free_run: Option<Res<FreeRunState>>,
     player: Query<&TouchdownFeedbackState, With<PlayerRacer>>,
     mut panel: Query<(&mut Visibility, &mut BackgroundColor, &mut BorderColor), With<BannerPanel>>,
     mut headline: Query<(&mut Text, &mut TextColor), (With<BannerHeadline>, Without<BannerDetail>)>,
     mut detail: Query<(&mut Text, &mut TextColor), (With<BannerDetail>, Without<BannerHeadline>)>,
 ) {
-    let banner = player.iter().next().and_then(|s| s.active_banner.as_ref());
+    let touchdown = player.iter().next().and_then(|s| s.active_banner.as_ref());
+    let free_run = free_run.as_deref().filter(|_| free_run_on(data.as_deref()));
     let Ok((mut vis, mut bg, mut border)) = panel.single_mut() else {
         return;
     };
 
-    let Some(banner) = banner else {
+    let Some((head, body, alpha, c)) = banner_content(touchdown, free_run) else {
         if cache.banner_key.is_some() || cache.banner_alpha.is_none() {
             cache.banner_key = None;
             cache.banner_alpha = Some(0);
@@ -380,23 +420,22 @@ fn update_feedback_banner(
     let content_changed = cache
         .banner_key
         .as_ref()
-        .is_none_or(|(h, d)| *h != banner.headline || *d != banner.detail);
+        .is_none_or(|(h, d)| h != head || d != body);
     if content_changed {
-        cache.banner_key = Some((banner.headline, banner.detail.clone()));
+        cache.banner_key = Some((head.to_string(), body.to_string()));
         if let Ok((mut text, _)) = headline.single_mut() {
-            text.set_if_neq(Text::new(banner.headline));
+            text.set_if_neq(Text::new(ascii_ui(head)));
         }
         if let Ok((mut text, _)) = detail.single_mut() {
-            text.set_if_neq(Text::new(banner.detail.as_str()));
+            text.set_if_neq(Text::new(ascii_ui(body)));
         }
         vis.set_if_neq(Visibility::Inherited);
     }
 
-    let q = quantize_alpha(banner.alpha());
+    let q = quantize_alpha(alpha);
     if content_changed || cache.banner_alpha != Some(q) {
         cache.banner_alpha = Some(q);
         let a = f32::from(q) / ALPHA_STEPS;
-        let c = banner.color_rgb;
         bg.set_if_neq(BackgroundColor(rgba(PANEL_BG, 0.86 * a)));
         border.set_if_neq(BorderColor::all(rgba(c, a)));
         if let Ok((_, mut color)) = headline.single_mut() {
@@ -444,16 +483,42 @@ fn update_align_pill(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn update_position_card(
     mut cache: ResMut<FeedbackHudCache>,
+    data: Option<Res<GameData>>,
+    free_run: Option<Res<FreeRunState>>,
     standings: Option<Res<LiveStandings>>,
     stadium: Option<Res<StadiumScoreboard>>,
-    mut card: Query<&mut Visibility, With<PositionCard>>,
+    mut card: Query<(&mut Visibility, &mut BorderColor), With<PositionCard>>,
     mut text: Query<&mut Text, With<PositionCardText>>,
 ) {
+    // Free Run: a crisp "FREE RUN | X/9 BIOMES" badge replaces `1st / 4`.
+    if free_run_on(data.as_deref()) {
+        let count = free_run
+            .as_deref()
+            .map_or(0, FreeRunState::discovered_count);
+        if cache.card_free_run == Some(count) && cache.card_visible == Some(true) {
+            return;
+        }
+        cache.card_free_run = Some(count);
+        let s = free_run_badge_text(count);
+        if let Ok(mut t) = text.single_mut() {
+            t.set_if_neq(Text::new(s.as_str()));
+        }
+        cache.card_text = s;
+        if let Ok((mut vis, mut border)) = card.single_mut() {
+            border.set_if_neq(BorderColor::all(rgba(FREE_RUN_RGB, 0.9)));
+            vis.set_if_neq(Visibility::Inherited);
+        }
+        cache.card_visible = Some(true);
+        return;
+    }
+    let left_free_run = cache.card_free_run.take().is_some();
+
     let stadium_changed = stadium.as_ref().is_some_and(|s| s.is_changed());
     let standings_changed = standings.as_ref().is_some_and(|s| s.is_changed());
-    if cache.card_visible.is_some() && !stadium_changed && !standings_changed {
+    if cache.card_visible.is_some() && !stadium_changed && !standings_changed && !left_free_run {
         return;
     }
 
@@ -463,9 +528,13 @@ fn update_position_card(
         _ => None,
     };
 
-    let Ok(mut vis) = card.single_mut() else {
+    let Ok((mut vis, mut border)) = card.single_mut() else {
         return;
     };
+    if left_free_run {
+        border.set_if_neq(BorderColor::all(rgba(COUNTDOWN_GOLD, 0.85)));
+        cache.card_text.clear();
+    }
     match content {
         None => {
             if cache.card_visible != Some(false) {
@@ -496,12 +565,12 @@ fn race_card_text(live: &LiveStandings) -> Option<String> {
 }
 
 fn stadium_card_text(board: &StadiumScoreboard) -> String {
-    format!(
+    ascii_ui(&format!(
         "{}\n{}  |  {}",
         board.event_title,
         board.formatted_player_score(),
         format_clock(board.remaining_secs)
-    )
+    ))
 }
 
 fn update_countdown(
@@ -616,7 +685,7 @@ mod tests {
     #[test]
     fn align_pill_perfect_is_gold_emerald() {
         let (label, rgb) = align_pill_content(PreTouchdownReadiness::PerfectAligned).unwrap();
-        assert_eq!(label, "SLOPE ALIGNED ✓ (PERFECT!)");
+        assert_eq!(label, "SLOPE ALIGNED [PERFECT!]");
         assert_eq!(rgb, GOLD_EMERALD);
         assert!(rgb[1] > rgb[2], "green-gold, not blue");
     }
@@ -694,6 +763,59 @@ mod tests {
         assert_eq!(format_clock(125.0), "2:05");
         assert_eq!(format_clock(-4.0), "0:00");
         assert_eq!(format_clock(f32::NAN), "0:00");
+    }
+
+    #[test]
+    fn every_feedback_label_is_printable_ascii() {
+        use crate::game::ui_text::is_printable_ascii;
+        let mut labels: Vec<String> = [
+            PreTouchdownReadiness::PerfectAligned,
+            PreTouchdownReadiness::Adjusting,
+            PreTouchdownReadiness::DangerNoseBonk,
+        ]
+        .iter()
+        .filter_map(|r| align_pill_content(*r))
+        .map(|(l, _)| l.to_string())
+        .collect();
+        labels.extend((0..20).map(|r| ordinal_badge(r).to_string()));
+        labels.push(format_perf(60.0, 16.6, 18.0));
+        labels.push(format_clock(125.0));
+        labels.push(GO_LABEL.to_string());
+        labels.push(free_run_badge_text(9));
+        let live = LiveStandings {
+            player_rank: 2,
+            total_racers: 4,
+            ..Default::default()
+        };
+        labels.extend(race_card_text(&live));
+        for label in labels {
+            assert!(is_printable_ascii(&label), "{label:?}");
+        }
+        assert_eq!(PERFECT_ALIGN_LABEL, "SLOPE ALIGNED [PERFECT!]");
+    }
+
+    #[test]
+    fn free_run_banner_is_a_fallback_behind_touchdown_banners() {
+        assert!(banner_content(None, None).is_none());
+        let mut f = FreeRunState::default();
+        assert!(banner_content(None, Some(&f)).is_none());
+        f.trigger_banner(
+            "NOW ENTERING: CITY DOWNTOWN",
+            "NEW BIOME DISCOVERED (1/9)",
+            3.2,
+        );
+        f.tick(1.0);
+        let (h, d, a, rgb) = banner_content(None, Some(&f)).unwrap();
+        assert_eq!(h, "NOW ENTERING: CITY DOWNTOWN");
+        assert_eq!(d, "NEW BIOME DISCOVERED (1/9)");
+        assert!((a - 1.0).abs() < 1e-6);
+        assert_eq!(rgb, FREE_RUN_RGB);
+        let mut touchdown = TouchdownFeedbackState::default();
+        touchdown.on_rail_chain(3);
+        if let Some(b) = touchdown.active_banner.as_ref() {
+            let (h, _, _, _) = banner_content(Some(b), Some(&f)).unwrap();
+            assert_eq!(h, b.headline);
+        }
     }
 
     #[test]

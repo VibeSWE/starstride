@@ -7,6 +7,7 @@ use super::{
     animator::PlayerAnimRuntime,
     app_state::{AppState, MatchSummary, PendingSessionReset, PodiumEntry, SessionStats},
     feel_vfx::PlayerFeelVfxSignals,
+    free_run::{FreeRunState, free_run_controls},
     menu::format_race_time,
     model,
     rivals::LiveStandings,
@@ -158,7 +159,10 @@ impl Plugin for RacerPlugin {
             )
             .add_systems(
                 Update,
-                handle_controls
+                (
+                    handle_controls,
+                    apply_free_run_warp.after(free_run_controls),
+                )
                     .run_if(in_state(AppState::Playing))
                     .in_set(StarstrideSet::Input),
             )
@@ -326,6 +330,16 @@ fn reset_racer_components(
     clear_patches: bool,
 ) {
     let spawn_kin = HoverKinematics::at_spawn(track.spawn.into(), track.spawn_yaw_deg.to_radians());
+    reset_racer_components_at(r, track, spawn_kin, clear_patches);
+}
+
+/// Resets every per-run racer component and places the rider at `spawn_kin`.
+fn reset_racer_components_at(
+    r: &mut PlayerResetQueryItem<'_, '_>,
+    track: &crate::config::TrackSpec,
+    spawn_kin: HoverKinematics,
+    clear_patches: bool,
+) {
     *r.transform = spawn_kin.transform();
     *r.kin = spawn_kin;
     if clear_patches {
@@ -380,9 +394,32 @@ fn reset_player_on_session_start(
     if let Ok(mut cam) = cam_q.single_mut() {
         cam.reset();
     }
-    if pending.requested && track.mode == TrackMode::CityTrial {
+    if pending.requested && track.mode.is_open_world() {
+        // Free Run keeps the match idle (untimed, never reaches the Stadium).
         *city_trial = CityTrialMatch::default();
-        city_trial.start_round();
+        if track.mode == TrackMode::CityTrial {
+            city_trial.start_round();
+        }
+    }
+}
+
+/// Teleports the player to a Free Run warp hub / respawn point with zero
+/// velocity, keeping patches (and every Free Run discovery) intact.
+fn apply_free_run_warp(
+    data: Res<GameData>,
+    free_run: Option<ResMut<FreeRunState>>,
+    mut racer_q: Query<PlayerResetQuery, With<PlayerRacer>>,
+    mut cam_q: Query<&mut EnhancedCameraState, With<FollowCamera>>,
+) {
+    let Some(warp) = free_run.and_then(|mut f| f.pending_warp.take()) else {
+        return;
+    };
+    if let Ok(mut r) = racer_q.single_mut() {
+        let kin = HoverKinematics::at_spawn(warp.position, warp.yaw_rad);
+        reset_racer_components_at(&mut r, data.active_track(), kin, false);
+    }
+    if let Ok(mut cam) = cam_q.single_mut() {
+        cam.reset();
     }
 }
 
@@ -395,7 +432,9 @@ fn handle_controls(
     mut racer_q: Query<PlayerResetQuery, With<PlayerRacer>>,
     mut cam_q: Query<&mut EnhancedCameraState, With<FollowCamera>>,
 ) {
-    if keys.just_pressed(KeyCode::Tab) {
+    // Free Run owns TAB / M / R (machine swap, respawn) in `free_run.rs`.
+    let free_run = data.active_track().mode.is_free_run();
+    if !free_run && keys.just_pressed(KeyCode::Tab) {
         data.cycle_machine();
         audio_queue.push(AudioCue::MachineSwap);
     }
@@ -406,6 +445,9 @@ fn handle_controls(
         && let Ok(mut r) = racer_q.single_mut()
     {
         r.input_cond.toggle_pitch_inversion();
+    }
+    if free_run {
+        return;
     }
     let switching = keys.just_pressed(KeyCode::KeyM);
     if switching {
@@ -549,7 +591,7 @@ fn drive_player_racer(
         input.action_just_released = r.input_cond.consume_buffered_release();
     }
 
-    let is_city_trial = res.game_data.active_track().mode == TrackMode::CityTrial;
+    let is_open_world = res.game_data.active_track().mode.is_open_world();
 
     // 2. Quick-Spin & Abilities.
     let spin_trigger = conditioned.spin_active || r.input_cond.consume_buffered_spin();
@@ -581,7 +623,7 @@ fn drive_player_racer(
 
     // 3. Cached effective spec + cached terrain sample (zero per-frame heap alloc!).
     let mut spec = res.active_spec.spec().clone();
-    if is_city_trial {
+    if is_open_world {
         mega.moving_platforms.step_all(elapsed, dt);
         for ev in step_switches_and_bridges(
             &mut mega.switch_bridges,
@@ -599,7 +641,7 @@ fn drive_player_racer(
     let sample = mega
         .terrain_cache
         .sample_or_insert_with(r.kin.position, || {
-            if is_city_trial {
+            if is_open_world {
                 let s = mega.mega_terrain.sample(r.kin.position);
                 CachedTerrainSample {
                     height: s.height,
@@ -622,7 +664,7 @@ fn drive_player_racer(
     let surface_kind = sample.surface;
     let biome_label = sample.biome_label;
 
-    if is_city_trial {
+    if is_open_world {
         if let Some(bridge_y) = sample_bridge_surface(&mega.switch_bridges, r.kin.position) {
             ground_height = ground_height.max(bridge_y);
         }
@@ -644,7 +686,7 @@ fn drive_player_racer(
 
     // 4. Star Launch Cannons (single entry path via step_cannon_flight).
     let was_cannon_idle = r.cannon_state.is_idle();
-    let cannon_event = if is_city_trial {
+    let cannon_event = if is_open_world {
         step_cannon_flight(&mut r.kin, &mut r.cannon_state, &mega.cannons, dt)
     } else {
         CannonEvent::None
@@ -695,7 +737,7 @@ fn drive_player_racer(
             r.feel_vfx.show_align_halo = false;
         } else {
             let updraft_mult = res.city_trial.updraft_multiplier();
-            if is_city_trial {
+            if is_open_world {
                 let accel =
                     mega.air_currents
                         .sample_acceleration(r.kin.position, elapsed, updraft_mult);
@@ -871,7 +913,7 @@ fn drive_player_racer(
     *prev_vert_vel = r.kin.vertical_velocity;
 
     // 7. Mega-Island interactive setpieces: Sky Boost Rings, Garages, Destructible Walls.
-    if is_city_trial {
+    if is_open_world {
         if !r.kin.grounded
             && check_sky_rings(
                 prev_pos,
@@ -990,6 +1032,8 @@ fn drive_player_racer(
                 res.audio_queue.push(AudioCue::EventAlert);
             }
         }
+        // Untimed sandbox: no round clock, no Stadium Finale, no results.
+        TrackMode::FreeRun => {}
         TrackMode::AirRide => match r
             .race_progress
             .update(r.kin.position, &track.checkpoints, dt)

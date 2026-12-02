@@ -15,7 +15,7 @@ use super::app_state::{AppState, PendingSessionReset};
 use super::model;
 use super::racer::PlayerRacer;
 use super::schedule::StarstrideSet;
-use crate::config::{GameData, TrackMode};
+use crate::config::GameData;
 use crate::mechanics::{
     combat::{
         CollisionParticipant, KNOCKBACK_DAMPING, QuickSpinState, resolve_racer_collision, spin_hits,
@@ -264,6 +264,10 @@ fn spawn_rivals_on_change(
     }
 
     let track = data.active_track();
+    // Free Run is a pure solo sandbox: no AI rivals.
+    if track.mode.is_free_run() {
+        return;
+    }
     let seed = data.active_track_index.wrapping_mul(7) + *generation;
     let characters = pick_distinct_rival_indices(
         data.characters.len(),
@@ -279,7 +283,7 @@ fn spawn_rivals_on_change(
     );
     let spawn = Vec3::from_array(track.spawn);
     let yaw = track.spawn_yaw_deg.to_radians();
-    let city_trial = track.mode == TrackMode::CityTrial;
+    let city_trial = track.mode.is_open_world();
 
     for (slot, (&character_index, &machine_index)) in
         characters.iter().zip(machines.iter()).enumerate()
@@ -376,7 +380,7 @@ fn step_rivals(
     }
     let track = data.active_track();
     let checkpoints = &track.checkpoints;
-    let city_trial = track.mode == TrackMode::CityTrial;
+    let city_trial = track.mode.is_open_world();
     let walls = walls.as_deref();
 
     // Rubber-band reference: best progress score on the course (player included).

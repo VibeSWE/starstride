@@ -230,6 +230,21 @@ pub enum TrackMode {
     #[default]
     AirRide,
     CityTrial,
+    /// Untimed solo sandbox on the Mega Island (no rivals, no Stadium Finale).
+    #[serde(rename = "free_run")]
+    FreeRun,
+}
+
+impl TrackMode {
+    /// City Trial and Free Run both run on the open-world Mega Island.
+    pub fn is_open_world(self) -> bool {
+        matches!(self, Self::CityTrial | Self::FreeRun)
+    }
+
+    /// The untimed Free Run sandbox.
+    pub fn is_free_run(self) -> bool {
+        matches!(self, Self::FreeRun)
+    }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CheckpointSpec {
@@ -348,14 +363,17 @@ mod tests {
     #[test]
     fn embedded_data_parses_and_is_valid() {
         let data = GameData::load_embedded();
+        assert_eq!((data.machines.len(), data.characters.len()), (8, 7));
+        // Five core tracks; an optional Free Run track may be appended.
+        assert!(data.tracks.len() >= 5, "{}", data.tracks.len());
         assert_eq!(
-            (
-                data.machines.len(),
-                data.characters.len(),
-                data.tracks.len()
-            ),
-            (8, 7, 5)
+            data.tracks
+                .iter()
+                .filter(|t| t.mode == TrackMode::AirRide)
+                .count(),
+            4
         );
+        assert!(data.tracks.iter().any(|t| t.mode == TrackMode::CityTrial));
         assert!(data.character_by_id("mr_flying_jelly_bean").is_some());
         assert_eq!(
             (
@@ -400,7 +418,7 @@ mod tests {
                 assert!(x.hypot(z) <= track.arena_radius && y.is_finite() && y >= 0.0);
             }
             assert!(track.spawn_yaw_deg.is_finite());
-            assert!(track.mode == TrackMode::CityTrial || track.laps > 0);
+            assert!(track.mode.is_open_world() || track.laps > 0);
         }
 
         for machine in &data.machines {
@@ -410,6 +428,23 @@ mod tests {
             assert!(machine.charge_rate > 0.0);
             assert!(machine.boost_impulse > 0.0);
             assert!(machine.hover_height > 0.0);
+        }
+    }
+
+    #[test]
+    fn track_mode_flags_and_serde_names() {
+        assert!(!TrackMode::AirRide.is_open_world());
+        assert!(TrackMode::CityTrial.is_open_world());
+        assert!(TrackMode::FreeRun.is_open_world());
+        assert!(TrackMode::FreeRun.is_free_run());
+        assert!(!TrackMode::CityTrial.is_free_run());
+        for (mode, name) in [
+            (TrackMode::AirRide, "\"air_ride\""),
+            (TrackMode::CityTrial, "\"city_trial\""),
+            (TrackMode::FreeRun, "\"free_run\""),
+        ] {
+            assert_eq!(serde_json::to_string(&mode).unwrap(), name);
+            assert_eq!(serde_json::from_str::<TrackMode>(name).unwrap(), mode);
         }
     }
 

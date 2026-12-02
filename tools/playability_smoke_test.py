@@ -21,6 +21,18 @@ class CanvasFinder(HTMLParser):
             self.found = True
 
 
+def ascii_errors(value, origin):
+    if isinstance(value, str) and not value.isascii():
+        glyphs = sorted({f"U+{ord(char):04X}" for char in value if not char.isascii()})
+        yield f"{origin}: non-ASCII text ({', '.join(glyphs)})"
+    elif isinstance(value, dict):
+        for key, child in value.items():
+            yield from ascii_errors(child, f"{origin}.{key}")
+    elif isinstance(value, list):
+        for index, child in enumerate(value):
+            yield from ascii_errors(child, f"{origin}[{index}]")
+
+
 def main():
     errors = []
     verified = set()
@@ -48,10 +60,12 @@ def main():
     for path in sorted((ASSETS / "data").glob("*.json")):
         try:
             catalogs[path.stem] = json.loads(path.read_text())
+            errors.extend(ascii_errors(catalogs[path.stem], path.name))
         except ValueError as error:
             errors.append(f"{path.name}: {error}")
 
     machine_ids = set()
+    free_run_count = 0
     for name in ("machines", "characters", "tracks"):
         catalog = catalogs.get(name)
         rows = catalog.get(name) if isinstance(catalog, dict) else None
@@ -64,12 +78,21 @@ def main():
                 errors.append(f"{origin}: expected an object")
                 continue
             check_asset(row.get("model"), origin)
+            if name == "tracks" and row.get("id") == "sunport_free_run":
+                free_run_count += 1
+                if row.get("mode") != "free_run":
+                    errors.append(f"{origin}: sunport_free_run must use free_run mode")
+                if row.get("model") != "models/tracks/sunport_city.glb":
+                    errors.append(f"{origin}: sunport_free_run must use the shared Sunport model")
             if name == "machines" and isinstance(row.get("id"), str):
                 machine_ids.add(row["id"])
             if name == "characters":
                 favorite = row.get("favorite_machine")
                 if not isinstance(favorite, str) or favorite not in machine_ids:
                     errors.append(f"{origin}: unknown favorite_machine {favorite!r}")
+
+    if free_run_count != 1:
+        errors.append(f"tracks.json: expected one sunport_free_run track, found {free_run_count}")
 
     lib = (ROOT / "src/lib.rs").read_text()
     if not re.search(r"\bmeta_check\s*:\s*AssetMetaCheck::Never\b", lib):

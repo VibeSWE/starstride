@@ -31,7 +31,7 @@ use crate::{
         destructibles::{DestructibleCatalog, WallMaterial},
         garages::GarageCatalog,
         geysers::AirCurrentField,
-        mega_obstacles::build_collision_map_for_track,
+        mega_obstacles::{MEGA_ISLAND_TRACK_ID, build_collision_map_for_track},
         mega_terrain::MegaTerrainField,
         minimap::NavigationRadar,
         moving_platforms::MovingPlatformRegistry,
@@ -138,6 +138,27 @@ pub(super) struct TrackCacheParams<'w> {
     hud_throttle: ResMut<'w, HudUpdateThrottle>,
 }
 
+/// Machine index shown on a `MachinePad` pickup. Open-world tracks assign
+/// machines sequentially (`pad_counter % len`) so consecutive pedestals show
+/// every machine; circuits keep the seeded pick.
+pub fn machine_pad_slot(
+    open_world: bool,
+    pad_counter: &mut usize,
+    seed: usize,
+    len: usize,
+) -> usize {
+    if len == 0 {
+        return 0;
+    }
+    if open_world {
+        let machine_slot = *pad_counter % len;
+        *pad_counter += 1;
+        machine_slot
+    } else {
+        seed % len
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn switch_map(
     mut commands: Commands,
@@ -164,12 +185,20 @@ pub(super) fn switch_map(
     let [r, g, b] = track.sky_color;
     commands.insert_resource(ClearColor(Color::srgb(r, g, b)));
 
-    *terrain = match track.mode {
-        TrackMode::CityTrial => TerrainField::grand_island(),
-        TrackMode::AirRide => TerrainField::flat(SurfaceKind::Road),
+    let open_world = track.mode.is_open_world();
+    *terrain = if open_world {
+        TerrainField::grand_island()
+    } else {
+        TerrainField::flat(SurfaceKind::Road)
     };
     *rails = RailNetwork::from_specs(&track.rails);
-    *caches.collision_map = build_collision_map_for_track(&track.id);
+    // Every open-world track (City Trial *and* Free Run) shares the full
+    // Mega Island collision map, whatever id the JSON gives it.
+    *caches.collision_map = if open_world {
+        build_collision_map_for_track(MEGA_ISLAND_TRACK_ID)
+    } else {
+        build_collision_map_for_track(&track.id)
+    };
     *caches.rail_spatial = RailSpatialIndex::from_network(&rails);
     caches.terrain_cache.clear();
     caches.hud_throttle.reset();
@@ -177,9 +206,13 @@ pub(super) fn switch_map(
         *fog = atmospheric_fog_for_track(track.sky_color, track.arena_radius);
     }
 
+    // Only City Trial runs the timed round; Free Run stays idle and untimed,
+    // so it can never reach a Stadium Finale.
     *city_trial = CityTrialMatch::default();
     if track.mode == TrackMode::CityTrial {
         city_trial.start_round();
+    }
+    if open_world {
         *interact.garages = GarageCatalog::mega_island_defaults();
         *interact.cannons = CannonNetwork::mega_island_defaults();
         *interact.destructibles = DestructibleCatalog::mega_island_defaults();
@@ -254,6 +287,9 @@ pub(super) fn switch_map(
             },
         ));
     }
+    // Open-world machine pedestals showcase machines in order (0, 1, 2 ...),
+    // so the 8 Showroom Plaza pads always display all 8 distinct machines.
+    let mut pad_counter = 0usize;
     for (slot, spawn) in track.item_spawns.iter().enumerate() {
         let seed = slot + data.active_track_index;
         let (index, path, color) = match spawn.category {
@@ -273,7 +309,7 @@ pub(super) fn switch_map(
                 (i, &v.model, v.color)
             }
             SpawnCategory::MachinePad => {
-                let i = seed % data.machines.len();
+                let i = machine_pad_slot(open_world, &mut pad_counter, seed, data.machines.len());
                 let v = &data.machines[i];
                 (i, &v.model, v.primary_color)
             }
@@ -407,7 +443,7 @@ pub(super) fn update_pickups(
                 AudioCue::BoxBreak
             }
             SpawnCategory::MachinePad => {
-                if data.active_track().mode != TrackMode::CityTrial {
+                if !data.active_track().mode.is_open_world() {
                     continue;
                 }
                 data.active_machine_index = pickup.index;
@@ -613,6 +649,33 @@ fn sync_interactive_visuals(
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn open_world_machine_pads_showcase_every_machine() {
+        let data = GameData::load_embedded();
+        let len = data.machines.len();
+        for track in data.tracks.iter().filter(|t| t.mode.is_open_world()) {
+            let mut counter = 0;
+            let slots: Vec<usize> = track
+                .item_spawns
+                .iter()
+                .enumerate()
+                .filter(|(_, s)| s.category == SpawnCategory::MachinePad)
+                .map(|(slot, _)| machine_pad_slot(true, &mut counter, slot + 3, len))
+                .collect();
+            for (n, slot) in slots.iter().enumerate() {
+                assert_eq!(*slot, n % len, "{}", track.id);
+            }
+            if slots.len() >= len {
+                let distinct: std::collections::HashSet<_> = slots[..len].iter().collect();
+                assert_eq!(distinct.len(), len, "{}", track.id);
+            }
+        }
+        let mut counter = 0;
+        assert_eq!(machine_pad_slot(false, &mut counter, 13, 8), 5);
+        assert_eq!(counter, 0);
+        assert_eq!(machine_pad_slot(true, &mut counter, 0, 0), 0);
+    }
 
     #[test]
     fn city_pickups_award_loot_once_then_respawn() {

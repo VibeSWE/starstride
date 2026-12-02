@@ -22,6 +22,8 @@ use crate::world_interact::mega_terrain::mega_terrain_height;
 
 /// Track id of the Mega Island City Trial map.
 pub const MEGA_ISLAND_TRACK_ID: &str = "sunport_city";
+/// Track id of the Free Run sandbox, which shares the Mega Island colliders.
+pub const MEGA_ISLAND_FREE_RUN_TRACK_ID: &str = "sunport_free_run";
 /// Minimum gap between Mega Island colliders and spawns, pads, ramps and rails.
 pub const MEGA_ISLAND_CLEARANCE: f32 = 12.0;
 /// Minimum gap between circuit colliders and spawns, gates, pads, ramps and rails.
@@ -41,6 +43,7 @@ pub fn canonical_track_id(track_id: &str) -> &str {
     match track_id {
         "frost_drift" => "glacier_drift",
         "starlight_pier" => "nebula_rails",
+        MEGA_ISLAND_FREE_RUN_TRACK_ID => MEGA_ISLAND_TRACK_ID,
         other => other,
     }
 }
@@ -762,9 +765,14 @@ pub fn build_air_ride_track_obstacles(track_id: &str) -> Vec<WorldObstacle> {
     build_specs(specs)
 }
 
+/// True for every track id that plays on the Mega Island (City Trial and Free Run).
+pub fn is_mega_island_track(track_id: &str) -> bool {
+    canonical_track_id(track_id) == MEGA_ISLAND_TRACK_ID
+}
+
 /// Colliders for any track id (Mega Island or circuit).
 pub fn build_obstacles_for_track(track_id: &str) -> Vec<WorldObstacle> {
-    if track_id == MEGA_ISLAND_TRACK_ID {
+    if is_mega_island_track(track_id) {
         build_mega_island_obstacles()
     } else {
         build_air_ride_track_obstacles(track_id)
@@ -917,7 +925,7 @@ mod tests {
     }
 
     fn clearance_for(track: &TrackSpec) -> f32 {
-        if track.mode == TrackMode::CityTrial {
+        if track.mode.is_open_world() {
             MEGA_ISLAND_CLEARANCE
         } else {
             AIR_RIDE_CLEARANCE
@@ -949,7 +957,13 @@ mod tests {
     #[test]
     fn every_track_builds_a_non_empty_collision_map() {
         let data = GameData::load_embedded();
-        assert_eq!(data.tracks.len(), 1 + AIR_RIDE_TRACK_IDS.len());
+        assert_eq!(
+            data.tracks
+                .iter()
+                .filter(|t| !is_mega_island_track(&t.id))
+                .count(),
+            AIR_RIDE_TRACK_IDS.len()
+        );
         for track in &data.tracks {
             let obstacles = obstacles_for(track);
             let map = build_collision_map_for_track(&track.id);
@@ -975,6 +989,17 @@ mod tests {
         assert_eq!(
             build_collision_map_for_track(MEGA_ISLAND_TRACK_ID).len(),
             build_mega_island_obstacles().len()
+        );
+        // Free Run shares the full Mega Island collision map.
+        assert!(is_mega_island_track(MEGA_ISLAND_FREE_RUN_TRACK_ID));
+        assert!(build_air_ride_track_obstacles(MEGA_ISLAND_FREE_RUN_TRACK_ID).is_empty());
+        assert_eq!(
+            build_obstacles_for_track(MEGA_ISLAND_FREE_RUN_TRACK_ID),
+            build_mega_island_obstacles()
+        );
+        assert_eq!(
+            ObstacleCatalogFile::builtin().world_obstacles_for(MEGA_ISLAND_FREE_RUN_TRACK_ID),
+            build_mega_island_obstacles()
         );
     }
 

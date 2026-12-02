@@ -91,16 +91,23 @@ def obstacle(row, features):
         require(not hit, f"{row['id']} overlaps {label}")
 
 
+SHARED_OBSTACLE_ALIAS = {"sunport_free_run": "sunport_city"}
+
+
 def obstacles(path):
     tracks = decode((DATA / "tracks.json").read_bytes())["tracks"]
     groups = decode(path.read_bytes())["tracks"]
+    by_group = {g["track_id"]: g["obstacles"] for g in groups}
     refs = {t["id"]: list(protected(t)) for t in tracks}
-    require(len(groups) == len(refs) == 5 and {g["track_id"] for g in groups} == refs.keys(),
-            "expected obstacle groups for all five tracks")
-    for group in groups:
-        require(isinstance(group["obstacles"], list) and group["obstacles"], "empty obstacles")
-        for row in group["obstacles"]:
-            obstacle(row, refs[group["track_id"]])
+    expected_groups = {SHARED_OBSTACLE_ALIAS.get(tid, tid) for tid in refs}
+    require(len(groups) == len(expected_groups) and set(by_group) == expected_groups,
+            "expected obstacle groups for every unique track geometry")
+    for tid, features in refs.items():
+        group_id = SHARED_OBSTACLE_ALIAS.get(tid, tid)
+        rows = by_group[group_id]
+        require(isinstance(rows, list) and rows, f"empty obstacles for {group_id}")
+        for row in rows:
+            obstacle(row, features)
 
 
 def tuning(path):

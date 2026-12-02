@@ -424,9 +424,122 @@ pub struct MegaTerrainSample {
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Layer {
     Deck(f32),
+    ConnectorBridge { height: f32, normal: Vec3 },
     Cavern,
     Ground,
 }
+
+const SHOWROOM_PLAZA_CENTER: Vec2 = Vec2::new(0.0, 102.0);
+const SHOWROOM_PLAZA_RADIUS: f32 = 21.0;
+const SHOWROOM_PLAZA_APRON_RADIUS: f32 = 26.5;
+const SHOWROOM_PLAZA_DECK_Y: f32 = 5.1867;
+const BRIDGE_CATCH_BELOW: f32 = 3.5;
+
+struct ConnectorBridgeProfile {
+    half_width: f32,
+    points: &'static [[f32; 3]],
+}
+
+const CANOPY_BRIDGE_PTS: [[f32; 3]; 17] = [
+    [-320.00, 33.30, -390.00],
+    [-306.96, 34.64, -393.16],
+    [-293.96, 36.45, -396.41],
+    [-281.05, 38.40, -399.85],
+    [-268.26, 40.43, -403.55],
+    [-255.64, 42.60, -407.61],
+    [-243.21, 44.54, -412.06],
+    [-231.00, 45.99, -416.97],
+    [-219.01, 46.79, -422.35],
+    [-207.25, 46.84, -428.22],
+    [-195.71, 46.11, -434.56],
+    [-184.39, 44.68, -441.36],
+    [-173.26, 42.78, -448.55],
+    [-162.30, 40.70, -456.10],
+    [-151.46, 38.95, -463.91],
+    [-140.71, 38.68, -471.91],
+    [-130.00, 40.28, -480.00],
+];
+
+const COASTAL_BRIDGE_PTS: [[f32; 3]; 19] = [
+    [430.00, 34.76, -140.00],
+    [433.13, 34.00, -123.89],
+    [436.16, 33.08, -107.78],
+    [439.00, 32.78, -91.67],
+    [441.57, 33.45, -75.56],
+    [443.79, 34.25, -59.44],
+    [445.59, 34.89, -43.33],
+    [446.91, 34.99, -27.22],
+    [447.73, 34.37, -11.11],
+    [448.00, 32.99, 5.00],
+    [447.73, 30.88, 21.11],
+    [446.91, 28.13, 37.22],
+    [445.59, 24.84, 53.33],
+    [443.79, 21.19, 69.44],
+    [441.57, 17.36, 85.56],
+    [439.00, 13.59, 101.67],
+    [436.16, 10.00, 117.78],
+    [433.13, 6.35, 133.89],
+    [430.00, 3.22, 150.00],
+];
+
+const TRESTLE_BRIDGE_PTS: [[f32; 3]; 17] = [
+    [-300.00, 4.30, 390.00],
+    [-289.06, 6.07, 395.00],
+    [-278.12, 8.86, 400.00],
+    [-267.19, 12.08, 405.00],
+    [-256.25, 15.13, 410.00],
+    [-245.31, 17.60, 415.00],
+    [-234.38, 19.61, 420.00],
+    [-223.44, 21.13, 425.00],
+    [-212.50, 22.14, 430.00],
+    [-201.56, 22.58, 435.00],
+    [-190.62, 22.45, 440.00],
+    [-179.69, 21.81, 445.00],
+    [-168.75, 20.79, 450.00],
+    [-157.81, 19.45, 455.00],
+    [-146.88, 18.00, 460.00],
+    [-135.94, 16.81, 465.00],
+    [-125.00, 15.98, 470.00],
+];
+
+const PROMENADE_BRIDGE_PTS: [[f32; 3]; 17] = [
+    [185.00, 2.87, 165.00],
+    [193.97, 5.31, 170.56],
+    [202.90, 7.48, 176.16],
+    [211.74, 9.38, 181.87],
+    [220.45, 11.09, 187.72],
+    [229.01, 12.51, 193.76],
+    [237.37, 13.55, 200.01],
+    [245.52, 14.15, 206.50],
+    [253.45, 14.31, 213.24],
+    [261.14, 14.02, 220.25],
+    [268.62, 13.32, 227.51],
+    [275.88, 12.25, 235.01],
+    [282.95, 10.86, 242.72],
+    [289.87, 9.13, 250.62],
+    [296.65, 7.05, 258.66],
+    [303.35, 4.55, 266.81],
+    [310.00, 1.74, 275.00],
+];
+
+const CONNECTOR_BRIDGES: [ConnectorBridgeProfile; 4] = [
+    ConnectorBridgeProfile {
+        half_width: 7.4,
+        points: &CANOPY_BRIDGE_PTS,
+    },
+    ConnectorBridgeProfile {
+        half_width: 7.4,
+        points: &COASTAL_BRIDGE_PTS,
+    },
+    ConnectorBridgeProfile {
+        half_width: 7.4,
+        points: &TRESTLE_BRIDGE_PTS,
+    },
+    ConnectorBridgeProfile {
+        half_width: 9.0,
+        points: &PROMENADE_BRIDGE_PTS,
+    },
+];
 
 /// Runtime sampler for the 1,600 m Mega-Island.
 #[derive(Resource, Debug, Clone, Default)]
@@ -451,9 +564,52 @@ impl MegaTerrainField {
             .map(|i| i.y)
     }
 
+    fn connector_bridge_at(pos: Vec3) -> Option<(f32, Vec3)> {
+        let p = Vec2::new(pos.x, pos.z);
+        let mut best: Option<(f32, f32, Vec3)> = None;
+        for bridge in &CONNECTOR_BRIDGES {
+            let max_d2 = bridge.half_width * bridge.half_width;
+            for seg in bridge.points.windows(2) {
+                let a = Vec3::from_array(seg[0]);
+                let b = Vec3::from_array(seg[1]);
+                let a2 = Vec2::new(a.x, a.z);
+                let b2 = Vec2::new(b.x, b.z);
+                let ab2 = b2 - a2;
+                let len2 = ab2.length_squared();
+                if len2 <= 1e-6 {
+                    continue;
+                }
+                let t = ((p - a2).dot(ab2) / len2).clamp(0.0, 1.0);
+                let closest2 = a2 + ab2 * t;
+                let d2 = p.distance_squared(closest2);
+                if d2 > max_d2 {
+                    continue;
+                }
+                let deck_y = a.y + (b.y - a.y) * t;
+                if pos.y < deck_y - BRIDGE_CATCH_BELOW {
+                    continue;
+                }
+                let span = b - a;
+                let horiz = Vec3::new(span.x, 0.0, span.z);
+                let right = Vec3::Y.cross(horiz);
+                let normal = span
+                    .cross(right)
+                    .try_normalize()
+                    .map(|n| if n.y < 0.0 { -n } else { n })
+                    .unwrap_or(Vec3::Y);
+                if best.is_none_or(|(best_d2, _, _)| d2 < best_d2) {
+                    best = Some((d2, deck_y, normal));
+                }
+            }
+        }
+        best.map(|(_, h, n)| (h, n))
+    }
+
     fn layer(pos: Vec3) -> Layer {
         if let Some(y) = Self::deck_at(pos) {
             Layer::Deck(y)
+        } else if let Some((height, normal)) = Self::connector_bridge_at(pos) {
+            Layer::ConnectorBridge { height, normal }
         } else if dominant_biome(pos.x, pos.z, pos.y) == MegaBiome::Cavern {
             Layer::Cavern
         } else {
@@ -462,11 +618,26 @@ impl MegaTerrainField {
     }
 
     /// Ground height, normal, biome and surface under `pos`, including the
-    /// floating Sky Citadel decks and the Cavern underpass.
+    /// floating Sky Citadel decks, the Showroom Plaza terrace, the 4 elevated
+    /// inter-biome connector bridges, and the Cavern underpass.
     pub fn sample(&self, pos: Vec3) -> MegaTerrainSample {
-        let (height, normal, biome) = match Self::layer(pos) {
-            Layer::Deck(y) => (y, Vec3::Y, MegaBiome::SkyCitadel),
-            Layer::Cavern => (CAVERN_FLOOR_Y, Vec3::Y, MegaBiome::Cavern),
+        let (height, normal, biome, surface) = match Self::layer(pos) {
+            Layer::Deck(y) => (
+                y,
+                Vec3::Y,
+                MegaBiome::SkyCitadel,
+                MegaBiome::SkyCitadel.surface_kind(),
+            ),
+            Layer::ConnectorBridge { height, normal } => {
+                let biome = dominant_ground(pos.x as f64, pos.z as f64);
+                (height, normal, biome, SurfaceKind::Road)
+            }
+            Layer::Cavern => (
+                CAVERN_FLOOR_Y,
+                Vec3::Y,
+                MegaBiome::Cavern,
+                MegaBiome::Cavern.surface_kind(),
+            ),
             Layer::Ground => {
                 let (x, z) = (pos.x as f64, pos.z as f64);
                 let (h, shore_t) = terrain_height_f64(x, z);
@@ -475,22 +646,45 @@ impl MegaTerrainField {
                     (terrain_height_f64(x + e, z).0 - terrain_height_f64(x - e, z).0) / (2.0 * e);
                 let dhdz =
                     (terrain_height_f64(x, z + e).0 - terrain_height_f64(x, z - e).0) / (2.0 * e);
-                let normal = Vec3::new(-dhdx as f32, 1.0, -dhdz as f32)
+                let mut normal = Vec3::new(-dhdx as f32, 1.0, -dhdz as f32)
                     .try_normalize()
                     .unwrap_or(Vec3::Y);
+                let mut height = h as f32;
                 let biome = if shore_t <= 0.001 {
                     MegaBiome::Ocean
                 } else {
                     dominant_ground(x, z)
                 };
-                (h as f32, normal, biome)
+                let mut surface = biome.surface_kind();
+
+                // Raised Sunport Grand Machine Showroom Plaza terrace + smooth apron ramp.
+                let plaza_d = Vec2::new(pos.x, pos.z).distance(SHOWROOM_PLAZA_CENTER);
+                if plaza_d <= SHOWROOM_PLAZA_APRON_RADIUS {
+                    let apron = if plaza_d <= SHOWROOM_PLAZA_RADIUS {
+                        1.0
+                    } else {
+                        let t = ((SHOWROOM_PLAZA_APRON_RADIUS - plaza_d)
+                            / (SHOWROOM_PLAZA_APRON_RADIUS - SHOWROOM_PLAZA_RADIUS))
+                            .clamp(0.0, 1.0);
+                        t * t * (3.0 - 2.0 * t)
+                    };
+                    let terrace_h = height + (SHOWROOM_PLAZA_DECK_Y - height) * apron;
+                    if terrace_h > height {
+                        height = terrace_h;
+                        if plaza_d <= SHOWROOM_PLAZA_RADIUS {
+                            normal = Vec3::Y;
+                        }
+                        surface = SurfaceKind::Road;
+                    }
+                }
+                (height, normal, biome, surface)
             }
         };
         MegaTerrainSample {
             height,
             normal,
             biome,
-            surface: biome.surface_kind(),
+            surface,
         }
     }
 
@@ -707,5 +901,31 @@ mod tests {
             assert!(!b.display_name().is_empty());
             let _ = b.surface_kind();
         }
+    }
+
+    #[test]
+    fn showroom_plaza_and_connector_bridges_are_drivable() {
+        let f = MegaTerrainField;
+        let plaza = f.sample(Vec3::new(0.0, 6.0, 102.0));
+        assert!((plaza.height - SHOWROOM_PLAZA_DECK_Y).abs() < 0.05);
+        assert_eq!(plaza.surface, SurfaceKind::Road);
+        assert_eq!(plaza.biome, MegaBiome::City);
+
+        for bridge in &CONNECTOR_BRIDGES {
+            let mid = bridge.points[bridge.points.len() / 2];
+            let on_deck = f.sample(Vec3::new(mid[0], mid[1] + 1.0, mid[2]));
+            assert!(
+                (on_deck.height - mid[1]).abs() < 0.2,
+                "expected deck height near {}, got {}",
+                mid[1],
+                on_deck.height
+            );
+            assert_eq!(on_deck.surface, SurfaceKind::Road);
+            assert!(on_deck.normal.y > 0.7);
+        }
+
+        // Flying well below an elevated bridge still samples the terrain underneath.
+        let under_canopy = f.sample(Vec3::new(-219.01, 5.0, -422.35));
+        assert!(under_canopy.height < 40.0);
     }
 }

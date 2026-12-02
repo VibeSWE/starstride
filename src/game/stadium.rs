@@ -10,6 +10,7 @@
 use bevy::prelude::*;
 
 use super::app_state::{AppState, MatchSummary, PodiumEntry, SessionStats};
+use super::free_run::free_run_active;
 use super::racer::PlayerRacer;
 use crate::config::{GameData, MachineSpec};
 use crate::mechanics::city_trial::{CityTrialMatch, CityTrialPhase, StadiumEventKind, XorShift64};
@@ -321,7 +322,9 @@ impl Plugin for StadiumPlugin {
                 Update,
                 (quick_start_stadium, track_stadium_finale)
                     .chain()
-                    .run_if(in_state(AppState::Playing)),
+                    // Free Run is untimed: it never enters a Stadium Finale.
+                    .run_if(in_state(AppState::Playing))
+                    .run_if(not(free_run_active)),
             );
     }
 }

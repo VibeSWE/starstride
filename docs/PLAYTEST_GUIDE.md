@@ -19,17 +19,23 @@ Gamepad directions refer to face-button positions. South is the bottom button.
 | Signature ability | Shift | North |
 | Copy ability | Q or F | East |
 | Swap machines at a garage | Hold G | Hold RT |
+| Cycle to the next machine anywhere in Free Run | Tab or M | — |
+| Warp to a biome hub in Free Run | 1–9 | — |
 | Pause | Esc | — |
 | Mute or unmute audio | V | — |
 | Jump to the Stadium Finale during City Trial | F9 | — |
 | Toggle performance HUD | F3 | — |
-| Quick restart | R | — |
+| Respawn in Free Run / quick restart in other modes | R | — |
 
 ## Pick a mode
 
 **Air Ride** — Pick one of four circuits. When the **3-2-1-GO!** countdown ends, race three AI rivals over three laps. Check the live **1st–4th** standings to see who’s ahead, then see where you finish on the podium.
 
 **City Trial** — Explore the 1,600 m Mega Island across ten regions. Swap machines at garages, launch from cannons, break through walls, and ride moving platforms to reach the island’s 16 Sky Boost Rings. Random events can change your route. Stay for a playable Stadium Finale, or press **F9** to jump straight to it.
+
+**Grand Island Free Run** gives you unlimited time on the same island. Ride straight ahead from spawn to the Central Showroom Plaza. All eight machines are parked on pedestals around the plaza. Try a machine there, or press **Tab** or **M** anywhere to cycle to the next one. Press **1–9** to warp to a biome hub and **R** to respawn.
+
+To tour the nine interconnected biomes, start in Sunport Downtown. Take the promenade rail toward Grand Harbor, then follow the coastal rail north toward Magma Volcano. Across the island, the canopy rail connects Whisperwood Forest with Frostpeak Glacier, and the canyon rail connects Redrock Canyon with Windmill Meadows. Dive into Crystal Cavern or launch from the downtown cannon to reach the Floating Sky Citadel.
 
 ## Mastering the Kirby Air Ride feel
 

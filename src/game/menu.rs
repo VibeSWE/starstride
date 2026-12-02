@@ -10,7 +10,11 @@
 use bevy::prelude::*;
 
 use super::app_state::{AppState, MatchSummary, PendingSessionReset};
+use super::free_run::{FreeRunState, swap_to_next_machine};
+use super::ui_text::ascii_ui;
+pub use super::ui_text::truncate_description;
 use crate::config::{GameData, TrackMode};
+use crate::mechanics::juice::{AudioCue, AudioCueQueue};
 
 pub struct MenuPlugin;
 
@@ -53,11 +57,30 @@ const TEXT_MAIN: Color = Color::srgb(0.95, 0.97, 1.0);
 const TEXT_DIM: Color = Color::srgba(0.78, 0.85, 0.97, 0.88);
 const AIR_RIDE_BADGE: Color = Color::srgb(0.25, 0.62, 1.0);
 const CITY_TRIAL_BADGE: Color = Color::srgb(0.95, 0.45, 0.25);
+const FREE_RUN_BADGE: Color = Color::srgb(0.16, 0.76, 0.56);
+const FREE_RUN_TEXT: Color = Color::srgb(0.48, 0.96, 0.78);
 const NAVY_INK: Color = Color::srgb(0.06, 0.07, 0.15);
 
 // ---------------------------------------------------------------------------
 // Pure helpers (unit tested)
 // ---------------------------------------------------------------------------
+
+/// Track descriptions are cut to this many characters (on a word boundary)
+/// so even long JSON descriptions never push the card past its buttons.
+pub const TRACK_DESCRIPTION_MAX_CHARS: usize = 175;
+/// Main Menu subtitle (printable ASCII only).
+pub const MENU_SUBTITLE: &str = "Arcade Hover-Racer  |  Air Ride, City Trial & Free Run";
+/// Main Menu driving controls legend.
+pub const MENU_CONTROLS_LEGEND: &str = "A/D Steer  |  SPACE Charge/Boost & Fast-Drop  |  W/S Glide Pitch  |  E Quick Spin  |  SHIFT Signature  |  ESC Pause";
+/// Main Menu Free Run controls legend.
+pub const MENU_FREE_RUN_LEGEND: &str =
+    "Free Run: TAB Swap Machine  |  1-9 Biome Warp  |  R Respawn";
+/// Main Menu navigation legend.
+pub const MENU_NAV_LEGEND: &str = "Menu: ENTER/SPACE Start  |  F Free Run Island  |  LEFT/RIGHT Track  |  UP/DOWN Rider  |  [ / ] Machine";
+/// Results screen keyboard hint.
+pub const RESULTS_HINT: &str = "ENTER Play Again  |  ESC Main Menu";
+/// Pause overlay hint shown in Free Run.
+pub const PAUSE_FREE_RUN_HINT: &str = "TAB Next Machine  |  1-9 Biome Warp  |  R Restart";
 
 /// Highest rating shown on a stat bar.
 pub const MAX_STAT_RATING: u8 = 5;
@@ -117,7 +140,33 @@ pub fn mode_badge(mode: TrackMode) -> &'static str {
     match mode {
         TrackMode::AirRide => "AIR RIDE",
         TrackMode::CityTrial => "CITY TRIAL",
+        TrackMode::FreeRun => "FREE RUN",
     }
+}
+
+/// Primary call-to-action label for a track mode.
+pub fn start_label(mode: TrackMode) -> &'static str {
+    match mode {
+        TrackMode::AirRide => "PLAY RACE",
+        TrackMode::CityTrial => "START TRIAL",
+        TrackMode::FreeRun => "ENTER FREE RUN",
+    }
+}
+
+/// Index of the first Free Run track, if `tracks.json` defines one.
+pub fn free_run_track_index(data: &GameData) -> Option<usize> {
+    data.tracks.iter().position(|t| t.mode.is_free_run())
+}
+
+/// One-line results summary, e.g. `AIR RIDE | Sky Meadow | You placed 1st of 4`.
+pub fn results_subtitle(summary: &MatchSummary) -> String {
+    ascii_ui(&format!(
+        "{}  |  {}  |  You placed {} of {}",
+        summary.mode_label,
+        summary.track_name,
+        ordinal(summary.player_rank.max(1)),
+        summary.total_racers
+    ))
 }
 
 /// Wraps `index + delta` into `0..len` (returns 0 for an empty list).
@@ -144,6 +193,8 @@ pub fn humanize_id(id: &str) -> String {
 
 /// The session reset + destination state for starting the selected track.
 pub fn session_start_for(mode: TrackMode) -> (PendingSessionReset, AppState) {
+    // Only Air Ride races use the 3-2-1 countdown; City Trial and Free Run
+    // drop straight into play.
     let air_ride = mode == TrackMode::AirRide;
     (
         PendingSessionReset {
@@ -187,6 +238,10 @@ enum MenuAction {
     MachinePrev,
     MachineNext,
     Start,
+    /// Main Menu shortcut: switch to the Free Run track and start it.
+    FreeRunIsland,
+    /// Pause overlay (Free Run): swap to the next machine.
+    NextMachine,
     Resume,
     Restart,
     MainMenu,
@@ -263,6 +318,7 @@ fn card_node(width: f32) -> impl Bundle {
     (
         Node {
             width: Val::Px(width),
+            max_width: Val::Percent(100.0),
             padding: UiRect::all(Val::Px(14.0)),
             flex_direction: FlexDirection::Column,
             row_gap: Val::Px(6.0),
@@ -272,6 +328,29 @@ fn card_node(width: f32) -> impl Bundle {
         BackgroundColor(NAVY_CARD),
         BorderColor::all(GOLD_SOFT),
     )
+}
+
+/// Column that holds a card's changing content. It (not a `Text` node) takes
+/// the spare height, spans the card width so text wraps inside it, and clips,
+/// so live text updates can never spill over the PREV/NEXT row or the border.
+fn card_body() -> Node {
+    Node {
+        flex_direction: FlexDirection::Column,
+        flex_grow: 1.0,
+        width: Val::Percent(100.0),
+        row_gap: Val::Px(6.0),
+        overflow: Overflow::clip(),
+        padding: UiRect::bottom(Val::Px(6.0)),
+        ..default()
+    }
+}
+
+/// Full-width wrapping text node for card content.
+fn wrap_node() -> Node {
+    Node {
+        width: Val::Percent(100.0),
+        ..default()
+    }
 }
 
 fn full_screen_root(scrim: Color) -> impl Bundle {
@@ -297,6 +376,8 @@ fn prev_next_row(parent: &mut ChildSpawnerCommands, prev: MenuAction, next: Menu
             flex_direction: FlexDirection::Row,
             justify_content: JustifyContent::SpaceBetween,
             column_gap: Val::Px(8.0),
+            width: Val::Percent(100.0),
+            flex_shrink: 0.0,
             margin: UiRect::top(Val::Px(4.0)),
             ..default()
         })
@@ -320,10 +401,12 @@ fn card_text_value(data: &GameData, which: CardText) -> String {
     let track = data.active_track();
     let rider = data.active_character();
     let machine = data.active_machine();
-    match which {
+    let value = match which {
         CardText::TrackName => track.name.clone(),
         CardText::TrackBadge => mode_badge(track.mode).to_string(),
-        CardText::TrackDescription => track.description.clone(),
+        CardText::TrackDescription => {
+            truncate_description(&ascii_ui(&track.description), TRACK_DESCRIPTION_MAX_CHARS)
+        }
         CardText::RiderName => rider.name.clone(),
         CardText::RiderTitle => rider.title.clone(),
         CardText::RiderAbility => {
@@ -341,17 +424,18 @@ fn card_text_value(data: &GameData, which: CardText) -> String {
                 format_stat_bar(r.glide),
             )
         }
-        CardText::StartLabel => match track.mode {
-            TrackMode::AirRide => "PLAY RACE".to_string(),
-            TrackMode::CityTrial => "START TRIAL".to_string(),
-        },
-    }
+        CardText::StartLabel => start_label(track.mode).to_string(),
+    };
+    // Data-driven JSON text may contain typographic glyphs the default font
+    // cannot draw; force everything to printable ASCII.
+    ascii_ui(&value)
 }
 
 fn badge_color(mode: TrackMode) -> Color {
     match mode {
         TrackMode::AirRide => AIR_RIDE_BADGE,
         TrackMode::CityTrial => CITY_TRIAL_BADGE,
+        TrackMode::FreeRun => FREE_RUN_BADGE,
     }
 }
 
@@ -362,6 +446,7 @@ fn badge_color(mode: TrackMode) -> Color {
 fn spawn_main_menu(mut commands: Commands, data: Res<GameData>) {
     let data = data.into_inner();
     let value = |which| card_text_value(data, which);
+    let has_free_run = free_run_track_index(data).is_some();
 
     commands
         .spawn((MainMenuRoot, full_screen_root(NAVY_SCRIM)))
@@ -375,14 +460,11 @@ fn spawn_main_menu(mut commands: Commands, data: Res<GameData>) {
             })
             .with_children(|header| {
                 header.spawn(text("STARSTRIDE", 64.0, GOLD));
-                header.spawn(text(
-                    "Arcade Hover-Racer • Air Ride & City Trial",
-                    18.0,
-                    TEXT_DIM,
-                ));
+                header.spawn(text(MENU_SUBTITLE, 18.0, TEXT_DIM));
             });
 
-            // Selector cards
+            // Selector cards. Each card = small label + clipped body column
+            // (takes the spare height) + a non-shrinking PREV/NEXT row.
             root.spawn(Node {
                 flex_direction: FlexDirection::Row,
                 flex_wrap: FlexWrap::Wrap,
@@ -395,87 +477,95 @@ fn spawn_main_menu(mut commands: Commands, data: Res<GameData>) {
             })
             .with_children(|cards| {
                 // Track card
-                cards.spawn(card_node(300.0)).with_children(|card| {
+                cards.spawn(card_node(330.0)).with_children(|card| {
                     card.spawn(text("TRACK", 12.0, GOLD_SOFT));
-                    card.spawn((
-                        CardText::TrackName,
-                        text(value(CardText::TrackName), 22.0, TEXT_MAIN),
-                    ));
-                    card.spawn((
-                        TrackBadgeBox,
-                        Node {
-                            align_self: AlignSelf::FlexStart,
-                            padding: UiRect::axes(Val::Px(8.0), Val::Px(3.0)),
-                            ..default()
-                        },
-                        BackgroundColor(badge_color(data.active_track().mode)),
-                    ))
-                    .with_children(|badge| {
-                        badge.spawn((
-                            CardText::TrackBadge,
-                            text(value(CardText::TrackBadge), 12.0, Color::WHITE),
+                    card.spawn(card_body()).with_children(|body| {
+                        body.spawn((
+                            CardText::TrackName,
+                            text(value(CardText::TrackName), 22.0, TEXT_MAIN),
+                            wrap_node(),
+                        ));
+                        body.spawn((
+                            TrackBadgeBox,
+                            Node {
+                                align_self: AlignSelf::FlexStart,
+                                padding: UiRect::axes(Val::Px(8.0), Val::Px(3.0)),
+                                ..default()
+                            },
+                            BackgroundColor(badge_color(data.active_track().mode)),
+                        ))
+                        .with_children(|badge| {
+                            badge.spawn((
+                                CardText::TrackBadge,
+                                text(value(CardText::TrackBadge), 12.0, Color::WHITE),
+                            ));
+                        });
+                        body.spawn((
+                            CardText::TrackDescription,
+                            text(value(CardText::TrackDescription), 13.0, TEXT_DIM),
+                            wrap_node(),
                         ));
                     });
-                    card.spawn((
-                        CardText::TrackDescription,
-                        text(value(CardText::TrackDescription), 13.0, TEXT_DIM),
-                        Node {
-                            min_height: Val::Px(54.0),
-                            flex_grow: 1.0,
-                            ..default()
-                        },
-                    ));
                     prev_next_row(card, MenuAction::TrackPrev, MenuAction::TrackNext);
                 });
 
                 // Rider card
                 cards.spawn(card_node(240.0)).with_children(|card| {
                     card.spawn(text("RIDER", 12.0, GOLD_SOFT));
-                    card.spawn((
-                        CardText::RiderName,
-                        text(value(CardText::RiderName), 22.0, TEXT_MAIN),
-                    ));
-                    card.spawn((
-                        CardText::RiderTitle,
-                        text(value(CardText::RiderTitle), 14.0, TEXT_DIM),
-                    ));
-                    card.spawn((
-                        CardText::RiderAbility,
-                        text(value(CardText::RiderAbility), 13.0, GOLD),
-                        Node {
-                            flex_grow: 1.0,
-                            ..default()
-                        },
-                    ));
+                    card.spawn(card_body()).with_children(|body| {
+                        body.spawn((
+                            CardText::RiderName,
+                            text(value(CardText::RiderName), 22.0, TEXT_MAIN),
+                            wrap_node(),
+                        ));
+                        body.spawn((
+                            CardText::RiderTitle,
+                            text(value(CardText::RiderTitle), 14.0, TEXT_DIM),
+                            wrap_node(),
+                        ));
+                        body.spawn((
+                            CardText::RiderAbility,
+                            text(value(CardText::RiderAbility), 13.0, GOLD),
+                            wrap_node(),
+                        ));
+                    });
                     prev_next_row(card, MenuAction::RiderPrev, MenuAction::RiderNext);
                 });
 
                 // Machine card
                 cards.spawn(card_node(260.0)).with_children(|card| {
                     card.spawn(text("MACHINE", 12.0, GOLD_SOFT));
-                    card.spawn((
-                        CardText::MachineName,
-                        text(value(CardText::MachineName), 22.0, TEXT_MAIN),
-                    ));
-                    card.spawn((
-                        CardText::MachineArchetype,
-                        text(value(CardText::MachineArchetype), 12.0, TEXT_DIM),
-                    ));
-                    card.spawn((
-                        CardText::MachineStats,
-                        text(value(CardText::MachineStats), 13.0, TEXT_MAIN),
-                        Node {
-                            flex_grow: 1.0,
-                            ..default()
-                        },
-                    ));
+                    card.spawn(card_body()).with_children(|body| {
+                        body.spawn((
+                            CardText::MachineName,
+                            text(value(CardText::MachineName), 22.0, TEXT_MAIN),
+                            wrap_node(),
+                        ));
+                        body.spawn((
+                            CardText::MachineArchetype,
+                            text(value(CardText::MachineArchetype), 12.0, TEXT_DIM),
+                            wrap_node(),
+                        ));
+                        body.spawn((
+                            CardText::MachineStats,
+                            text(value(CardText::MachineStats), 13.0, TEXT_MAIN),
+                            wrap_node(),
+                        ));
+                    });
                     prev_next_row(card, MenuAction::MachinePrev, MenuAction::MachineNext);
                 });
             });
 
-            // Start button
+            // Start button + one-click Free Run shortcut
             root.spawn(Node {
+                flex_direction: FlexDirection::Row,
+                flex_wrap: FlexWrap::Wrap,
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                column_gap: Val::Px(12.0),
+                row_gap: Val::Px(8.0),
                 margin: UiRect::top(Val::Px(6.0)),
+                max_width: Val::Percent(96.0),
                 ..default()
             })
             .with_children(|slot| {
@@ -486,6 +576,9 @@ fn spawn_main_menu(mut commands: Commands, data: Res<GameData>) {
                     true,
                     Val::Px(320.0),
                 );
+                if has_free_run {
+                    spawn_free_run_button(slot);
+                }
             });
 
             // Controls legend
@@ -495,22 +588,42 @@ fn spawn_main_menu(mut commands: Commands, data: Res<GameData>) {
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
                     row_gap: Val::Px(3.0),
+                    max_width: Val::Percent(96.0),
                     ..default()
                 },
                 BackgroundColor(Color::srgba(0.03, 0.05, 0.12, 0.7)),
             ))
             .with_children(|legend| {
-                legend.spawn(text(
-                    "A/D Steer • SPACE Charge/Boost & Fast-Drop • W/S Glide Pitch • E Quick Spin • SHIFT Signature • ESC Pause",
-                    12.0,
-                    TEXT_DIM,
-                ));
-                legend.spawn(text(
-                    "Menu: ENTER/SPACE Start • LEFT/RIGHT Track • UP/DOWN Rider • [ / ] Machine",
-                    11.0,
-                    GOLD_SOFT,
-                ));
+                legend.spawn(text(MENU_CONTROLS_LEGEND, 12.0, TEXT_DIM));
+                legend.spawn(text(MENU_FREE_RUN_LEGEND, 12.0, FREE_RUN_TEXT));
+                legend.spawn(text(MENU_NAV_LEGEND, 11.0, GOLD_SOFT));
             });
+        });
+}
+
+/// Emerald-bordered secondary button that jumps straight into Free Run.
+fn spawn_free_run_button(parent: &mut ChildSpawnerCommands) {
+    parent
+        .spawn((
+            bevy::ui::FocusPolicy::Block,
+            Interaction::None,
+            MenuButton {
+                action: MenuAction::FreeRunIsland,
+                primary: false,
+            },
+            Node {
+                width: Val::Px(240.0),
+                padding: UiRect::axes(Val::Px(14.0), Val::Px(14.0)),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                border: UiRect::all(Val::Px(2.0)),
+                ..default()
+            },
+            BackgroundColor(menu_button_color(Interaction::None, false)),
+            BorderColor::all(FREE_RUN_BADGE),
+        ))
+        .with_children(|button| {
+            button.spawn(text("FREE RUN ISLAND", 20.0, FREE_RUN_TEXT));
         });
 }
 
@@ -554,7 +667,19 @@ fn apply_main_menu_action(
             *reset = pending;
             next_state.set(state);
         }
-        MenuAction::Resume | MenuAction::Restart | MenuAction::MainMenu => {}
+        MenuAction::FreeRunIsland => {
+            // No-op when tracks.json has no Free Run track yet.
+            if let Some(index) = free_run_track_index(data) {
+                data.active_track_index = index;
+                let (pending, state) = session_start_for(TrackMode::FreeRun);
+                *reset = pending;
+                next_state.set(state);
+            }
+        }
+        MenuAction::NextMachine
+        | MenuAction::Resume
+        | MenuAction::Restart
+        | MenuAction::MainMenu => {}
     }
 }
 
@@ -577,7 +702,7 @@ fn main_menu_keyboard(
     mut reset: ResMut<PendingSessionReset>,
     mut next_state: ResMut<NextState<AppState>>,
 ) {
-    const BINDINGS: [(KeyCode, MenuAction); 10] = [
+    const BINDINGS: [(KeyCode, MenuAction); 11] = [
         (KeyCode::ArrowLeft, MenuAction::TrackPrev),
         (KeyCode::ArrowRight, MenuAction::TrackNext),
         (KeyCode::ArrowUp, MenuAction::RiderPrev),
@@ -588,11 +713,12 @@ fn main_menu_keyboard(
         (KeyCode::Enter, MenuAction::Start),
         (KeyCode::NumpadEnter, MenuAction::Start),
         (KeyCode::Space, MenuAction::Start),
+        (KeyCode::KeyF, MenuAction::FreeRunIsland),
     ];
     for (key, action) in BINDINGS {
         if keys.just_pressed(key) {
             apply_main_menu_action(action, &mut data, &mut reset, &mut next_state);
-            if action == MenuAction::Start {
+            if matches!(action, MenuAction::Start | MenuAction::FreeRunIsland) {
                 return;
             }
         }
@@ -631,7 +757,8 @@ fn paint_menu_buttons(
 // Pause overlay
 // ---------------------------------------------------------------------------
 
-fn spawn_pause_overlay(mut commands: Commands) {
+fn spawn_pause_overlay(mut commands: Commands, data: Option<Res<GameData>>) {
+    let free_run = data.is_some_and(|d| d.active_track().mode.is_free_run());
     commands
         .spawn((
             PauseRoot,
@@ -661,6 +788,15 @@ fn spawn_pause_overlay(mut commands: Commands) {
                     },
                 ));
                 spawn_button(card, "RESUME  (Esc)", MenuAction::Resume, true, Val::Auto);
+                if free_run {
+                    spawn_button(
+                        card,
+                        "NEXT MACHINE  [TAB]",
+                        MenuAction::NextMachine,
+                        false,
+                        Val::Auto,
+                    );
+                }
                 spawn_button(card, "RESTART  (R)", MenuAction::Restart, false, Val::Auto);
                 spawn_button(
                     card,
@@ -669,8 +805,39 @@ fn spawn_pause_overlay(mut commands: Commands) {
                     false,
                     Val::Auto,
                 );
+                if free_run {
+                    card.spawn((
+                        text(PAUSE_FREE_RUN_HINT, 11.0, FREE_RUN_TEXT),
+                        Node {
+                            align_self: AlignSelf::Center,
+                            ..default()
+                        },
+                    ));
+                }
             });
         });
+}
+
+/// Pause overlay quick swap (Free Run only): next machine + banner + chime.
+fn pause_next_machine(
+    data: &mut GameData,
+    free_run: Option<&mut FreeRunState>,
+    audio: Option<&mut AudioCueQueue>,
+) {
+    if !data.active_track().mode.is_free_run() {
+        return;
+    }
+    match free_run {
+        Some(state) => {
+            swap_to_next_machine(data, state);
+        }
+        None => {
+            data.cycle_machine();
+        }
+    }
+    if let Some(q) = audio {
+        q.push(AudioCue::MachineSwap);
+    }
 }
 
 /// Shared handler for pause/results navigation.
@@ -694,23 +861,36 @@ fn apply_session_action(
 
 fn pause_buttons(
     buttons: Query<(&Interaction, &MenuButton), Changed<Interaction>>,
-    data: Res<GameData>,
+    mut data: ResMut<GameData>,
+    mut free_run: Option<ResMut<FreeRunState>>,
+    mut audio: Option<ResMut<AudioCueQueue>>,
     mut reset: ResMut<PendingSessionReset>,
     mut next_state: ResMut<NextState<AppState>>,
 ) {
     for (interaction, button) in &buttons {
-        if *interaction == Interaction::Pressed {
+        if *interaction != Interaction::Pressed {
+            continue;
+        }
+        if button.action == MenuAction::NextMachine {
+            pause_next_machine(&mut data, free_run.as_deref_mut(), audio.as_deref_mut());
+        } else {
             apply_session_action(button.action, &data, &mut reset, &mut next_state);
         }
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn pause_keyboard(
     keys: Res<ButtonInput<KeyCode>>,
-    data: Res<GameData>,
+    mut data: ResMut<GameData>,
+    mut free_run: Option<ResMut<FreeRunState>>,
+    mut audio: Option<ResMut<AudioCueQueue>>,
     mut reset: ResMut<PendingSessionReset>,
     mut next_state: ResMut<NextState<AppState>>,
 ) {
+    if keys.just_pressed(KeyCode::Tab) {
+        pause_next_machine(&mut data, free_run.as_deref_mut(), audio.as_deref_mut());
+    }
     let action = if keys.just_pressed(KeyCode::Escape) {
         MenuAction::Resume
     } else if keys.just_pressed(KeyCode::KeyR) {
@@ -745,8 +925,8 @@ fn results_view(summary: &MatchSummary) -> (Vec<PodiumRow>, Vec<(&'static str, S
         .enumerate()
         .map(|(i, entry)| PodiumRow {
             place: ordinal(if entry.rank == 0 { i + 1 } else { entry.rank }),
-            name: format!("{}  ({})", entry.name, entry.machine_name),
-            detail: entry.metric_label.clone(),
+            name: ascii_ui(&format!("{}  ({})", entry.name, entry.machine_name)),
+            detail: ascii_ui(&entry.metric_label),
             is_player: entry.is_player,
         })
         .collect();
@@ -793,24 +973,14 @@ fn spawn_results_overlay(mut commands: Commands, summary: Option<Res<MatchSummar
             ))
             .with_children(|card| {
                 card.spawn((
-                    text(summary.headline.clone(), 38.0, GOLD),
+                    text(ascii_ui(&summary.headline), 38.0, GOLD),
                     Node {
                         align_self: AlignSelf::Center,
                         ..default()
                     },
                 ));
                 card.spawn((
-                    text(
-                        format!(
-                            "{} • {} • You placed {} of {}",
-                            summary.mode_label,
-                            summary.track_name,
-                            ordinal(summary.player_rank.max(1)),
-                            summary.total_racers
-                        ),
-                        14.0,
-                        TEXT_DIM,
-                    ),
+                    text(results_subtitle(&summary), 14.0, TEXT_DIM),
                     Node {
                         align_self: AlignSelf::Center,
                         margin: UiRect::bottom(Val::Px(6.0)),
@@ -911,7 +1081,7 @@ fn spawn_results_overlay(mut commands: Commands, summary: Option<Res<MatchSummar
                     );
                 });
                 card.spawn((
-                    text("ENTER Play Again • ESC Main Menu", 11.0, TEXT_DIM),
+                    text(RESULTS_HINT, 11.0, TEXT_DIM),
                     Node {
                         align_self: AlignSelf::Center,
                         ..default()
@@ -952,6 +1122,7 @@ fn results_keyboard(
 
 #[cfg(test)]
 mod tests {
+    use super::super::ui_text::is_printable_ascii;
     use super::*;
 
     #[test]
@@ -1056,6 +1227,13 @@ mod tests {
     fn mode_badges_and_humanized_ids() {
         assert_eq!(mode_badge(TrackMode::AirRide), "AIR RIDE");
         assert_eq!(mode_badge(TrackMode::CityTrial), "CITY TRIAL");
+        assert_eq!(mode_badge(TrackMode::FreeRun), "FREE RUN");
+        assert_eq!(start_label(TrackMode::FreeRun), "ENTER FREE RUN");
+        assert_eq!(badge_color(TrackMode::FreeRun), FREE_RUN_BADGE);
+        assert_ne!(
+            badge_color(TrackMode::FreeRun),
+            badge_color(TrackMode::CityTrial)
+        );
         assert_eq!(humanize_id("star_spark"), "Star Spark");
         assert_eq!(humanize_id("glider"), "Glider");
         assert_eq!(humanize_id(""), "");
@@ -1069,6 +1247,184 @@ mod tests {
         let (reset, state) = session_start_for(TrackMode::CityTrial);
         assert!(reset.requested && !reset.start_countdown);
         assert_eq!(state, AppState::Playing);
+        // Free Run skips the 3-2-1 race countdown.
+        let (reset, state) = session_start_for(TrackMode::FreeRun);
+        assert!(reset.requested && !reset.start_countdown);
+        assert_eq!(state, AppState::Playing);
+    }
+
+    /// GameData with a Free Run track guaranteed (cloned from the Mega Island
+    /// City Trial track when `tracks.json` has none yet).
+    fn data_with_free_run() -> GameData {
+        let mut data = GameData::load_embedded();
+        if free_run_track_index(&data).is_none() {
+            let mut track = data
+                .tracks
+                .iter()
+                .find(|t| t.mode == TrackMode::CityTrial)
+                .unwrap()
+                .clone();
+            track.id = "sunport_free_run".into();
+            track.mode = TrackMode::FreeRun;
+            data.tracks.push(track);
+        }
+        data
+    }
+
+    #[test]
+    fn free_run_island_shortcut_switches_track_and_starts_playing() {
+        let mut data = data_with_free_run();
+        data.active_track_index = 0;
+        let mut reset = PendingSessionReset::default();
+        let mut next = NextState::<AppState>::default();
+        apply_main_menu_action(MenuAction::FreeRunIsland, &mut data, &mut reset, &mut next);
+        assert!(data.active_track().mode.is_free_run());
+        assert!(reset.requested && !reset.start_countdown);
+        assert!(matches!(next, NextState::Pending(AppState::Playing)));
+        assert_eq!(
+            card_text_value(&data, CardText::StartLabel),
+            "ENTER FREE RUN"
+        );
+        assert_eq!(card_text_value(&data, CardText::TrackBadge), "FREE RUN");
+
+        // Without a Free Run track the shortcut is a harmless no-op.
+        let mut plain = GameData::load_embedded();
+        plain.tracks.retain(|t| !t.mode.is_free_run());
+        plain.active_track_index = 1;
+        let mut reset = PendingSessionReset::default();
+        let mut next = NextState::<AppState>::default();
+        apply_main_menu_action(MenuAction::FreeRunIsland, &mut plain, &mut reset, &mut next);
+        assert_eq!(plain.active_track_index, 1);
+        assert!(!reset.requested);
+        assert!(matches!(next, NextState::Unchanged));
+    }
+
+    #[test]
+    fn pause_next_machine_only_swaps_in_free_run() {
+        let mut data = data_with_free_run();
+        data.active_track_index = 0;
+        pause_next_machine(&mut data, None, None);
+        assert_eq!(data.active_machine_index, 0);
+        data.active_track_index = free_run_track_index(&data).unwrap();
+        let mut state = FreeRunState::default();
+        let mut audio = AudioCueQueue::default();
+        pause_next_machine(&mut data, Some(&mut state), Some(&mut audio));
+        assert_eq!(data.active_machine_index, 1);
+        assert_eq!(state.machines_tested_count(), 1);
+        assert!(state.biome_banner_title.starts_with("MACHINE: "));
+    }
+
+    #[test]
+    fn track_descriptions_are_truncated_to_fit_the_card() {
+        let mut data = data_with_free_run();
+        for i in 0..data.tracks.len() {
+            data.active_track_index = i;
+            let desc = card_text_value(&data, CardText::TrackDescription);
+            assert!(
+                desc.chars().count() <= TRACK_DESCRIPTION_MAX_CHARS,
+                "{}: {} chars",
+                data.tracks[i].id,
+                desc.chars().count()
+            );
+            if data.tracks[i].description.chars().count() > TRACK_DESCRIPTION_MAX_CHARS {
+                assert!(desc.ends_with("..."), "{desc}");
+            }
+        }
+    }
+
+    /// Every rendered menu string (static labels, helpers and every
+    /// data-driven card value) is printable ASCII, so nothing renders as tofu.
+    #[test]
+    fn every_menu_ui_string_is_printable_ascii() {
+        let mut labels: Vec<String> = [
+            MENU_SUBTITLE,
+            MENU_CONTROLS_LEGEND,
+            MENU_FREE_RUN_LEGEND,
+            MENU_NAV_LEGEND,
+            RESULTS_HINT,
+            PAUSE_FREE_RUN_HINT,
+            "STARSTRIDE",
+            "FREE RUN ISLAND",
+            "NEXT MACHINE  [TAB]",
+            "RESUME  (Esc)",
+            "RESTART  (R)",
+            "MAIN MENU  (M)",
+            "< PREV",
+            "NEXT >",
+            "PLAY AGAIN",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        assert_eq!(
+            MENU_SUBTITLE,
+            "Arcade Hover-Racer  |  Air Ride, City Trial & Free Run"
+        );
+        assert!(MENU_FREE_RUN_LEGEND.contains("TAB Swap Machine  |  1-9 Biome Warp  |  R Respawn"));
+        for mode in [TrackMode::AirRide, TrackMode::CityTrial, TrackMode::FreeRun] {
+            labels.push(mode_badge(mode).into());
+            labels.push(start_label(mode).into());
+        }
+        for r in 0..=6 {
+            labels.push(format_stat_bar(r).into());
+        }
+        labels.push(format_race_time(83.456));
+        labels.push(format_race_time(f32::NAN));
+        labels.push(ordinal(23));
+        let mut data = data_with_free_run();
+        for t in 0..data.tracks.len() {
+            data.active_track_index = t;
+            for c in 0..data.characters.len() {
+                data.active_character_index = c;
+                for m in 0..data.machines.len() {
+                    data.active_machine_index = m;
+                    for which in [
+                        CardText::TrackName,
+                        CardText::TrackBadge,
+                        CardText::TrackDescription,
+                        CardText::RiderName,
+                        CardText::RiderTitle,
+                        CardText::RiderAbility,
+                        CardText::MachineName,
+                        CardText::MachineArchetype,
+                        CardText::MachineStats,
+                        CardText::StartLabel,
+                    ] {
+                        labels.push(card_text_value(&data, which));
+                    }
+                }
+            }
+        }
+        // Non-ASCII summary input is sanitized too.
+        use super::super::app_state::PodiumEntry;
+        let summary = MatchSummary {
+            headline: "1ST \u{2605} PLACE".into(),
+            mode_label: "AIR RIDE".into(),
+            track_name: "Sky \u{2014} Meadow".into(),
+            player_rank: 1,
+            total_racers: 4,
+            podium: vec![PodiumEntry {
+                rank: 1,
+                name: "Caf\u{00E9}".into(),
+                machine_name: "Comet \u{00D7}2".into(),
+                metric_label: "1:23.456 \u{2713}".into(),
+                is_player: true,
+            }],
+            ..default()
+        };
+        labels.push(results_subtitle(&summary));
+        labels.push(ascii_ui(&summary.headline));
+        let (podium, stats) = results_view(&summary);
+        for row in podium {
+            labels.extend([row.place, row.name, row.detail]);
+        }
+        for (label, value) in stats {
+            labels.extend([label.to_string(), value]);
+        }
+        for label in &labels {
+            assert!(is_printable_ascii(label), "non-ASCII UI text: {label:?}");
+            assert!(label.is_ascii(), "{label:?}");
+        }
     }
 
     #[test]
@@ -1107,14 +1463,8 @@ mod tests {
     #[test]
     fn selection_text_matches_embedded_data() {
         let mut data = GameData::load_embedded();
-        assert_eq!(
-            (
-                data.tracks.len(),
-                data.characters.len(),
-                data.machines.len()
-            ),
-            (5, 7, 8)
-        );
+        assert_eq!((data.characters.len(), data.machines.len()), (7, 8));
+        assert!(data.tracks.len() >= 5);
         for i in 0..data.tracks.len() {
             data.active_track_index = i;
             let badge = card_text_value(&data, CardText::TrackBadge);
