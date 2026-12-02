@@ -13,7 +13,7 @@ import sys
 ASSETS = Path(__file__).resolve().parents[1] / "assets"
 BANNED = {"KHR_draco_mesh_compression", "EXT_meshopt_compression",
           "KHR_mesh_quantization", "KHR_texture_basisu"}
-PRIVATE = re.compile(r"/(?:home|Users)/|[A-Z]:[\\/]|\blocalhost\b|"
+PRIVATE = re.compile(r"/(?:home|Users)/|(?<![A-Za-z])[A-Z]:[\\/]|\blocalhost\b|"
                      r"\b[\w-]+\.(?:local|lan|internal|home\.arpa|ts\.net)\b|"
                      r"(?:https?|file)://[a-z][\w-]*(?=[:/]|$)", re.I)
 GROUPS = {"machines": ["machines"], "characters": ["characters"], "tracks": ["tracks"],

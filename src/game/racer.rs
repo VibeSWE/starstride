@@ -1,7 +1,11 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
-use super::model;
+use super::{animator::PlayerAnimRuntime, model};
+use crate::animation::{
+    landing::LandingAnimState, secondary_motion::SecondaryMotionState,
+    state_machine::AnimStateMachine,
+};
 use crate::config::{GameData, TrackMode};
 use crate::game::world::{BoostPad, LaunchRamp};
 use crate::items::{CollectedPatches, effective_machine_spec};
@@ -9,6 +13,7 @@ use crate::mechanics::{
     abilities::{
         AbilityRuntime, activate_equipped_ability, activate_signature_ability, step_ability_runtime,
     },
+    anim_vfx::AnimVfxState,
     city_trial::{CityTrialMatch, CityTrialNotification},
     combat::QuickSpinState,
     flight::{
@@ -80,6 +85,33 @@ pub struct PlayerRacer;
 pub struct MachineVisual;
 
 #[derive(Component)]
+pub struct MachineModelRoot;
+
+#[derive(Component)]
+pub struct RiderModelRoot;
+
+#[derive(Component, Debug, Clone)]
+pub struct RacerControlSnapshot {
+    pub steer: f32,
+    pub pitch: f32,
+    pub action_held: bool,
+    pub just_triggered_signature: bool,
+    pub surface_normal: Vec3,
+}
+
+impl Default for RacerControlSnapshot {
+    fn default() -> Self {
+        Self {
+            steer: 0.0,
+            pitch: 0.0,
+            action_held: false,
+            just_triggered_signature: false,
+            surface_normal: Vec3::Y,
+        }
+    }
+}
+
+#[derive(Component)]
 pub struct FollowCamera;
 
 fn spawn_player_and_camera(mut commands: Commands, game_data: Res<GameData>) {
@@ -89,19 +121,29 @@ fn spawn_player_and_camera(mut commands: Commands, game_data: Res<GameData>) {
     let kinematics = HoverKinematics::at_spawn(spawn_pos, spawn_yaw);
 
     commands.spawn((
-        PlayerRacer,
-        CollectedPatches::default(),
-        RailGrindState::default(),
-        QuickSpinState::default(),
-        AbilityRuntime::default(),
-        RaceProgress::for_track(track),
-        MachineJuiceState::new(),
-        CannonFlightState::default(),
-        SkyComboState::default(),
-        FlightState::default(),
-        kinematics.clone(),
-        kinematics.transform(),
-        Visibility::default(),
+        (
+            PlayerRacer,
+            CollectedPatches::default(),
+            RailGrindState::default(),
+            QuickSpinState::default(),
+            AbilityRuntime::default(),
+            RaceProgress::for_track(track),
+            MachineJuiceState::new(),
+            CannonFlightState::default(),
+            SkyComboState::default(),
+            FlightState::default(),
+        ),
+        (
+            RacerControlSnapshot::default(),
+            AnimStateMachine::default(),
+            LandingAnimState::default(),
+            SecondaryMotionState::default(),
+            AnimVfxState::default(),
+            PlayerAnimRuntime::default(),
+            kinematics.clone(),
+            kinematics.transform(),
+            Visibility::default(),
+        ),
     ));
     commands.spawn((
         FollowCamera,
@@ -134,6 +176,7 @@ fn sync_visuals(
     commands.spawn((
         ChildOf(racer.0),
         MachineVisual,
+        MachineModelRoot,
         model(
             &server,
             &machine.model,
@@ -144,6 +187,7 @@ fn sync_visuals(
     commands.spawn((
         ChildOf(racer.0),
         MachineVisual,
+        RiderModelRoot,
         model(
             &server,
             &rider.model,
@@ -237,6 +281,7 @@ fn drive_player_racer(
             &mut CannonFlightState,
             &mut SkyComboState,
             &mut FlightState,
+            &mut RacerControlSnapshot,
         ),
         With<PlayerRacer>,
     >,
@@ -254,6 +299,7 @@ fn drive_player_racer(
         mut cannon_state,
         mut sky_combo,
         mut flight_state,
+        mut ctrl_snapshot,
     )) = racer_query.single_mut()
     else {
         return;
@@ -345,6 +391,7 @@ fn drive_player_racer(
             audio_queue.push(AudioCue::AbilityCast);
         }
     }
+    let mut sig_triggered = false;
     if sig_pressed
         && activate_signature_ability(
             &mut ability_rt,
@@ -353,6 +400,7 @@ fn drive_player_racer(
         )
     {
         audio_queue.push(AudioCue::AbilityCast);
+        sig_triggered = true;
     }
 
     let mut spec = effective_machine_spec(
@@ -606,7 +654,15 @@ fn drive_player_racer(
         }
     }
 
-    // Juice, squash-and-stretch, slope alignment & audio cues.
+    // Snapshot frame controls & ground normal for the 15-state animation engine.
+    ctrl_snapshot.steer = steer;
+    ctrl_snapshot.pitch = pitch;
+    ctrl_snapshot.action_held = action_held;
+    ctrl_snapshot.just_triggered_signature = sig_triggered;
+    ctrl_snapshot.surface_normal = surface_normal;
+
+    // Juice, slope alignment & audio cues (non-uniform squash-and-stretch is applied to
+    // MachineModelRoot by `animator.rs` so child sub-meshes and the rider never shear).
     let cues = juice_state.step_machine_juice(&kin, &spec, dt);
     audio_queue.extend(cues);
 
@@ -621,7 +677,7 @@ fn drive_player_racer(
     *transform = Transform {
         translation: kin.position,
         rotation: rot,
-        scale: juice_state.scale_squash,
+        scale: Vec3::ONE,
     };
 }
 

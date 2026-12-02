@@ -1,0 +1,234 @@
+{
+  "machines": [
+    {
+      "id": "comet_star",
+      "name": "Comet Star",
+      "archetype": "balanced",
+      "model": "models/machines/comet_star.glb",
+      "anim_profile": {
+        "wing_flap_amp": 0.0,
+        "hover_bob_amp": 0.09,
+        "charge_squat_mult": 1.0,
+        "boost_stretch_mult": 1.0,
+        "bank_mult": 1.0,
+        "has_spinning_parts": false
+      },
+      "node_bindings": {
+        "aero_wing": [],
+        "wing_tip": [
+          "tip_lights"
+        ],
+        "thruster_glow": [
+          "exhaust_glow"
+        ],
+        "spinner_or_wheel": [],
+        "hover_ring": [
+          "hover_ring"
+        ],
+        "active_spoiler": [],
+        "ram_or_shield": []
+      }
+    },
+    {
+      "id": "zephyr_wing",
+      "name": "Zephyr Wing",
+      "archetype": "glider",
+      "model": "models/machines/zephyr_wing.glb",
+      "anim_profile": {
+        "wing_flap_amp": 0.18,
+        "hover_bob_amp": 0.12,
+        "charge_squat_mult": 0.85,
+        "boost_stretch_mult": 0.9,
+        "bank_mult": 1.2,
+        "has_spinning_parts": false
+      },
+      "node_bindings": {
+        "aero_wing": [
+          "wings"
+        ],
+        "wing_tip": [
+          "wing_tips"
+        ],
+        "thruster_glow": [
+          "engine_glow"
+        ],
+        "spinner_or_wheel": [],
+        "hover_ring": [],
+        "active_spoiler": [],
+        "ram_or_shield": []
+      }
+    },
+    {
+      "id": "turbo_wedge",
+      "name": "Turbo Wedge",
+      "archetype": "drift_boost",
+      "model": "models/machines/turbo_wedge.glb",
+      "anim_profile": {
+        "wing_flap_amp": 0.0,
+        "hover_bob_amp": 0.05,
+        "charge_squat_mult": 1.25,
+        "boost_stretch_mult": 1.35,
+        "bank_mult": 1.1,
+        "has_spinning_parts": false
+      },
+      "node_bindings": {
+        "aero_wing": [],
+        "wing_tip": [],
+        "thruster_glow": [
+          "exhaust_glow"
+        ],
+        "spinner_or_wheel": [],
+        "hover_ring": [],
+        "active_spoiler": [
+          "spoiler"
+        ],
+        "ram_or_shield": []
+      }
+    },
+    {
+      "id": "anvil_cruiser",
+      "name": "Anvil Cruiser",
+      "archetype": "heavy",
+      "model": "models/machines/anvil_cruiser.glb",
+      "anim_profile": {
+        "wing_flap_amp": 0.0,
+        "hover_bob_amp": 0.035,
+        "charge_squat_mult": 0.7,
+        "boost_stretch_mult": 0.75,
+        "bank_mult": 0.65,
+        "has_spinning_parts": false
+      },
+      "node_bindings": {
+        "aero_wing": [],
+        "wing_tip": [],
+        "thruster_glow": [
+          "exhaust_glow"
+        ],
+        "spinner_or_wheel": [],
+        "hover_ring": [],
+        "active_spoiler": [],
+        "ram_or_shield": [
+          "ram_plate"
+        ]
+      }
+    },
+    {
+      "id": "shadow_dart",
+      "name": "Shadow Dart",
+      "archetype": "top_speed",
+      "model": "models/machines/shadow_dart.glb",
+      "anim_profile": {
+        "wing_flap_amp": 0.035,
+        "hover_bob_amp": 0.055,
+        "charge_squat_mult": 0.9,
+        "boost_stretch_mult": 1.2,
+        "bank_mult": 0.85,
+        "has_spinning_parts": false
+      },
+      "node_bindings": {
+        "aero_wing": [
+          "wings"
+        ],
+        "wing_tip": [],
+        "thruster_glow": [
+          "exhaust_glow"
+        ],
+        "spinner_or_wheel": [],
+        "hover_ring": [],
+        "active_spoiler": [],
+        "ram_or_shield": []
+      }
+    },
+    {
+      "id": "jet_skimmer",
+      "name": "Jet Skimmer",
+      "archetype": "sprinter",
+      "model": "models/machines/jet_skimmer.glb",
+      "anim_profile": {
+        "wing_flap_amp": 0.04,
+        "hover_bob_amp": 0.07,
+        "charge_squat_mult": 1.15,
+        "boost_stretch_mult": 1.05,
+        "bank_mult": 0.95,
+        "has_spinning_parts": true
+      },
+      "node_bindings": {
+        "aero_wing": [
+          "stub_wings"
+        ],
+        "wing_tip": [],
+        "thruster_glow": [
+          "exhaust_glow"
+        ],
+        "spinner_or_wheel": [
+          "spinner"
+        ],
+        "hover_ring": [],
+        "active_spoiler": [],
+        "ram_or_shield": []
+      }
+    },
+    {
+      "id": "swerve_blade",
+      "name": "Swerve Blade",
+      "archetype": "handling",
+      "model": "models/machines/swerve_blade.glb",
+      "anim_profile": {
+        "wing_flap_amp": 0.065,
+        "hover_bob_amp": 0.08,
+        "charge_squat_mult": 1.05,
+        "boost_stretch_mult": 0.95,
+        "bank_mult": 1.4,
+        "has_spinning_parts": false
+      },
+      "node_bindings": {
+        "aero_wing": [
+          "blade"
+        ],
+        "wing_tip": [
+          "blade_tips"
+        ],
+        "thruster_glow": [
+          "exhaust_glow"
+        ],
+        "spinner_or_wheel": [],
+        "hover_ring": [],
+        "active_spoiler": [],
+        "ram_or_shield": []
+      }
+    },
+    {
+      "id": "sky_chariot",
+      "name": "Sky Chariot",
+      "archetype": "soarer",
+      "model": "models/machines/sky_chariot.glb",
+      "anim_profile": {
+        "wing_flap_amp": 0.1,
+        "hover_bob_amp": 0.1,
+        "charge_squat_mult": 0.8,
+        "boost_stretch_mult": 0.85,
+        "bank_mult": 0.8,
+        "has_spinning_parts": true
+      },
+      "node_bindings": {
+        "aero_wing": [
+          "wings"
+        ],
+        "wing_tip": [],
+        "thruster_glow": [
+          "thruster_glow"
+        ],
+        "spinner_or_wheel": [
+          "hover_wheels",
+          "wheel_hubs"
+        ],
+        "hover_ring": [],
+        "active_spoiler": [],
+        "ram_or_shield": [
+          "shield",
+          "shield_rim"
+        ]
+      }
+    }
+  ]
+}

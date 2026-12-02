@@ -1,3 +1,4 @@
+pub mod animation;
 pub mod config;
 pub mod game;
 pub mod items;

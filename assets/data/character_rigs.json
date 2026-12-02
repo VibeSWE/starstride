@@ -1,0 +1,315 @@
+{
+  "rigs": [
+    {
+      "id": "pip",
+      "name": "Pip",
+      "model": "models/characters/pip.glb",
+      "has_wings": false,
+      "personality": {
+        "bob_amp": 0.044,
+        "lean_mult": 1.08,
+        "wing_flap_mult": 1.0,
+        "headgear_bounce_mult": 1.5,
+        "trailing_flutter_mult": 1.0
+      },
+      "signature_flourish": {
+        "ability_id": "star_spark",
+        "flourish_name": "Shooting Sprout",
+        "duration_secs": 0.55,
+        "description": "Pip springs up on both feet and the star on his antenna bobs twice."
+      },
+      "node_bindings": {
+        "body": [
+          "body"
+        ],
+        "hands": [
+          "hands"
+        ],
+        "feet": [
+          "feet"
+        ],
+        "wings": [],
+        "headgear": [
+          "antenna",
+          "antenna_star"
+        ],
+        "facial_flair": [
+          "eyes",
+          "eye_highlights",
+          "mouth",
+          "goggle_strap",
+          "goggle_rims",
+          "goggle_lenses"
+        ],
+        "trailing": [],
+        "spin_accessory": []
+      }
+    },
+    {
+      "id": "nimba",
+      "name": "Nimba",
+      "model": "models/characters/nimba.glb",
+      "has_wings": false,
+      "personality": {
+        "bob_amp": 0.06,
+        "lean_mult": 0.75,
+        "wing_flap_mult": 1.0,
+        "headgear_bounce_mult": 0.7,
+        "trailing_flutter_mult": 1.65
+      },
+      "signature_flourish": {
+        "ability_id": "updraft",
+        "flourish_name": "Scarf Spiral",
+        "duration_secs": 0.95,
+        "description": "Nimba drifts upward while the ends of her scarf curl behind her."
+      },
+      "node_bindings": {
+        "body": [
+          "body",
+          "cloud_puffs",
+          "scarf"
+        ],
+        "hands": [
+          "hands"
+        ],
+        "feet": [
+          "feet"
+        ],
+        "wings": [],
+        "headgear": [],
+        "facial_flair": [
+          "eyes",
+          "eye_highlights"
+        ],
+        "trailing": [
+          "scarf_tails",
+          "tail_puff"
+        ],
+        "spin_accessory": []
+      }
+    },
+    {
+      "id": "blitz",
+      "name": "Blitz",
+      "model": "models/characters/blitz.glb",
+      "has_wings": false,
+      "personality": {
+        "bob_amp": 0.034,
+        "lean_mult": 1.32,
+        "wing_flap_mult": 1.0,
+        "headgear_bounce_mult": 0.9,
+        "trailing_flutter_mult": 1.4
+      },
+      "signature_flourish": {
+        "ability_id": "afterburner",
+        "flourish_name": "Foxfire Kick",
+        "duration_secs": 0.42,
+        "description": "Blitz leans into the burst, kicks both paws back, and snaps his tail straight."
+      },
+      "node_bindings": {
+        "body": [
+          "body",
+          "belly"
+        ],
+        "hands": [
+          "hands"
+        ],
+        "feet": [
+          "feet"
+        ],
+        "wings": [],
+        "headgear": [
+          "ears",
+          "ear_tips"
+        ],
+        "facial_flair": [
+          "muzzle",
+          "nose",
+          "eyes",
+          "eye_highlights"
+        ],
+        "trailing": [
+          "tail",
+          "tail_tip"
+        ],
+        "spin_accessory": []
+      }
+    },
+    {
+      "id": "bolder",
+      "name": "Bolder",
+      "model": "models/characters/bolder.glb",
+      "has_wings": false,
+      "personality": {
+        "bob_amp": 0.013,
+        "lean_mult": 0.65,
+        "wing_flap_mult": 1.0,
+        "headgear_bounce_mult": 0.48,
+        "trailing_flutter_mult": 0.5
+      },
+      "signature_flourish": {
+        "ability_id": "ground_pound",
+        "flourish_name": "Crystal Hammer",
+        "duration_secs": 0.72,
+        "description": "Bolder raises both fists and drops into a low crouch as his crest settles."
+      },
+      "node_bindings": {
+        "body": [
+          "body",
+          "chest_gem"
+        ],
+        "hands": [
+          "fists"
+        ],
+        "feet": [
+          "feet"
+        ],
+        "wings": [],
+        "headgear": [
+          "crest"
+        ],
+        "facial_flair": [
+          "brow",
+          "eyes"
+        ],
+        "trailing": [],
+        "spin_accessory": []
+      }
+    },
+    {
+      "id": "vesper",
+      "name": "Vesper",
+      "model": "models/characters/vesper.glb",
+      "has_wings": false,
+      "personality": {
+        "bob_amp": 0.026,
+        "lean_mult": 1.22,
+        "wing_flap_mult": 1.0,
+        "headgear_bounce_mult": 0.7,
+        "trailing_flutter_mult": 1.35
+      },
+      "signature_flourish": {
+        "ability_id": "phase_dash",
+        "flourish_name": "Twilight Sweep",
+        "duration_secs": 0.48,
+        "description": "Vesper dips one shoulder as the cape swings across the trail of the dash."
+      },
+      "node_bindings": {
+        "body": [
+          "body",
+          "collar"
+        ],
+        "hands": [
+          "hands"
+        ],
+        "feet": [
+          "feet"
+        ],
+        "wings": [],
+        "headgear": [
+          "ears"
+        ],
+        "facial_flair": [
+          "visor",
+          "eyes"
+        ],
+        "trailing": [
+          "cape"
+        ],
+        "spin_accessory": []
+      }
+    },
+    {
+      "id": "tock",
+      "name": "Tock",
+      "model": "models/characters/tock.glb",
+      "has_wings": false,
+      "personality": {
+        "bob_amp": 0.018,
+        "lean_mult": 0.82,
+        "wing_flap_mult": 1.0,
+        "headgear_bounce_mult": 0.88,
+        "trailing_flutter_mult": 0.65
+      },
+      "signature_flourish": {
+        "ability_id": "overclock",
+        "flourish_name": "Clockwork Sprint",
+        "duration_secs": 0.6,
+        "description": "The wind-up key whirls as Tock pumps both hands in quick mechanical strokes."
+      },
+      "node_bindings": {
+        "body": [
+          "body",
+          "belt",
+          "chest_dial",
+          "shoulders",
+          "head"
+        ],
+        "hands": [
+          "hands"
+        ],
+        "feet": [
+          "feet"
+        ],
+        "wings": [],
+        "headgear": [
+          "antenna",
+          "antenna_bulb"
+        ],
+        "facial_flair": [
+          "face_screen",
+          "eyes"
+        ],
+        "trailing": [],
+        "spin_accessory": [
+          "windup_key"
+        ]
+      }
+    },
+    {
+      "id": "mr_flying_jelly_bean",
+      "name": "Mr. Flying Jelly Bean",
+      "model": "models/characters/mr_flying_jelly_bean.glb",
+      "has_wings": true,
+      "personality": {
+        "bob_amp": 0.05,
+        "lean_mult": 0.93,
+        "wing_flap_mult": 1.45,
+        "headgear_bounce_mult": 1.2,
+        "trailing_flutter_mult": 0.8
+      },
+      "signature_flourish": {
+        "ability_id": "sugar_flutter",
+        "flourish_name": "Hat Tip Hover",
+        "duration_secs": 0.75,
+        "description": "Two brisk wingbeats lift the bean as he tips his top hat with one hand."
+      },
+      "node_bindings": {
+        "body": [
+          "body"
+        ],
+        "hands": [
+          "hands"
+        ],
+        "feet": [
+          "feet"
+        ],
+        "wings": [
+          "wings"
+        ],
+        "headgear": [
+          "top_hat"
+        ],
+        "facial_flair": [
+          "mustache",
+          "monocle",
+          "eyebrows",
+          "eyes",
+          "eye_highlights"
+        ],
+        "trailing": [],
+        "spin_accessory": []
+      }
+    }
+  ]
+}

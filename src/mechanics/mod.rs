@@ -1,4 +1,5 @@
 pub mod abilities;
+pub mod anim_vfx;
 pub mod city_trial;
 pub mod combat;
 pub mod flight;

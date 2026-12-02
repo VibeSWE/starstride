@@ -1,0 +1,107 @@
+{
+  "hz": 60,
+  "steps": 720,
+  "seconds": 12,
+  "states_visited": 15,
+  "shortest_state_frames": 6,
+  "blend_alpha_range": [
+    0.0,
+    1.0
+  ],
+  "squash_y_range": [
+    0.77873,
+    1.1016
+  ],
+  "peak_abs_squash_velocity": 0.82861,
+  "landing_branches": [
+    {
+      "frame": 480,
+      "pitch_rad": 0.0,
+      "grade": "perfect_flat_landing",
+      "speed_multiplier": 1.12
+    },
+    {
+      "frame": 480,
+      "pitch_rad": -0.6,
+      "grade": "nose_bonk",
+      "speed_multiplier": 0.58
+    }
+  ],
+  "timeline": [
+    {
+      "frame": 0,
+      "seconds": 0.0,
+      "state": "idle_hover"
+    },
+    {
+      "frame": 48,
+      "seconds": 0.8,
+      "state": "cruise_glide"
+    },
+    {
+      "frame": 96,
+      "seconds": 1.6,
+      "state": "drift_carve"
+    },
+    {
+      "frame": 144,
+      "seconds": 2.4,
+      "state": "charge_crouch"
+    },
+    {
+      "frame": 192,
+      "seconds": 3.2,
+      "state": "boost_snap"
+    },
+    {
+      "frame": 240,
+      "seconds": 4.0,
+      "state": "ramp_takeoff"
+    },
+    {
+      "frame": 288,
+      "seconds": 4.8,
+      "state": "soar_flight"
+    },
+    {
+      "frame": 336,
+      "seconds": 5.6,
+      "state": "dive_tuck"
+    },
+    {
+      "frame": 384,
+      "seconds": 6.4,
+      "state": "low_lift_flutter"
+    },
+    {
+      "frame": 432,
+      "seconds": 7.2,
+      "state": "stall_wobble"
+    },
+    {
+      "frame": 480,
+      "seconds": 8.0,
+      "state": "landing_impact"
+    },
+    {
+      "frame": 486,
+      "seconds": 8.1,
+      "state": "rail_grind_surf"
+    },
+    {
+      "frame": 576,
+      "seconds": 9.6,
+      "state": "quick_spin_twirl"
+    },
+    {
+      "frame": 624,
+      "seconds": 10.4,
+      "state": "cannon_ballistic"
+    },
+    {
+      "frame": 672,
+      "seconds": 11.2,
+      "state": "signature_flourish"
+    }
+  ]
+}

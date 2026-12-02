@@ -1,0 +1,283 @@
+{
+  "states": [
+    {
+      "id": "idle_hover",
+      "display_name": "Idle Hover",
+      "category": "ground",
+      "blend_in_secs": 0.22,
+      "min_hold_secs": 0.12,
+      "wing_flap_hz": 1.1,
+      "wing_flap_amp_deg": 5,
+      "squash_scale": [
+        1.0,
+        1.02,
+        1.0
+      ],
+      "thruster_scale": 0.85,
+      "description": "The rider rocks heel to toe as the wingtips paddle the air in slow, shallow strokes."
+    },
+    {
+      "id": "cruise_glide",
+      "display_name": "Cruise Glide",
+      "category": "ground",
+      "blend_in_secs": 0.18,
+      "min_hold_secs": 0.1,
+      "wing_flap_hz": 1.6,
+      "wing_flap_amp_deg": 3,
+      "squash_scale": [
+        1.0,
+        0.99,
+        1.02
+      ],
+      "thruster_scale": 1.1,
+      "description": "The rider settles over the nose while the wings skim level just above the track."
+    },
+    {
+      "id": "drift_carve",
+      "display_name": "Drift Carve",
+      "category": "ground",
+      "blend_in_secs": 0.12,
+      "min_hold_secs": 0.12,
+      "wing_flap_hz": 2.2,
+      "wing_flap_amp_deg": 6,
+      "squash_scale": [
+        1.06,
+        0.92,
+        1.02
+      ],
+      "thruster_scale": 1.25,
+      "description": "The rider drops an inside shoulder and fans the outside wing across the turn."
+    },
+    {
+      "id": "charge_crouch",
+      "display_name": "Charge Crouch",
+      "category": "ground",
+      "blend_in_secs": 0.14,
+      "min_hold_secs": 0.16,
+      "wing_flap_hz": 4.5,
+      "wing_flap_amp_deg": 3,
+      "squash_scale": [
+        1.09,
+        0.78,
+        1.08
+      ],
+      "thruster_scale": 0.8,
+      "description": "The rider folds low over the deck as the wing roots tremble against the gathering thrust."
+    },
+    {
+      "id": "boost_snap",
+      "display_name": "Boost Snap",
+      "category": "ground",
+      "blend_in_secs": 0.06,
+      "min_hold_secs": 0.15,
+      "wing_flap_hz": 0.0,
+      "wing_flap_amp_deg": 0.0,
+      "squash_scale": [
+        0.94,
+        0.93,
+        1.16
+      ],
+      "thruster_scale": 2.6,
+      "description": "The hull snaps long under the rider and both wings knife back above the exhaust."
+    },
+    {
+      "id": "ramp_takeoff",
+      "display_name": "Ramp Takeoff",
+      "category": "air",
+      "blend_in_secs": 0.08,
+      "min_hold_secs": 0.14,
+      "wing_flap_hz": 2.5,
+      "wing_flap_amp_deg": 12,
+      "squash_scale": [
+        0.96,
+        1.1,
+        1.04
+      ],
+      "thruster_scale": 1.65,
+      "description": "The rider springs up off the ramp lip as the wings sweep down beneath the rising nose."
+    },
+    {
+      "id": "soar_flight",
+      "display_name": "Soar Flight",
+      "category": "air",
+      "blend_in_secs": 0.24,
+      "min_hold_secs": 0.18,
+      "wing_flap_hz": 0.65,
+      "wing_flap_amp_deg": 7,
+      "squash_scale": [
+        1.04,
+        1.0,
+        1.0
+      ],
+      "thruster_scale": 1.05,
+      "description": "The wings open wide and the rider lifts their chin into each long, easy wingbeat."
+    },
+    {
+      "id": "dive_tuck",
+      "display_name": "Dive Tuck",
+      "category": "air",
+      "blend_in_secs": 0.1,
+      "min_hold_secs": 0.12,
+      "wing_flap_hz": 0.0,
+      "wing_flap_amp_deg": 0.0,
+      "squash_scale": [
+        0.88,
+        0.9,
+        1.12
+      ],
+      "thruster_scale": 1.35,
+      "description": "The rider draws elbows and knees tight as the wings fold flush along the plunging hull."
+    },
+    {
+      "id": "low_lift_flutter",
+      "display_name": "Low Lift Flutter",
+      "category": "air",
+      "blend_in_secs": 0.09,
+      "min_hold_secs": 0.12,
+      "wing_flap_hz": 8.5,
+      "wing_flap_amp_deg": 13,
+      "squash_scale": [
+        1.04,
+        0.96,
+        0.99
+      ],
+      "thruster_scale": 1.45,
+      "description": "The rider pitches forward while the wingtips beat a tight frantic rhythm to hold altitude."
+    },
+    {
+      "id": "stall_wobble",
+      "display_name": "Stall Wobble",
+      "category": "air",
+      "blend_in_secs": 0.12,
+      "min_hold_secs": 0.18,
+      "wing_flap_hz": 3.2,
+      "wing_flap_amp_deg": 19,
+      "squash_scale": [
+        1.06,
+        0.94,
+        0.97
+      ],
+      "thruster_scale": 0.9,
+      "description": "One wing dips and then the other as the rider throws their weight across the faltering deck."
+    },
+    {
+      "id": "quick_spin_twirl",
+      "display_name": "Quick Spin Twirl",
+      "category": "stunt",
+      "blend_in_secs": 0.06,
+      "min_hold_secs": 0.2,
+      "wing_flap_hz": 0.0,
+      "wing_flap_amp_deg": 0.0,
+      "squash_scale": [
+        0.95,
+        1.07,
+        0.95
+      ],
+      "thruster_scale": 1.45,
+      "description": "The rider pulls both arms inward as the wing tips trace a tight circle around the hull."
+    },
+    {
+      "id": "rail_grind_surf",
+      "display_name": "Rail Grind Surf",
+      "category": "stunt",
+      "blend_in_secs": 0.1,
+      "min_hold_secs": 0.1,
+      "wing_flap_hz": 1.8,
+      "wing_flap_amp_deg": 4,
+      "squash_scale": [
+        1.05,
+        0.9,
+        1.03
+      ],
+      "thruster_scale": 1.0,
+      "description": "The rider stands sideways with arms spread while the keel chatters along the rail."
+    },
+    {
+      "id": "landing_impact",
+      "display_name": "Landing Impact",
+      "category": "ground",
+      "blend_in_secs": 0.06,
+      "min_hold_secs": 0.1,
+      "wing_flap_hz": 2.8,
+      "wing_flap_amp_deg": 9,
+      "squash_scale": [
+        1.12,
+        0.74,
+        1.09
+      ],
+      "thruster_scale": 0.85,
+      "description": "The deck flattens on contact and the rider sinks through the knees before the wings rebound."
+    },
+    {
+      "id": "cannon_ballistic",
+      "display_name": "Cannon Ballistic",
+      "category": "special",
+      "blend_in_secs": 0.07,
+      "min_hold_secs": 0.22,
+      "wing_flap_hz": 0.0,
+      "wing_flap_amp_deg": 0.0,
+      "squash_scale": [
+        0.9,
+        0.91,
+        1.18
+      ],
+      "thruster_scale": 2.2,
+      "description": "The cannon flings the hull nose first with wings pinned and the rider pressed into the seat."
+    },
+    {
+      "id": "signature_flourish",
+      "display_name": "Signature Flourish",
+      "category": "special",
+      "blend_in_secs": 0.14,
+      "min_hold_secs": 0.3,
+      "wing_flap_hz": 3.5,
+      "wing_flap_amp_deg": 18,
+      "squash_scale": [
+        1.06,
+        1.06,
+        0.98
+      ],
+      "thruster_scale": 1.85,
+      "description": "The rider flicks a wrist skyward as the wings fan open and the thruster flares in salute."
+    }
+  ],
+  "landing_grades": {
+    "perfect": {
+      "max_angle_deg": 7.0,
+      "speed_multiplier": 1.08,
+      "rebound_duration_secs": 0.08
+    },
+    "clean": {
+      "max_angle_deg": 20.0,
+      "speed_multiplier": 1.0,
+      "rebound_duration_secs": 0.12
+    },
+    "hard": {
+      "max_angle_deg": 45.0,
+      "speed_multiplier": 0.78,
+      "rebound_duration_secs": 0.22
+    },
+    "nose_bonk": {
+      "max_angle_deg": 180.0,
+      "speed_multiplier": 0.48,
+      "rebound_duration_secs": 0.34
+    }
+  },
+  "springs": {
+    "headgear": {
+      "stiffness": 85.0,
+      "damping": 13.0,
+      "clamp_abs": 0.18
+    },
+    "trailing": {
+      "stiffness": 45.0,
+      "damping": 8.0,
+      "clamp_abs": 0.36
+    },
+    "flair": {
+      "stiffness": 62.0,
+      "damping": 9.0,
+      "clamp_abs": 0.27
+    }
+  }
+}

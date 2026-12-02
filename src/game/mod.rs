@@ -1,3 +1,4 @@
+pub mod animator;
 pub mod hud;
 pub mod racer;
 pub mod world;
@@ -8,8 +9,13 @@ pub struct StarstrideGamePlugin;
 
 impl Plugin for StarstrideGamePlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins((world::WorldPlugin, racer::RacerPlugin, hud::HudPlugin))
-            .add_systems(Update, resolve_models);
+        app.add_plugins((
+            world::WorldPlugin,
+            racer::RacerPlugin,
+            animator::AnimatorPlugin,
+            hud::HudPlugin,
+        ))
+        .add_systems(Update, resolve_models);
     }
 }
 

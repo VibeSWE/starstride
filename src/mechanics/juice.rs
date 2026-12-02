@@ -99,11 +99,16 @@ pub enum AudioCue {
     GlideWind,
     StallWarning,
     SpeedOverdrive,
+    PerfectLanding,
+    HardBonk,
+    WingFlap,
+    ChargeHum,
+    RailSpark,
 }
 
 impl AudioCue {
     /// Every cue, in declaration order (handy for preloading).
-    pub const ALL: [AudioCue; 25] = [
+    pub const ALL: [AudioCue; 30] = [
         AudioCue::BoostRelease,
         AudioCue::BoostPad,
         AudioCue::RampLaunch,
@@ -129,6 +134,11 @@ impl AudioCue {
         AudioCue::GlideWind,
         AudioCue::StallWarning,
         AudioCue::SpeedOverdrive,
+        AudioCue::PerfectLanding,
+        AudioCue::HardBonk,
+        AudioCue::WingFlap,
+        AudioCue::ChargeHum,
+        AudioCue::RailSpark,
     ];
 
     /// Asset-server path (relative to `assets/`) of this cue's sound file.
@@ -159,6 +169,11 @@ impl AudioCue {
             AudioCue::GlideWind => "audio/glide_wind.ogg",
             AudioCue::StallWarning => "audio/stall_warning.ogg",
             AudioCue::SpeedOverdrive => "audio/speed_overdrive.ogg",
+            AudioCue::PerfectLanding => "audio/perfect_landing.ogg",
+            AudioCue::HardBonk => "audio/hard_bonk.ogg",
+            AudioCue::WingFlap => "audio/wing_flap.ogg",
+            AudioCue::ChargeHum => "audio/charge_hum.ogg",
+            AudioCue::RailSpark => "audio/rail_spark.ogg",
         }
     }
 }
@@ -837,7 +852,7 @@ mod tests {
             );
             assert!(seen.insert(path), "duplicate path {path}");
         }
-        assert_eq!(seen.len(), 25);
+        assert_eq!(seen.len(), 30);
     }
 
     #[test]
