@@ -1,0 +1,787 @@
+{
+  "id": "harbor",
+  "name": "Sunport Grand Harbor & Tropical Crescent Bay",
+  "model": "models/mega/harbor.glb",
+  "center": [
+    420.0,
+    0.0,
+    350.0
+  ],
+  "radius": 260.0,
+  "elevation_range": [
+    -12.5,
+    101.76
+  ],
+  "garages": [
+    {
+      "id": "harbor_drydock",
+      "name": "Sunport Harbor Drydock Boat-Shed Garage",
+      "biome": "harbor",
+      "position": [
+        370.0,
+        6.64,
+        390.0
+      ],
+      "yaw_deg": 14.0,
+      "size": [
+        44.0,
+        22.0,
+        30.0
+      ],
+      "repair_ring": [
+        370.0,
+        6.69,
+        390.0
+      ],
+      "turntable_bays": [
+        [
+          363.49,
+          6.97,
+          378.9
+        ],
+        [
+          380.96,
+          6.97,
+          383.25
+        ],
+        [
+          365.83,
+          6.97,
+          398.44
+        ]
+      ],
+      "entrance": [
+        348.65,
+        6.64,
+        384.68
+      ],
+      "bow_launch_exit": [
+        404.93,
+        10.94,
+        398.71
+      ]
+    }
+  ],
+  "cannons": [
+    {
+      "id": "Cannon_MegaHarbor_StarLaunch",
+      "name": "Sunport Harbor Star Launch Cannon",
+      "position": [
+        346.0,
+        8.83,
+        452.0
+      ],
+      "target": [
+        506.0,
+        56.0,
+        362.0
+      ],
+      "yaw_deg": -29.4,
+      "elevation_deg": 36.0,
+      "launch_speed": 68.0
+    }
+  ],
+  "boost_pads": [
+    {
+      "id": "BoostPad_MegaHarbor_ContainerTier2",
+      "position": [
+        415.0,
+        18.64,
+        322.0
+      ],
+      "size": [
+        8.5,
+        0.2,
+        6.0
+      ],
+      "impulse": 26.0,
+      "yaw_deg": 8.0
+    },
+    {
+      "id": "BoostPad_MegaHarbor_BoardwalkSouth",
+      "position": [
+        358.0,
+        3.4,
+        496.0
+      ],
+      "size": [
+        9.0,
+        0.2,
+        6.2
+      ],
+      "impulse": 25.0,
+      "yaw_deg": -72.0
+    },
+    {
+      "id": "BoostPad_MegaHarbor_DrydockEntry",
+      "position": [
+        346.0,
+        8.74,
+        384.0
+      ],
+      "size": [
+        9.0,
+        0.2,
+        6.2
+      ],
+      "impulse": 26.0,
+      "yaw_deg": 14.0
+    },
+    {
+      "id": "BoostPad_MegaHarbor_Pier2Sprint",
+      "position": [
+        420.0,
+        3.6,
+        404.0
+      ],
+      "size": [
+        9.0,
+        0.2,
+        6.2
+      ],
+      "impulse": 27.0,
+      "yaw_deg": 54.0
+    },
+    {
+      "id": "BoostPad_MegaHarbor_Pier4Sprint",
+      "position": [
+        392.0,
+        3.2,
+        497.0
+      ],
+      "size": [
+        9.0,
+        0.2,
+        6.2
+      ],
+      "impulse": 25.0,
+      "yaw_deg": 9.0
+    },
+    {
+      "id": "BoostPad_MegaHarbor_LighthouseApproach",
+      "position": [
+        510.0,
+        28.31,
+        326.0
+      ],
+      "size": [
+        9.0,
+        0.2,
+        6.2
+      ],
+      "impulse": 27.0,
+      "yaw_deg": 90.0
+    }
+  ],
+  "ramps": [
+    {
+      "id": "Ramp_MegaHarbor_LighthouseSpiral",
+      "position": [
+        499.8,
+        59.3,
+        364.49
+      ],
+      "size": [
+        11.5,
+        2.8,
+        6.6
+      ],
+      "launch_velocity": 34.0,
+      "yaw_deg": -140.4
+    },
+    {
+      "id": "Ramp_MegaHarbor_DrydockBow",
+      "position": [
+        398.14,
+        8.64,
+        397.02
+      ],
+      "size": [
+        15.0,
+        4.6,
+        10.6
+      ],
+      "launch_velocity": 26.5,
+      "yaw_deg": 14.0
+    },
+    {
+      "id": "Ramp_MegaHarbor_Pier2Tip",
+      "position": [
+        438.77,
+        5.1,
+        429.55
+      ],
+      "size": [
+        13.0,
+        3.4,
+        9.2
+      ],
+      "launch_velocity": 24.5,
+      "yaw_deg": 54.1
+    },
+    {
+      "id": "Ramp_MegaHarbor_ContainerRooftop",
+      "position": [
+        443.0,
+        26.65,
+        338.5
+      ],
+      "size": [
+        11.5,
+        3.2,
+        7.6
+      ],
+      "launch_velocity": 28.0,
+      "yaw_deg": 82.0
+    },
+    {
+      "id": "Ramp_MegaHarbor_CargoShipBow",
+      "position": [
+        486.5,
+        8.0,
+        447.63
+      ],
+      "size": [
+        22.0,
+        6.8,
+        7.0
+      ],
+      "launch_velocity": 30.0,
+      "yaw_deg": -30.0
+    }
+  ],
+  "rails": [
+    {
+      "id": "Rail_MegaHarbor_BoardwalkPier",
+      "name": "Sunport Boardwalk & Container Grind Rail",
+      "points": [
+        [
+          344.0,
+          5.2,
+          532.0
+        ],
+        [
+          356.0,
+          5.4,
+          502.0
+        ],
+        [
+          368.0,
+          6.2,
+          468.0
+        ],
+        [
+          382.0,
+          6.4,
+          436.0
+        ],
+        [
+          396.0,
+          8.8,
+          412.0
+        ],
+        [
+          408.0,
+          6.2,
+          388.0
+        ],
+        [
+          420.0,
+          7.6,
+          372.0
+        ],
+        [
+          434.0,
+          12.4,
+          354.0
+        ],
+        [
+          440.0,
+          18.8,
+          336.0
+        ],
+        [
+          424.0,
+          21.8,
+          324.0
+        ]
+      ]
+    },
+    {
+      "id": "Rail_MegaHarbor_SuspensionCable",
+      "name": "Sunport Lighthouse-to-Bay Suspension Cable Rail",
+      "points": [
+        [
+          500.0,
+          36.5,
+          366.0
+        ],
+        [
+          482.0,
+          30.8,
+          374.0
+        ],
+        [
+          462.0,
+          27.6,
+          384.0
+        ],
+        [
+          456.0,
+          25.0,
+          404.0
+        ],
+        [
+          466.0,
+          21.8,
+          426.0
+        ],
+        [
+          481.0,
+          19.6,
+          444.0
+        ],
+        [
+          472.0,
+          14.5,
+          456.0
+        ],
+        [
+          458.0,
+          9.4,
+          458.0
+        ],
+        [
+          444.0,
+          5.2,
+          456.0
+        ]
+      ]
+    }
+  ],
+  "switches": [
+    {
+      "id": "Switch_MegaHarbor_Drawbridge_North",
+      "position": [
+        416.0,
+        3.8,
+        398.0
+      ],
+      "radius": 2.35,
+      "target": "Drawbridge_MegaHarbor_Channel",
+      "action": "toggle_drawbridge_ramp"
+    },
+    {
+      "id": "Switch_MegaHarbor_Drawbridge_South",
+      "position": [
+        398.0,
+        3.8,
+        440.5
+      ],
+      "radius": 2.35,
+      "target": "Drawbridge_MegaHarbor_Channel",
+      "action": "toggle_drawbridge_ramp"
+    }
+  ],
+  "destructibles": [
+    {
+      "id": "Destructible_MegaHarbor_Crate01",
+      "position": [
+        448.6,
+        4.2,
+        395.9
+      ],
+      "radius": 2.4,
+      "kind": "wood_crate_stack",
+      "hp": 1
+    },
+    {
+      "id": "Destructible_MegaHarbor_Crate02",
+      "position": [
+        452.6,
+        4.2,
+        417.9
+      ],
+      "radius": 2.4,
+      "kind": "wood_crate_stack",
+      "hp": 1
+    },
+    {
+      "id": "Destructible_MegaHarbor_Crate03",
+      "position": [
+        408.6,
+        4.4,
+        387.9
+      ],
+      "radius": 2.4,
+      "kind": "wood_crate_stack",
+      "hp": 1
+    },
+    {
+      "id": "Destructible_MegaHarbor_Crate04",
+      "position": [
+        390.6,
+        4.4,
+        436.9
+      ],
+      "radius": 2.4,
+      "kind": "wood_crate_stack",
+      "hp": 1
+    },
+    {
+      "id": "Destructible_MegaHarbor_Crate05",
+      "position": [
+        430.6,
+        4.4,
+        451.9
+      ],
+      "radius": 2.4,
+      "kind": "wood_crate_stack",
+      "hp": 1
+    },
+    {
+      "id": "Destructible_MegaHarbor_Crate06",
+      "position": [
+        376.6,
+        4.0,
+        494.9
+      ],
+      "radius": 2.4,
+      "kind": "wood_crate_stack",
+      "hp": 1
+    },
+    {
+      "id": "Destructible_MegaHarbor_Crate07",
+      "position": [
+        360.6,
+        6.44,
+        411.9
+      ],
+      "radius": 2.4,
+      "kind": "beach_barrel_stack",
+      "hp": 1
+    },
+    {
+      "id": "Destructible_MegaHarbor_Crate08",
+      "position": [
+        402.6,
+        8.94,
+        343.9
+      ],
+      "radius": 2.4,
+      "kind": "wood_crate_stack",
+      "hp": 1
+    },
+    {
+      "id": "Destructible_MegaHarbor_Crate09",
+      "position": [
+        464.6,
+        6.3,
+        361.9
+      ],
+      "radius": 2.4,
+      "kind": "wood_crate_stack",
+      "hp": 1
+    },
+    {
+      "id": "Destructible_MegaHarbor_Crate10",
+      "position": [
+        514.6,
+        20.0,
+        349.9
+      ],
+      "radius": 2.4,
+      "kind": "lighthouse_supply_crates",
+      "hp": 1
+    }
+  ],
+  "item_spawns": [
+    {
+      "id": "ItemSpawn_MegaHarbor_01",
+      "position": [
+        361.0,
+        6.89,
+        381.0
+      ],
+      "category": "machine_pad"
+    },
+    {
+      "id": "ItemSpawn_MegaHarbor_02",
+      "position": [
+        422.0,
+        3.8,
+        368.0
+      ],
+      "category": "machine_pad"
+    },
+    {
+      "id": "ItemSpawn_MegaHarbor_03",
+      "position": [
+        346.0,
+        5.72,
+        484.0
+      ],
+      "category": "machine_pad"
+    },
+    {
+      "id": "ItemSpawn_MegaHarbor_04",
+      "position": [
+        450.0,
+        4.0,
+        412.0
+      ],
+      "category": "box"
+    },
+    {
+      "id": "ItemSpawn_MegaHarbor_05",
+      "position": [
+        426.0,
+        4.2,
+        416.0
+      ],
+      "category": "box"
+    },
+    {
+      "id": "ItemSpawn_MegaHarbor_06",
+      "position": [
+        418.0,
+        4.2,
+        446.0
+      ],
+      "category": "box"
+    },
+    {
+      "id": "ItemSpawn_MegaHarbor_07",
+      "position": [
+        408.0,
+        3.8,
+        499.0
+      ],
+      "category": "box"
+    },
+    {
+      "id": "ItemSpawn_MegaHarbor_08",
+      "position": [
+        386.0,
+        6.4,
+        304.0
+      ],
+      "category": "box"
+    },
+    {
+      "id": "ItemSpawn_MegaHarbor_09",
+      "position": [
+        522.0,
+        22.19,
+        344.0
+      ],
+      "category": "box"
+    },
+    {
+      "id": "ItemSpawn_MegaHarbor_10",
+      "position": [
+        393.0,
+        16.21,
+        316.5
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "ItemSpawn_MegaHarbor_11",
+      "position": [
+        419.0,
+        22.64,
+        324.0
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "ItemSpawn_MegaHarbor_12",
+      "position": [
+        476.0,
+        8.2,
+        452.0
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "ItemSpawn_MegaHarbor_13",
+      "position": [
+        510.0,
+        20.0,
+        346.0
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "ItemSpawn_MegaHarbor_14",
+      "position": [
+        328.0,
+        9.11,
+        514.0
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "ItemSpawn_MegaHarbor_15",
+      "position": [
+        464.0,
+        24.5,
+        424.0
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "ItemSpawn_MegaHarbor_16",
+      "position": [
+        441.0,
+        25.9,
+        335.0
+      ],
+      "category": "ability"
+    },
+    {
+      "id": "ItemSpawn_MegaHarbor_17",
+      "position": [
+        502.0,
+        38.0,
+        366.0
+      ],
+      "category": "ability"
+    },
+    {
+      "id": "ItemSpawn_MegaHarbor_18",
+      "position": [
+        370.0,
+        6.99,
+        390.0
+      ],
+      "category": "ability"
+    }
+  ],
+  "updrafts": [
+    {
+      "id": "Updraft_MegaHarbor_LighthouseThermal",
+      "position": [
+        492.0,
+        31.0,
+        378.0
+      ],
+      "radius": 16.0,
+      "height": 68.0,
+      "lift": 24.0
+    },
+    {
+      "id": "Updraft_MegaHarbor_GeyserNorth",
+      "position": [
+        476.0,
+        1.5,
+        408.0
+      ],
+      "radius": 12.5,
+      "height": 46.0,
+      "lift": 24.5
+    },
+    {
+      "id": "Updraft_MegaHarbor_GeyserSouth",
+      "position": [
+        434.0,
+        1.5,
+        482.0
+      ],
+      "radius": 12.5,
+      "height": 38.0,
+      "lift": 21.5
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "sunport_striped_lighthouse",
+      "name": "95 m Sunport Striped Coastal Lighthouse & Keeper's Cottage",
+      "position": [
+        510.0,
+        6.76,
+        360.0
+      ],
+      "radius": 28.0,
+      "height": 95.0
+    },
+    {
+      "id": "harbor_drydock_garage",
+      "name": "Harbor Drydock Boat-Shed Garage",
+      "position": [
+        370.0,
+        6.34,
+        390.0
+      ],
+      "radius": 26.0,
+      "height": 23.0
+    },
+    {
+      "id": "sunport_wooden_piers",
+      "name": "Sunport 4 Grand Wooden Shipping Piers",
+      "position": [
+        422.0,
+        3.4,
+        438.0
+      ],
+      "radius": 68.0,
+      "height": 14.0
+    },
+    {
+      "id": "harbor_drawbridge",
+      "name": "Switch-Activated Harbor Bascule Drawbridge",
+      "position": [
+        419.5,
+        3.4,
+        428.5
+      ],
+      "radius": 20.0,
+      "height": 15.0
+    },
+    {
+      "id": "container_stunt_park",
+      "name": "Multi-Tier Shipping Container Stunt Park",
+      "position": [
+        416.0,
+        11.69,
+        326.0
+      ],
+      "radius": 38.0,
+      "height": 18.0
+    },
+    {
+      "id": "mega_cargo_ship_ramp",
+      "name": "Tilted Mega Cargo Ship Takeoff Ramp",
+      "position": [
+        472.0,
+        3.5,
+        456.0
+      ],
+      "radius": 26.0,
+      "height": 18.0
+    },
+    {
+      "id": "harbor_star_cannon",
+      "name": "Harbor Star Launch Cannon Bastion",
+      "position": [
+        346.0,
+        5.83,
+        452.0
+      ],
+      "radius": 14.0,
+      "height": 14.0
+    },
+    {
+      "id": "tropical_crescent_beach",
+      "name": "Tropical Crescent Beach & Palm Promenade",
+      "position": [
+        336.0,
+        6.89,
+        496.0
+      ],
+      "radius": 62.0,
+      "height": 14.0
+    }
+  ]
+}

@@ -1,0 +1,773 @@
+{
+  "region": "cavern",
+  "name": "Crystal Subterranean Cavern & Metro Tunnel Network",
+  "model": "models/mega/cavern.glb",
+  "coordinate_system": "gltf_yup_meters",
+  "bounds": {
+    "min": [
+      -212.0,
+      4.79,
+      -339.5
+    ],
+    "max": [
+      212.0,
+      37.8,
+      -216.0
+    ]
+  },
+  "garages": [
+    {
+      "id": "cavern_turbo_bunker",
+      "node": "Garage_Cavern_TurboBunker",
+      "name": "Sub-City Turbo Bunker Garage",
+      "biome": "cavern",
+      "position": [
+        0.0,
+        9.155,
+        -280.0
+      ],
+      "radius": 6.2,
+      "heading_deg": 180.0,
+      "has_turntable": true,
+      "has_turbo_charge_pad": true,
+      "elevator_updraft_id": "Updraft_MegaCavern_ElevatorShaft"
+    }
+  ],
+  "cannons": [
+    {
+      "id": "Cannon_MegaCavern_GlacierVent",
+      "node": "Cannon_MegaCavern_GlacierVent",
+      "biome": "cavern",
+      "position": [
+        -6.0,
+        32.895,
+        -292.0
+      ],
+      "direction": [
+        0.0,
+        0.56,
+        -0.8285
+      ],
+      "launch_velocity": 68.0,
+      "target_biome": "glacier"
+    },
+    {
+      "id": "Cannon_MegaCavern_CityExpress",
+      "node": "Cannon_MegaCavern_CityExpress",
+      "biome": "cavern",
+      "position": [
+        -6.0,
+        32.895,
+        -268.0
+      ],
+      "direction": [
+        0.0,
+        0.52,
+        0.8542
+      ],
+      "launch_velocity": 66.0,
+      "target_biome": "city"
+    }
+  ],
+  "boost_pads": [
+    {
+      "id": "BoostPad_MegaCavern_Lane_01",
+      "biome": "cavern",
+      "position": [
+        -148.0,
+        9.074,
+        -280.0
+      ],
+      "size": [
+        10.0,
+        0.16,
+        6.2
+      ],
+      "impulse": 28.0,
+      "direction": [
+        1.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "BoostPad_MegaCavern_Lane_02",
+      "biome": "cavern",
+      "position": [
+        -98.0,
+        8.931,
+        -280.0
+      ],
+      "size": [
+        10.0,
+        0.16,
+        6.2
+      ],
+      "impulse": 28.0,
+      "direction": [
+        1.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "BoostPad_MegaCavern_Lane_03",
+      "biome": "cavern",
+      "position": [
+        -48.0,
+        9.336,
+        -280.0
+      ],
+      "size": [
+        10.0,
+        0.16,
+        6.2
+      ],
+      "impulse": 28.0,
+      "direction": [
+        1.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "BoostPad_MegaCavern_Lane_04",
+      "biome": "cavern",
+      "position": [
+        48.0,
+        8.53,
+        -280.0
+      ],
+      "size": [
+        10.0,
+        0.16,
+        6.2
+      ],
+      "impulse": 28.0,
+      "direction": [
+        1.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "BoostPad_MegaCavern_Lane_05",
+      "biome": "cavern",
+      "position": [
+        98.0,
+        9.703,
+        -280.0
+      ],
+      "size": [
+        10.0,
+        0.16,
+        6.2
+      ],
+      "impulse": 28.0,
+      "direction": [
+        1.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "BoostPad_MegaCavern_Lane_06",
+      "biome": "cavern",
+      "position": [
+        148.0,
+        10.338,
+        -280.0
+      ],
+      "size": [
+        10.0,
+        0.16,
+        6.2
+      ],
+      "impulse": 28.0,
+      "direction": [
+        1.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "BoostPad_MegaCavern_TurboBunker",
+      "biome": "cavern",
+      "position": [
+        0.0,
+        8.875,
+        -268.5
+      ],
+      "size": [
+        6.5,
+        0.16,
+        7.8
+      ],
+      "impulse": 30.0,
+      "direction": [
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "id": "BoostPad_MegaCavern_SouthMetro",
+      "biome": "cavern",
+      "position": [
+        0.0,
+        8.047,
+        -247.0
+      ],
+      "size": [
+        6.5,
+        0.16,
+        8.2
+      ],
+      "impulse": 27.0,
+      "direction": [
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "id": "BoostPad_MegaCavern_VaultExit",
+      "biome": "cavern",
+      "position": [
+        0.0,
+        9.77,
+        -315.0
+      ],
+      "size": [
+        5.5,
+        0.16,
+        6.5
+      ],
+      "impulse": 26.0,
+      "direction": [
+        0.0,
+        0.0,
+        1.0
+      ]
+    }
+  ],
+  "ramps": [
+    {
+      "id": "Ramp_MegaCavern_WestMezzanine",
+      "biome": "cavern",
+      "position": [
+        -42.0,
+        12.608,
+        -290.5
+      ],
+      "size": [
+        32.0,
+        5.974,
+        5.4
+      ],
+      "launch_velocity": 20.0,
+      "direction": [
+        1.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "Ramp_MegaCavern_EastMezzanine",
+      "biome": "cavern",
+      "position": [
+        42.0,
+        12.137,
+        -290.5
+      ],
+      "size": [
+        32.0,
+        6.915,
+        5.4
+      ],
+      "launch_velocity": 20.0,
+      "direction": [
+        -1.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "Ramp_MegaCavern_SouthPortalLaunch",
+      "biome": "cavern",
+      "position": [
+        0.0,
+        8.536,
+        -224.0
+      ],
+      "size": [
+        8.4,
+        2.3,
+        10.5
+      ],
+      "launch_velocity": 24.0,
+      "direction": [
+        0.0,
+        0.0,
+        1.0
+      ]
+    }
+  ],
+  "rails": [
+    {
+      "id": "Rail_MegaCavern_NorthExpress",
+      "biome": "cavern",
+      "points": [
+        [
+          -156.0,
+          11.057,
+          -288.8
+        ],
+        [
+          -120.0,
+          13.033,
+          -289.0
+        ],
+        [
+          -80.0,
+          14.396,
+          -289.2
+        ],
+        [
+          -38.0,
+          16.095,
+          -294.5
+        ],
+        [
+          0.0,
+          16.695,
+          -296.5
+        ],
+        [
+          38.0,
+          16.095,
+          -294.5
+        ],
+        [
+          80.0,
+          14.467,
+          -289.2
+        ],
+        [
+          120.0,
+          13.529,
+          -289.0
+        ],
+        [
+          156.0,
+          13.417,
+          -288.8
+        ]
+      ]
+    },
+    {
+      "id": "Rail_MegaCavern_SouthExpress",
+      "biome": "cavern",
+      "points": [
+        [
+          -148.0,
+          11.394,
+          -271.2
+        ],
+        [
+          -108.0,
+          13.078,
+          -271.0
+        ],
+        [
+          -64.0,
+          14.627,
+          -270.8
+        ],
+        [
+          -22.0,
+          15.195,
+          -262.0
+        ],
+        [
+          0.0,
+          16.195,
+          -259.5
+        ],
+        [
+          22.0,
+          15.195,
+          -262.0
+        ],
+        [
+          64.0,
+          13.834,
+          -270.8
+        ],
+        [
+          108.0,
+          13.774,
+          -271.0
+        ],
+        [
+          148.0,
+          12.658,
+          -271.2
+        ]
+      ]
+    }
+  ],
+  "switches": [
+    {
+      "id": "Switch_MegaCavern_EnergyBridge",
+      "node": "Switch_MegaCavern_EnergyBridge",
+      "biome": "cavern",
+      "position": [
+        -34.0,
+        8.933,
+        -272.0
+      ],
+      "radius": 2.6,
+      "target_node": "Bridge_MegaCavern_EnergyShortcut",
+      "target_position": [
+        0.0,
+        15.595,
+        -290.5
+      ],
+      "target_size": [
+        36.0,
+        0.35,
+        5.4
+      ],
+      "action": "toggle_energy_bridge",
+      "duration_secs": 30.0
+    }
+  ],
+  "destructibles": [
+    {
+      "id": "Destructible_MegaCavern_CrystalVaultWall",
+      "node": "Destructible_MegaCavern_CrystalVaultWall",
+      "biome": "cavern",
+      "position": [
+        0.0,
+        13.395,
+        -309.1
+      ],
+      "size": [
+        14.2,
+        9.2,
+        2.4
+      ],
+      "hp": 45.0,
+      "kind": "cracked_crystal_wall",
+      "reveals_zone": "amethyst_secret_vault"
+    }
+  ],
+  "item_spawns": [
+    {
+      "id": "Spawn_MegaCavern_VaultSolarBoxCenter",
+      "biome": "cavern",
+      "position": [
+        0.0,
+        11.24,
+        -323.0
+      ],
+      "category": "box",
+      "preferred_item": "solar_box"
+    },
+    {
+      "id": "Spawn_MegaCavern_VaultSolarBoxNorth",
+      "biome": "cavern",
+      "position": [
+        0.0,
+        10.84,
+        -327.3
+      ],
+      "category": "box",
+      "preferred_item": "solar_box"
+    },
+    {
+      "id": "Spawn_MegaCavern_VaultAllUpWest",
+      "biome": "cavern",
+      "position": [
+        -6.5,
+        10.84,
+        -321.5
+      ],
+      "category": "patch",
+      "preferred_item": "all_up"
+    },
+    {
+      "id": "Spawn_MegaCavern_VaultAllUpEast",
+      "biome": "cavern",
+      "position": [
+        6.5,
+        10.84,
+        -321.5
+      ],
+      "category": "patch",
+      "preferred_item": "all_up"
+    },
+    {
+      "id": "Spawn_MegaCavern_VaultAllUpAlcove",
+      "biome": "cavern",
+      "position": [
+        0.0,
+        10.84,
+        -316.5
+      ],
+      "category": "patch",
+      "preferred_item": "all_up"
+    },
+    {
+      "id": "Spawn_MegaCavern_VaultAbility",
+      "biome": "cavern",
+      "position": [
+        -7.5,
+        10.84,
+        -326.0
+      ],
+      "category": "ability",
+      "preferred_item": "frost_nova"
+    },
+    {
+      "id": "Spawn_MegaCavern_EnergyBridgeJackpot",
+      "biome": "cavern",
+      "position": [
+        0.0,
+        16.745,
+        -290.5
+      ],
+      "category": "box",
+      "preferred_item": "solar_box"
+    },
+    {
+      "id": "Spawn_MegaCavern_EnergyBridgeAllUp",
+      "biome": "cavern",
+      "position": [
+        9.5,
+        16.745,
+        -290.5
+      ],
+      "category": "patch",
+      "preferred_item": "all_up"
+    },
+    {
+      "id": "Spawn_MegaCavern_NorthRailApex",
+      "biome": "cavern",
+      "position": [
+        0.0,
+        17.595,
+        -296.5
+      ],
+      "category": "patch",
+      "preferred_item": "top_speed"
+    },
+    {
+      "id": "Spawn_MegaCavern_SouthRailApex",
+      "biome": "cavern",
+      "position": [
+        0.0,
+        17.095,
+        -259.5
+      ],
+      "category": "patch",
+      "preferred_item": "glide"
+    },
+    {
+      "id": "Spawn_MegaCavern_WestLaneSpeed",
+      "biome": "cavern",
+      "position": [
+        -124.0,
+        10.055,
+        -280.0
+      ],
+      "category": "patch",
+      "preferred_item": "top_speed"
+    },
+    {
+      "id": "Spawn_MegaCavern_WestLaneBox",
+      "biome": "cavern",
+      "position": [
+        -74.0,
+        10.479,
+        -274.5
+      ],
+      "category": "box",
+      "preferred_item": "cobalt_box"
+    },
+    {
+      "id": "Spawn_MegaCavern_EastLaneBoost",
+      "biome": "cavern",
+      "position": [
+        74.0,
+        10.267,
+        -285.5
+      ],
+      "category": "patch",
+      "preferred_item": "boost"
+    },
+    {
+      "id": "Spawn_MegaCavern_EastLaneBox",
+      "biome": "cavern",
+      "position": [
+        124.0,
+        10.458,
+        -280.0
+      ],
+      "category": "box",
+      "preferred_item": "crimson_box"
+    },
+    {
+      "id": "Spawn_MegaCavern_BunkerCharge",
+      "biome": "cavern",
+      "position": [
+        -13.5,
+        9.945,
+        -283.0
+      ],
+      "category": "patch",
+      "preferred_item": "charge"
+    },
+    {
+      "id": "Spawn_MegaCavern_BunkerAbility",
+      "biome": "cavern",
+      "position": [
+        -13.5,
+        9.945,
+        -276.0
+      ],
+      "category": "ability",
+      "preferred_item": "plasma_arc"
+    },
+    {
+      "id": "Spawn_MegaCavern_SouthBranchBox",
+      "biome": "cavern",
+      "position": [
+        4.5,
+        8.664,
+        -234.0
+      ],
+      "category": "box",
+      "preferred_item": "emerald_box"
+    },
+    {
+      "id": "Spawn_MegaCavern_RoofSummitPatch",
+      "biome": "cavern",
+      "position": [
+        2.0,
+        32.945,
+        -280.0
+      ],
+      "category": "patch",
+      "preferred_item": "glide"
+    }
+  ],
+  "updrafts": [
+    {
+      "id": "Updraft_MegaCavern_ElevatorShaft",
+      "biome": "cavern",
+      "position": [
+        14.5,
+        8.795,
+        -269.5
+      ],
+      "radius": 5.2,
+      "height": 56.0,
+      "lift_velocity": 42.0,
+      "surface_exit_y": 31.795
+    },
+    {
+      "id": "Updraft_MegaCavern_WestForestVent",
+      "biome": "cavern",
+      "position": [
+        -212.0,
+        8.422,
+        -280.0
+      ],
+      "radius": 7.5,
+      "height": 34.0,
+      "lift_velocity": 28.0
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "landmark_cavern_turbo_bunker",
+      "name": "Sub-City Turbo Bunker Garage",
+      "biome": "cavern",
+      "position": [
+        0.0,
+        9.795,
+        -280.0
+      ],
+      "radius": 28.0,
+      "description": "Illuminated subterranean tech hangar with armored hydraulic gate, cyan turntable machine bay, and vertical elevator shaft updraft."
+    },
+    {
+      "id": "landmark_cavern_west_portal",
+      "name": "Crystal Cathedral West Portal (Forest Gateway)",
+      "biome": "cavern",
+      "position": [
+        -180.0,
+        13.674,
+        -280.0
+      ],
+      "radius": 18.0,
+      "description": "Monumental carved stone and emerald-crystal hillside entrance linking Whisperwood Forest to the 360 m crystal metro tunnel."
+    },
+    {
+      "id": "landmark_cavern_east_portal",
+      "name": "Crystal Cathedral East Portal (Volcano Gateway)",
+      "biome": "cavern",
+      "position": [
+        180.0,
+        18.701,
+        -280.0
+      ],
+      "radius": 18.0,
+      "description": "Monumental carved volcanic-slate and amethyst hillside entrance emerging into the Magma Volcano foothills."
+    },
+    {
+      "id": "landmark_cavern_south_portal",
+      "name": "Sub-City South Metro Portal",
+      "biome": "cavern",
+      "position": [
+        0.0,
+        12.048,
+        -240.0
+      ],
+      "radius": 16.0,
+      "description": "Southern vaulted hillside portal opening directly toward Sunport City Downtown."
+    },
+    {
+      "id": "landmark_cavern_amethyst_vault",
+      "name": "Sealed Amethyst Secret Treasure Chamber",
+      "biome": "cavern",
+      "position": [
+        0.0,
+        11.19,
+        -323.0
+      ],
+      "radius": 14.0,
+      "description": "Hidden amethyst crystal geode chamber behind a breakable cracked-crystal wall packed with solar_box and all_up spawns."
+    },
+    {
+      "id": "landmark_cavern_elevator_summit",
+      "name": "Turbo Bunker Surface Elevator Hatch & Star Cannons",
+      "biome": "cavern",
+      "position": [
+        14.5,
+        32.795,
+        -269.5
+      ],
+      "radius": 18.0,
+      "description": "Surface mountain ridge helipad crowning the vertical elevator updraft with dual Star Cannons to Frostpeak Glacier and Sunport City."
+    }
+  ],
+  "mesh_stats": {
+    "triangles": 11285,
+    "file_bytes": 621748,
+    "mesh_objects": 25,
+    "materials": 21
+  }
+}

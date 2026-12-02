@@ -1,4 +1,5 @@
 use avian3d::prelude::*;
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use super::{model, racer::PlayerRacer};
@@ -15,6 +16,18 @@ use crate::{
         terrain::{SurfaceKind, TerrainField},
     },
     physics::HoverKinematics,
+    world_interact::{
+        cannons::CannonNetwork,
+        destructibles::{DestructibleCatalog, WallMaterial},
+        garages::GarageCatalog,
+        geysers::AirCurrentField,
+        mega_terrain::MegaTerrainField,
+        minimap::NavigationRadar,
+        moving_platforms::MovingPlatformRegistry,
+        sky_rings::SkyRingNetwork,
+        streaming::ChunkStreamingState,
+        switches::{BridgeKind, SwitchBridgeNetwork},
+    },
 };
 
 pub struct WorldPlugin;
@@ -22,9 +35,19 @@ pub struct WorldPlugin;
 impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(TerrainField::flat(SurfaceKind::Road))
+            .insert_resource(MegaTerrainField)
             .insert_resource(RailNetwork::default())
             .insert_resource(CityTrialMatch::default())
             .insert_resource(AudioCueQueue::default())
+            .insert_resource(GarageCatalog::default())
+            .insert_resource(CannonNetwork::default())
+            .insert_resource(DestructibleCatalog::default())
+            .insert_resource(SwitchBridgeNetwork::default())
+            .insert_resource(SkyRingNetwork::default())
+            .insert_resource(AirCurrentField::default())
+            .insert_resource(MovingPlatformRegistry::default())
+            .insert_resource(NavigationRadar::default())
+            .insert_resource(ChunkStreamingState::default())
             .add_systems(Startup, |mut commands: Commands| {
                 commands.spawn((
                     DirectionalLight {
@@ -35,12 +58,28 @@ impl Plugin for WorldPlugin {
                     Transform::from_xyz(40., 65., 35.).looking_at(Vec3::ZERO, Vec3::Y),
                 ));
             })
-            .add_systems(Update, flush_audio_cues);
+            .add_systems(Update, (sync_interactive_visuals, flush_audio_cues));
     }
 }
 
 #[derive(Component)]
 pub struct TrackScoped;
+
+#[derive(Component)]
+pub struct GarageDoorVisual {
+    pub garage_index: usize,
+    pub base_y: f32,
+}
+
+#[derive(Component)]
+pub struct DynamicBridgeVisual {
+    pub bridge_index: usize,
+}
+
+#[derive(Component)]
+pub struct DestructibleWallVisual {
+    pub wall_index: usize,
+}
 
 #[derive(Component)]
 pub struct BoostPad {
@@ -63,6 +102,19 @@ pub(super) struct Pickup {
     loot_seed: usize,
 }
 
+#[derive(SystemParam)]
+pub(super) struct MegaInteractResources<'w> {
+    garages: ResMut<'w, GarageCatalog>,
+    cannons: ResMut<'w, CannonNetwork>,
+    destructibles: ResMut<'w, DestructibleCatalog>,
+    switch_bridges: ResMut<'w, SwitchBridgeNetwork>,
+    sky_rings: ResMut<'w, SkyRingNetwork>,
+    air_currents: ResMut<'w, AirCurrentField>,
+    moving_platforms: ResMut<'w, MovingPlatformRegistry>,
+    radar: ResMut<'w, NavigationRadar>,
+    streaming: ResMut<'w, ChunkStreamingState>,
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn switch_map(
     mut commands: Commands,
@@ -71,6 +123,7 @@ pub(super) fn switch_map(
     mut terrain: ResMut<TerrainField>,
     mut rails: ResMut<RailNetwork>,
     mut city_trial: ResMut<CityTrialMatch>,
+    mut interact: MegaInteractResources,
     mut race_progress: Query<&mut RaceProgress, With<PlayerRacer>>,
     old: Query<Entity, With<TrackScoped>>,
     mut previous: Local<Option<usize>>,
@@ -95,6 +148,34 @@ pub(super) fn switch_map(
     *city_trial = CityTrialMatch::default();
     if track.mode == TrackMode::CityTrial {
         city_trial.start_round();
+        *interact.garages = GarageCatalog::mega_island_defaults();
+        *interact.cannons = CannonNetwork::mega_island_defaults();
+        *interact.destructibles = DestructibleCatalog::mega_island_defaults();
+        *interact.switch_bridges = SwitchBridgeNetwork::mega_island_defaults();
+        *interact.sky_rings = SkyRingNetwork::mega_island_defaults();
+        *interact.air_currents = AirCurrentField::mega_island_defaults();
+        *interact.moving_platforms = MovingPlatformRegistry::mega_island_defaults();
+        *interact.radar = NavigationRadar::mega_island_defaults();
+        *interact.streaming = ChunkStreamingState::default();
+        spawn_mega_interactive_props(
+            &mut commands,
+            &server,
+            &interact.garages,
+            &interact.cannons,
+            &interact.destructibles,
+            &interact.switch_bridges,
+            &interact.air_currents,
+        );
+    } else {
+        *interact.garages = GarageCatalog::default();
+        *interact.cannons = CannonNetwork::default();
+        *interact.destructibles = DestructibleCatalog::default();
+        *interact.switch_bridges = SwitchBridgeNetwork::default();
+        *interact.sky_rings = SkyRingNetwork::default();
+        *interact.air_currents = AirCurrentField::default();
+        *interact.moving_platforms = MovingPlatformRegistry::default();
+        *interact.radar = NavigationRadar::default();
+        *interact.streaming = ChunkStreamingState::default();
     }
     if let Ok(mut progress) = race_progress.single_mut() {
         *progress = RaceProgress::for_track(track);
@@ -289,6 +370,183 @@ pub(super) fn update_pickups(
         transform.translation = pickup.origin;
         pickup.cooldown = 8.;
         *visibility = Visibility::Hidden;
+    }
+}
+
+fn spawn_mega_interactive_props(
+    commands: &mut Commands,
+    server: &AssetServer,
+    garages: &GarageCatalog,
+    cannons: &CannonNetwork,
+    destructibles: &DestructibleCatalog,
+    switch_bridges: &SwitchBridgeNetwork,
+    air_currents: &AirCurrentField,
+) {
+    // Interactive garage doors, turntable showroom pads & emerald repair rings
+    for (garage_index, garage) in garages.garages.iter().enumerate() {
+        commands.spawn((
+            TrackScoped,
+            GarageDoorVisual {
+                garage_index,
+                base_y: garage.position.y,
+            },
+            model(
+                server,
+                "models/interact/garage_door.glb",
+                Vec3::new(14.0, 8.0, 0.8),
+                [0.24, 0.78, 0.92],
+            ),
+            Transform::from_translation(garage.position + Vec3::new(0.0, 0.0, 10.0)),
+        ));
+        commands.spawn((
+            TrackScoped,
+            model(
+                server,
+                "models/interact/repair_ring.glb",
+                Vec3::new(8.5, 2.2, 8.5),
+                [0.18, 0.92, 0.56],
+            ),
+            Transform::from_translation(garage.position),
+        ));
+        for bay in &garage.bays {
+            commands.spawn((
+                TrackScoped,
+                model(
+                    server,
+                    "models/interact/turntable_pad.glb",
+                    Vec3::new(7.5, 0.45, 7.5),
+                    [0.95, 0.82, 0.28],
+                ),
+                Transform::from_translation(garage.bay_world_position(bay)),
+            ));
+        }
+    }
+
+    // Star Launch Cannons aimed toward their target arcs
+    for cannon in &cannons.cannons {
+        let to_target = cannon.target_point - cannon.position;
+        let yaw = (-to_target.x).atan2(-to_target.z);
+        commands.spawn((
+            TrackScoped,
+            model(
+                server,
+                "models/interact/star_cannon.glb",
+                Vec3::new(4.5, 5.5, 4.5),
+                [0.95, 0.76, 0.24],
+            ),
+            Transform::from_translation(cannon.position).with_rotation(Quat::from_rotation_y(yaw)),
+        ));
+    }
+
+    // Breakable secret-vault walls
+    for (wall_index, wall) in destructibles.walls.iter().enumerate() {
+        let asset = match wall.material {
+            WallMaterial::CrackedCrystal | WallMaterial::CrackedIce => {
+                "models/interact/cracked_crystal_wall.glb"
+            }
+            WallMaterial::CrackedBrick | WallMaterial::CrackedTimber => {
+                "models/interact/cracked_brick_wall.glb"
+            }
+            WallMaterial::CrackedRock => "models/interact/cracked_rock_wall.glb",
+        };
+        commands.spawn((
+            TrackScoped,
+            DestructibleWallVisual { wall_index },
+            model(server, asset, wall.half_extents * 2.0, [0.95, 0.52, 0.18]),
+            Transform::from_translation(wall.position),
+            Visibility::Inherited,
+        ));
+    }
+
+    // Floor switches & dynamic energy/timber bridges
+    for sw in &switch_bridges.switches {
+        commands.spawn((
+            TrackScoped,
+            model(
+                server,
+                "models/interact/floor_switch.glb",
+                Vec3::new(4.2, 0.55, 4.2),
+                [1.0, 0.78, 0.2],
+            ),
+            Transform::from_translation(sw.position),
+        ));
+    }
+    for (bridge_index, bridge) in switch_bridges.bridges.iter().enumerate() {
+        let mid = (bridge.start + bridge.end) * 0.5;
+        let span = bridge.end - bridge.start;
+        let len = span.length().max(1.0);
+        let yaw = (-span.x).atan2(-span.z);
+        let (asset, base_len) = match bridge.kind {
+            BridgeKind::HardLightEnergy => ("models/interact/energy_bridge.glb", 24.0),
+            BridgeKind::TimberDrawbridge | BridgeKind::HydraulicGate => {
+                ("models/interact/drawbridge_plank.glb", 22.0)
+            }
+        };
+        commands.spawn((
+            TrackScoped,
+            DynamicBridgeVisual { bridge_index },
+            model(
+                server,
+                asset,
+                Vec3::new(bridge.width, 0.9, len),
+                [0.2, 0.9, 1.0],
+            ),
+            Transform {
+                translation: mid,
+                rotation: Quat::from_rotation_y(yaw),
+                scale: Vec3::new(1.0, 1.0, (len / base_len).clamp(0.4, 3.5)),
+            },
+            Visibility::Hidden,
+        ));
+    }
+
+    // Geyser / thermal ground vents
+    for zone in &air_currents.zones {
+        if zone.kind.is_pulsing() {
+            commands.spawn((
+                TrackScoped,
+                model(
+                    server,
+                    "models/interact/geyser_vent.glb",
+                    Vec3::new(9.0, 2.2, 9.0),
+                    [0.25, 0.88, 0.96],
+                ),
+                Transform::from_translation(zone.origin),
+            ));
+        }
+    }
+}
+
+fn sync_interactive_visuals(
+    garages: Res<GarageCatalog>,
+    destructibles: Res<DestructibleCatalog>,
+    switch_bridges: Res<SwitchBridgeNetwork>,
+    mut doors: Query<(&GarageDoorVisual, &mut Transform)>,
+    mut walls: Query<(&DestructibleWallVisual, &mut Visibility), Without<DynamicBridgeVisual>>,
+    mut bridges: Query<(&DynamicBridgeVisual, &mut Visibility), Without<DestructibleWallVisual>>,
+) {
+    for (door_vis, mut tf) in &mut doors {
+        if let Some(garage) = garages.garages.get(door_vis.garage_index) {
+            tf.translation.y = door_vis.base_y + garage.door.open_fraction * 7.2;
+        }
+    }
+    for (wall_vis, mut vis) in &mut walls {
+        if let Some(wall) = destructibles.walls.get(wall_vis.wall_index) {
+            *vis = if wall.broken {
+                Visibility::Hidden
+            } else {
+                Visibility::Inherited
+            };
+        }
+    }
+    for (bridge_vis, mut vis) in &mut bridges {
+        if let Some(bridge) = switch_bridges.bridges.get(bridge_vis.bridge_index) {
+            *vis = if bridge.deploy_fraction > 0.1 {
+                Visibility::Inherited
+            } else {
+                Visibility::Hidden
+            };
+        }
     }
 }
 

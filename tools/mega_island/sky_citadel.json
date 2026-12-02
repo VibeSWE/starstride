@@ -1,0 +1,1353 @@
+{
+  "region": "sky_citadel",
+  "model": "models/mega/sky_citadel.glb",
+  "coordinate_system": "gltf_yup_meters",
+  "elevation_range": [
+    145.0,
+    195.0
+  ],
+  "zones": {
+    "grand_sky_citadel": {
+      "center": [
+        0.0,
+        165.0,
+        -90.0
+      ],
+      "radius": 95.0,
+      "elevation_range": [
+        165.0,
+        195.0
+      ]
+    },
+    "sky_vault_hangar": {
+      "center": [
+        0.0,
+        166.0,
+        -155.0
+      ],
+      "size": [
+        44.0,
+        20.0,
+        64.0
+      ]
+    },
+    "west_forest_islet": {
+      "center": [
+        -185.0,
+        152.0,
+        -160.0
+      ],
+      "radius": 30.0,
+      "over_biome": "forest",
+      "biome_center": [
+        -420.0,
+        -340.0
+      ]
+    },
+    "east_volcano_islet": {
+      "center": [
+        195.0,
+        158.0,
+        -175.0
+      ],
+      "radius": 30.0,
+      "over_biome": "volcano",
+      "biome_center": [
+        430.0,
+        -340.0
+      ]
+    },
+    "south_city_islet": {
+      "center": [
+        0.0,
+        148.0,
+        145.0
+      ],
+      "radius": 32.0,
+      "over_biome": "city_meadows",
+      "biome_center": [
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "garages": [
+    {
+      "id": "Garage_MegaSky_VaultHangar",
+      "anchor_key": "sky_vault_hangar",
+      "biome": "sky_citadel",
+      "position": [
+        0.0,
+        166.0,
+        -155.0
+      ],
+      "size": [
+        44.0,
+        19.0,
+        42.0
+      ],
+      "facing": [
+        0.0,
+        0.0,
+        -1.0
+      ],
+      "entrance_south": [
+        0.0,
+        166.0,
+        -137.0
+      ],
+      "runway_exit_north": [
+        0.0,
+        166.0,
+        -212.0
+      ],
+      "turntable_bays": [
+        [
+          -11.0,
+          166.48,
+          -155.0
+        ],
+        [
+          0.0,
+          166.48,
+          -155.0
+        ],
+        [
+          11.0,
+          166.48,
+          -155.0
+        ]
+      ],
+      "rare_machine_slots": 3
+    }
+  ],
+  "cannons": [
+    {
+      "id": "Cannon_MegaSky_CitadelStar",
+      "zone": "grand_sky_citadel",
+      "position": [
+        -62.0,
+        167.2,
+        -36.0
+      ],
+      "direction": [
+        -0.6211,
+        0.4208,
+        0.6612
+      ],
+      "launch_velocity": 96.0,
+      "target_hint": "cross_island_western_mesa_and_city_sky"
+    },
+    {
+      "id": "Cannon_MegaSky_SouthReturn",
+      "zone": "south_city_islet",
+      "position": [
+        -18.0,
+        149.2,
+        136.0
+      ],
+      "direction": [
+        0.12,
+        0.4599,
+        -0.8798
+      ],
+      "launch_velocity": 68.0,
+      "target_hint": "sky_citadel_dive_ring_return"
+    }
+  ],
+  "boost_pads": [
+    {
+      "id": "BoostPad_MegaSky_DiveRunway",
+      "zone": "grand_sky_citadel",
+      "position": [
+        0.0,
+        166.62,
+        -26.0
+      ],
+      "size": [
+        8.5,
+        0.24,
+        12.0
+      ],
+      "impulse": 34.0,
+      "direction": [
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "id": "BoostPad_MegaSky_HangarRunway",
+      "zone": "sky_vault_hangar",
+      "position": [
+        0.0,
+        166.16,
+        -191.0
+      ],
+      "size": [
+        9.0,
+        0.24,
+        13.0
+      ],
+      "impulse": 36.0,
+      "direction": [
+        0.0,
+        0.0,
+        -1.0
+      ]
+    },
+    {
+      "id": "BoostPad_MegaSky_NorthPromenade",
+      "zone": "grand_sky_citadel",
+      "position": [
+        0.0,
+        166.15,
+        -126.0
+      ],
+      "size": [
+        8.0,
+        0.22,
+        10.0
+      ],
+      "impulse": 28.0,
+      "direction": [
+        0.0,
+        0.0,
+        -1.0
+      ]
+    },
+    {
+      "id": "BoostPad_MegaSky_WestBridgeApproach",
+      "zone": "grand_sky_citadel",
+      "position": [
+        -66.0,
+        165.65,
+        -110.0
+      ],
+      "size": [
+        7.5,
+        0.22,
+        10.0
+      ],
+      "impulse": 30.0,
+      "direction": [
+        -0.9207,
+        0.0,
+        -0.3903
+      ]
+    },
+    {
+      "id": "BoostPad_MegaSky_EastBridgeApproach",
+      "zone": "grand_sky_citadel",
+      "position": [
+        66.0,
+        165.65,
+        -114.0
+      ],
+      "size": [
+        7.5,
+        0.22,
+        10.0
+      ],
+      "impulse": 30.0,
+      "direction": [
+        0.8984,
+        0.0,
+        -0.4392
+      ]
+    },
+    {
+      "id": "BoostPad_MegaSky_WestIslet",
+      "zone": "west_forest_islet",
+      "position": [
+        -179.0,
+        152.42,
+        -156.0
+      ],
+      "size": [
+        7.0,
+        0.22,
+        9.5
+      ],
+      "impulse": 30.0,
+      "direction": [
+        -0.7828,
+        0.0,
+        -0.6222
+      ]
+    },
+    {
+      "id": "BoostPad_MegaSky_EastIslet",
+      "zone": "east_volcano_islet",
+      "position": [
+        189.0,
+        158.42,
+        -171.0
+      ],
+      "size": [
+        7.0,
+        0.22,
+        9.5
+      ],
+      "impulse": 30.0,
+      "direction": [
+        0.7828,
+        0.0,
+        -0.6222
+      ]
+    },
+    {
+      "id": "BoostPad_MegaSky_SouthIslet",
+      "zone": "south_city_islet",
+      "position": [
+        0.0,
+        148.42,
+        137.0
+      ],
+      "size": [
+        8.0,
+        0.22,
+        10.0
+      ],
+      "impulse": 32.0,
+      "direction": [
+        0.0,
+        0.0,
+        1.0
+      ]
+    }
+  ],
+  "ramps": [
+    {
+      "id": "Ramp_MegaSky_DiveLaunch",
+      "zone": "grand_sky_citadel",
+      "position": [
+        0.0,
+        168.2,
+        -13.0
+      ],
+      "size": [
+        12.0,
+        3.4,
+        14.0
+      ],
+      "launch_velocity": 36.0,
+      "direction": [
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "id": "Ramp_MegaSky_HangarCliffDrop",
+      "zone": "sky_vault_hangar",
+      "position": [
+        0.0,
+        167.5,
+        -207.0
+      ],
+      "size": [
+        12.0,
+        2.8,
+        10.0
+      ],
+      "launch_velocity": 38.0,
+      "direction": [
+        0.0,
+        0.0,
+        -1.0
+      ]
+    },
+    {
+      "id": "Ramp_MegaSky_WestIsletGlide",
+      "zone": "west_forest_islet",
+      "position": [
+        -203.0,
+        153.5,
+        -170.0
+      ],
+      "size": [
+        9.0,
+        2.6,
+        11.0
+      ],
+      "launch_velocity": 34.0,
+      "direction": [
+        -0.853,
+        0.0,
+        -0.5219
+      ]
+    },
+    {
+      "id": "Ramp_MegaSky_EastIsletGlide",
+      "zone": "east_volcano_islet",
+      "position": [
+        213.0,
+        159.5,
+        -185.0
+      ],
+      "size": [
+        9.0,
+        2.6,
+        11.0
+      ],
+      "launch_velocity": 34.0,
+      "direction": [
+        0.8412,
+        0.0,
+        -0.5408
+      ]
+    },
+    {
+      "id": "Ramp_MegaSky_SouthIsletGlide",
+      "zone": "south_city_islet",
+      "position": [
+        0.0,
+        149.5,
+        169.0
+      ],
+      "size": [
+        10.0,
+        2.8,
+        12.0
+      ],
+      "launch_velocity": 36.0,
+      "direction": [
+        0.0,
+        0.0,
+        1.0
+      ]
+    }
+  ],
+  "rails": [
+    {
+      "id": "Rail_MegaSky_CitadelHalo",
+      "zone": "grand_sky_citadel",
+      "points": [
+        [
+          70.447,
+          168.2,
+          -139.328
+        ],
+        [
+          84.693,
+          170.093,
+          -104.934
+        ],
+        [
+          83.07,
+          171.137,
+          -67.742
+        ],
+        [
+          65.88,
+          170.864,
+          -34.72
+        ],
+        [
+          40.375,
+          169.616,
+          -14.067
+        ],
+        [
+          14.934,
+          168.2,
+          -5.307
+        ]
+      ]
+    },
+    {
+      "id": "Rail_MegaSky_WestBridge",
+      "zone": "west_forest_islet",
+      "points": [
+        [
+          -79.419,
+          167.5,
+          -124.291
+        ],
+        [
+          -92.419,
+          169.889,
+          -129.624
+        ],
+        [
+          -105.419,
+          170.456,
+          -134.958
+        ],
+        [
+          -118.419,
+          169.2,
+          -140.291
+        ],
+        [
+          -131.419,
+          166.122,
+          -145.624
+        ],
+        [
+          -144.419,
+          161.222,
+          -150.958
+        ],
+        [
+          -157.419,
+          154.5,
+          -156.291
+        ]
+      ]
+    },
+    {
+      "id": "Rail_MegaSky_EastBridge",
+      "zone": "east_volcano_islet",
+      "points": [
+        [
+          78.959,
+          167.5,
+          -128.082
+        ],
+        [
+          93.292,
+          171.111,
+          -135.249
+        ],
+        [
+          107.626,
+          172.811,
+          -142.415
+        ],
+        [
+          121.959,
+          172.6,
+          -149.582
+        ],
+        [
+          136.292,
+          170.478,
+          -156.749
+        ],
+        [
+          150.626,
+          166.444,
+          -163.915
+        ],
+        [
+          164.959,
+          160.5,
+          -171.082
+        ]
+      ]
+    },
+    {
+      "id": "Rail_MegaSky_SouthBridge",
+      "zone": "south_city_islet",
+      "points": [
+        [
+          -7.2,
+          167.3,
+          2.0
+        ],
+        [
+          -7.2,
+          170.167,
+          20.833
+        ],
+        [
+          -7.2,
+          170.767,
+          39.667
+        ],
+        [
+          -7.2,
+          169.1,
+          58.5
+        ],
+        [
+          -7.2,
+          165.167,
+          77.333
+        ],
+        [
+          -7.2,
+          158.967,
+          96.167
+        ],
+        [
+          -7.2,
+          150.5,
+          115.0
+        ]
+      ]
+    }
+  ],
+  "switches": [
+    {
+      "id": "Switch_MegaSky_VaultTurntable",
+      "zone": "sky_vault_hangar",
+      "position": [
+        0.0,
+        166.08,
+        -133.0
+      ],
+      "radius": 2.4,
+      "action": "cycle_sky_vault_rare_turntables"
+    },
+    {
+      "id": "Switch_MegaSky_CathedralChime",
+      "zone": "grand_sky_citadel",
+      "position": [
+        0.0,
+        166.58,
+        -56.0
+      ],
+      "radius": 2.4,
+      "action": "surge_sky_rings_and_spawn_jackpot"
+    }
+  ],
+  "destructibles": [
+    {
+      "id": "Destructible_MegaSky_ColonnadeWest01",
+      "zone": "grand_sky_citadel",
+      "position": [
+        -60.0,
+        165.5,
+        -72.0
+      ],
+      "size": [
+        2.6,
+        2.6,
+        2.6
+      ],
+      "hp": 35.0,
+      "reward_tier": "rare_patches"
+    },
+    {
+      "id": "Destructible_MegaSky_ColonnadeEast01",
+      "zone": "grand_sky_citadel",
+      "position": [
+        60.0,
+        165.5,
+        -72.0
+      ],
+      "size": [
+        2.6,
+        2.6,
+        2.6
+      ],
+      "hp": 35.0,
+      "reward_tier": "rare_patches"
+    },
+    {
+      "id": "Destructible_MegaSky_HangarFlankW",
+      "zone": "sky_vault_hangar",
+      "position": [
+        -15.5,
+        166.08,
+        -143.0
+      ],
+      "size": [
+        2.8,
+        2.8,
+        2.8
+      ],
+      "hp": 40.0,
+      "reward_tier": "solar_box_bonus"
+    },
+    {
+      "id": "Destructible_MegaSky_HangarFlankE",
+      "zone": "sky_vault_hangar",
+      "position": [
+        15.5,
+        166.08,
+        -143.0
+      ],
+      "size": [
+        2.8,
+        2.8,
+        2.8
+      ],
+      "hp": 40.0,
+      "reward_tier": "solar_box_bonus"
+    },
+    {
+      "id": "Destructible_MegaSky_WestIsletRelic",
+      "zone": "west_forest_islet",
+      "position": [
+        -175.0,
+        152.35,
+        -172.0
+      ],
+      "size": [
+        2.6,
+        2.6,
+        2.6
+      ],
+      "hp": 35.0,
+      "reward_tier": "rare_patches"
+    },
+    {
+      "id": "Destructible_MegaSky_EastIsletRelic",
+      "zone": "east_volcano_islet",
+      "position": [
+        185.0,
+        158.35,
+        -187.0
+      ],
+      "size": [
+        2.6,
+        2.6,
+        2.6
+      ],
+      "hp": 35.0,
+      "reward_tier": "rare_patches"
+    }
+  ],
+  "item_spawns": [
+    {
+      "id": "PatchSpawn_MegaSky_CathedralJackpot",
+      "zone": "grand_sky_citadel",
+      "position": [
+        0.0,
+        169.2,
+        -90.0
+      ],
+      "category": "box",
+      "preferred_item": "solar_box"
+    },
+    {
+      "id": "PatchSpawn_MegaSky_ColonnadeWestBox",
+      "zone": "grand_sky_citadel",
+      "position": [
+        -64.0,
+        166.4,
+        -90.0
+      ],
+      "category": "box",
+      "preferred_item": "solar_box"
+    },
+    {
+      "id": "PatchSpawn_MegaSky_ColonnadeEastBox",
+      "zone": "grand_sky_citadel",
+      "position": [
+        64.0,
+        166.4,
+        -90.0
+      ],
+      "category": "box",
+      "preferred_item": "solar_box"
+    },
+    {
+      "id": "PatchSpawn_MegaSky_HangarBayWest",
+      "zone": "sky_vault_hangar",
+      "position": [
+        -11.0,
+        166.9,
+        -155.0
+      ],
+      "category": "machine_pad",
+      "preferred_item": "rare_celestial"
+    },
+    {
+      "id": "PatchSpawn_MegaSky_HangarBayCenter",
+      "zone": "sky_vault_hangar",
+      "position": [
+        0.0,
+        166.9,
+        -155.0
+      ],
+      "category": "machine_pad",
+      "preferred_item": "legendary_star"
+    },
+    {
+      "id": "PatchSpawn_MegaSky_HangarBayEast",
+      "zone": "sky_vault_hangar",
+      "position": [
+        11.0,
+        166.9,
+        -155.0
+      ],
+      "category": "machine_pad",
+      "preferred_item": "rare_glide"
+    },
+    {
+      "id": "PatchSpawn_MegaSky_PatchNW",
+      "zone": "grand_sky_citadel",
+      "position": [
+        -28.0,
+        167.6,
+        -118.0
+      ],
+      "category": "stat_patch",
+      "preferred_item": "glide"
+    },
+    {
+      "id": "PatchSpawn_MegaSky_PatchNE",
+      "zone": "grand_sky_citadel",
+      "position": [
+        28.0,
+        167.6,
+        -118.0
+      ],
+      "category": "stat_patch",
+      "preferred_item": "top_speed"
+    },
+    {
+      "id": "PatchSpawn_MegaSky_PatchSW",
+      "zone": "grand_sky_citadel",
+      "position": [
+        -28.0,
+        167.6,
+        -62.0
+      ],
+      "category": "stat_patch",
+      "preferred_item": "boost"
+    },
+    {
+      "id": "PatchSpawn_MegaSky_PatchSE",
+      "zone": "grand_sky_citadel",
+      "position": [
+        28.0,
+        167.6,
+        -62.0
+      ],
+      "category": "stat_patch",
+      "preferred_item": "charge"
+    },
+    {
+      "id": "PatchSpawn_MegaSky_PromenadeLeft",
+      "zone": "grand_sky_citadel",
+      "position": [
+        -6.5,
+        167.2,
+        -40.0
+      ],
+      "category": "stat_patch",
+      "preferred_item": "glide"
+    },
+    {
+      "id": "PatchSpawn_MegaSky_PromenadeRight",
+      "zone": "grand_sky_citadel",
+      "position": [
+        6.5,
+        167.2,
+        -40.0
+      ],
+      "category": "stat_patch",
+      "preferred_item": "boost"
+    },
+    {
+      "id": "PatchSpawn_MegaSky_WestIsletBox",
+      "zone": "west_forest_islet",
+      "position": [
+        -185.0,
+        153.2,
+        -166.0
+      ],
+      "category": "box",
+      "preferred_item": "solar_box"
+    },
+    {
+      "id": "PatchSpawn_MegaSky_WestIsletPatch",
+      "zone": "west_forest_islet",
+      "position": [
+        -193.0,
+        153.1,
+        -152.0
+      ],
+      "category": "stat_patch",
+      "preferred_item": "glide"
+    },
+    {
+      "id": "PatchSpawn_MegaSky_EastIsletBox",
+      "zone": "east_volcano_islet",
+      "position": [
+        195.0,
+        159.2,
+        -182.0
+      ],
+      "category": "box",
+      "preferred_item": "solar_box"
+    },
+    {
+      "id": "PatchSpawn_MegaSky_EastIsletPatch",
+      "zone": "east_volcano_islet",
+      "position": [
+        203.0,
+        159.1,
+        -167.0
+      ],
+      "category": "stat_patch",
+      "preferred_item": "top_speed"
+    },
+    {
+      "id": "PatchSpawn_MegaSky_SouthIsletBox",
+      "zone": "south_city_islet",
+      "position": [
+        0.0,
+        149.8,
+        154.0
+      ],
+      "category": "box",
+      "preferred_item": "solar_box"
+    },
+    {
+      "id": "PatchSpawn_MegaSky_SouthIsletPatchW",
+      "zone": "south_city_islet",
+      "position": [
+        -11.0,
+        149.1,
+        147.0
+      ],
+      "category": "stat_patch",
+      "preferred_item": "turn"
+    },
+    {
+      "id": "PatchSpawn_MegaSky_SouthIsletPatchE",
+      "zone": "south_city_islet",
+      "position": [
+        11.0,
+        149.1,
+        147.0
+      ],
+      "category": "stat_patch",
+      "preferred_item": "boost"
+    },
+    {
+      "id": "PatchSpawn_MegaSky_DiveRingApex",
+      "zone": "grand_sky_citadel",
+      "position": [
+        0.0,
+        178.0,
+        -4.0
+      ],
+      "category": "stat_patch",
+      "preferred_item": "all_up"
+    }
+  ],
+  "updrafts": [
+    {
+      "id": "Updraft_MegaSky_WestIslet",
+      "zone": "west_forest_islet",
+      "position": [
+        -207.0,
+        148.0,
+        -142.0
+      ],
+      "radius": 11.0,
+      "height": 42.0,
+      "lift_velocity": 32.0
+    },
+    {
+      "id": "Updraft_MegaSky_EastIslet",
+      "zone": "east_volcano_islet",
+      "position": [
+        217.0,
+        154.0,
+        -157.0
+      ],
+      "radius": 11.0,
+      "height": 42.0,
+      "lift_velocity": 34.0
+    },
+    {
+      "id": "Updraft_MegaSky_SouthIslet",
+      "zone": "south_city_islet",
+      "position": [
+        24.0,
+        144.0,
+        129.0
+      ],
+      "radius": 12.0,
+      "height": 44.0,
+      "lift_velocity": 32.0
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "Landmark_MegaSky_GrandCitadel",
+      "name": "Grand Floating Sky Citadel",
+      "position": [
+        0.0,
+        165.0,
+        -90.0
+      ],
+      "radius": 95.0
+    },
+    {
+      "id": "Landmark_MegaSky_GoldenStarCathedral",
+      "name": "Golden Star Cathedral Gazebo",
+      "position": [
+        0.0,
+        195.0,
+        -90.0
+      ],
+      "radius": 24.0
+    },
+    {
+      "id": "Landmark_MegaSky_RadiantDiveRing",
+      "name": "Radiant Sky-Dive Launch Ring",
+      "position": [
+        0.0,
+        178.0,
+        -4.0
+      ],
+      "radius": 11.4
+    },
+    {
+      "id": "Landmark_MegaSky_VaultHangar",
+      "name": "Sky-Vault Floating Hangar",
+      "position": [
+        0.0,
+        166.0,
+        -155.0
+      ],
+      "radius": 30.0
+    },
+    {
+      "id": "Landmark_MegaSky_WestForestIslet",
+      "name": "West Forest Cloud Islet",
+      "position": [
+        -185.0,
+        152.0,
+        -160.0
+      ],
+      "radius": 30.0
+    },
+    {
+      "id": "Landmark_MegaSky_EastVolcanoIslet",
+      "name": "East Volcano Cloud Islet",
+      "position": [
+        195.0,
+        158.0,
+        -175.0
+      ],
+      "radius": 30.0
+    },
+    {
+      "id": "Landmark_MegaSky_SouthCityIslet",
+      "name": "South City Cloud Islet",
+      "position": [
+        0.0,
+        148.0,
+        145.0
+      ],
+      "radius": 32.0
+    },
+    {
+      "id": "Landmark_MegaSky_StarCannon",
+      "name": "Sky Citadel Star Launch Cannon",
+      "position": [
+        -62.0,
+        167.2,
+        -36.0
+      ],
+      "radius": 9.0
+    }
+  ],
+  "sky_rings": [
+    {
+      "id": "SkyRing_01_VolcanoUpdraftRise",
+      "index": 1,
+      "position": [
+        415.0,
+        162.0,
+        -345.0
+      ],
+      "direction": [
+        -0.7932,
+        0.0755,
+        0.6043
+      ],
+      "radius": 10.5,
+      "boost_impulse": 42.0,
+      "connects_from": "volcano_updraft",
+      "connects_to": "east_islet",
+      "terrain_clearance_m": 71.71
+    },
+    {
+      "id": "SkyRing_02_VolcanoRidgeGlide",
+      "index": 2,
+      "position": [
+        310.0,
+        172.0,
+        -265.0
+      ],
+      "direction": [
+        -0.8387,
+        0.0272,
+        0.544
+      ],
+      "radius": 10.0,
+      "boost_impulse": 40.0,
+      "connects_from": "volcano_updraft",
+      "connects_to": "east_islet",
+      "terrain_clearance_m": 119.61
+    },
+    {
+      "id": "SkyRing_03_EastIsletApproach",
+      "index": 3,
+      "position": [
+        125.0,
+        178.0,
+        -145.0
+      ],
+      "direction": [
+        -0.79,
+        0.0126,
+        -0.613
+      ],
+      "radius": 10.0,
+      "boost_impulse": 38.0,
+      "connects_from": "east_islet",
+      "connects_to": "sky_citadel",
+      "terrain_clearance_m": 171.12
+    },
+    {
+      "id": "SkyRing_04_CitadelCrownNorth",
+      "index": 4,
+      "position": [
+        0.0,
+        180.0,
+        -242.0
+      ],
+      "direction": [
+        0.0,
+        -0.1012,
+        -0.9949
+      ],
+      "radius": 10.5,
+      "boost_impulse": 42.0,
+      "connects_from": "sky_citadel",
+      "connects_to": "glacier_ski_jump",
+      "terrain_clearance_m": 172.98
+    },
+    {
+      "id": "SkyRing_05_GlacierApproach",
+      "index": 5,
+      "position": [
+        0.0,
+        168.0,
+        -360.0
+      ],
+      "direction": [
+        -0.1456,
+        -0.1164,
+        -0.9825
+      ],
+      "radius": 10.0,
+      "boost_impulse": 40.0,
+      "connects_from": "sky_citadel",
+      "connects_to": "glacier_ski_jump",
+      "terrain_clearance_m": 158.48
+    },
+    {
+      "id": "SkyRing_06_GlacierSkiJump",
+      "index": 6,
+      "position": [
+        -20.0,
+        152.0,
+        -495.0
+      ],
+      "direction": [
+        -0.9561,
+        0.0156,
+        0.2927
+      ],
+      "radius": 10.5,
+      "boost_impulse": 42.0,
+      "connects_from": "glacier_ski_jump",
+      "connects_to": "west_forest_islet",
+      "terrain_clearance_m": 115.18
+    },
+    {
+      "id": "SkyRing_07_ForestCanopyHigh",
+      "index": 7,
+      "position": [
+        -265.0,
+        156.0,
+        -420.0
+      ],
+      "direction": [
+        -0.322,
+        -0.0403,
+        0.9459
+      ],
+      "radius": 10.0,
+      "boost_impulse": 40.0,
+      "connects_from": "glacier_ski_jump",
+      "connects_to": "west_forest_islet",
+      "terrain_clearance_m": 125.27
+    },
+    {
+      "id": "SkyRing_08_WestIsletHalo",
+      "index": 8,
+      "position": [
+        -345.0,
+        146.0,
+        -185.0
+      ],
+      "direction": [
+        -0.3896,
+        -0.0142,
+        0.9209
+      ],
+      "radius": 10.0,
+      "boost_impulse": 40.0,
+      "connects_from": "west_forest_islet",
+      "connects_to": "western_mesa_cliff",
+      "terrain_clearance_m": 139.97
+    },
+    {
+      "id": "SkyRing_09_MesaCanyonEntry",
+      "index": 9,
+      "position": [
+        -455.0,
+        142.0,
+        75.0
+      ],
+      "direction": [
+        -0.0576,
+        -0.0077,
+        0.9983
+      ],
+      "radius": 10.0,
+      "boost_impulse": 40.0,
+      "connects_from": "west_forest_islet",
+      "connects_to": "western_mesa_cliff",
+      "terrain_clearance_m": 137.25
+    },
+    {
+      "id": "SkyRing_10_WesternMesaCliff",
+      "index": 10,
+      "position": [
+        -470.0,
+        140.0,
+        335.0
+      ],
+      "direction": [
+        0.9305,
+        -0.0718,
+        0.3591
+      ],
+      "radius": 10.5,
+      "boost_impulse": 42.0,
+      "connects_from": "western_mesa_cliff",
+      "connects_to": "harbor_lighthouse",
+      "terrain_clearance_m": 67.62
+    },
+    {
+      "id": "SkyRing_11_MeadowsHorizon",
+      "index": 11,
+      "position": [
+        -185.0,
+        118.0,
+        445.0
+      ],
+      "direction": [
+        0.9988,
+        -0.04,
+        0.0285
+      ],
+      "radius": 10.0,
+      "boost_impulse": 38.0,
+      "connects_from": "western_mesa_cliff",
+      "connects_to": "harbor_lighthouse",
+      "terrain_clearance_m": 108.77
+    },
+    {
+      "id": "SkyRing_12_SouthMeadowsArc",
+      "index": 12,
+      "position": [
+        165.0,
+        104.0,
+        455.0
+      ],
+      "direction": [
+        0.9184,
+        -0.0394,
+        -0.3936
+      ],
+      "radius": 10.0,
+      "boost_impulse": 38.0,
+      "connects_from": "meadows",
+      "connects_to": "harbor_lighthouse",
+      "terrain_clearance_m": 91.01
+    },
+    {
+      "id": "SkyRing_13_HarborLighthouse",
+      "index": 13,
+      "position": [
+        445.0,
+        92.0,
+        335.0
+      ],
+      "direction": [
+        -0.5024,
+        0.0766,
+        -0.8612
+      ],
+      "radius": 10.5,
+      "boost_impulse": 42.0,
+      "connects_from": "harbor_lighthouse",
+      "connects_to": "city_spire",
+      "terrain_clearance_m": 76.47
+    },
+    {
+      "id": "SkyRing_14_HarborAscent",
+      "index": 14,
+      "position": [
+        340.0,
+        108.0,
+        155.0
+      ],
+      "direction": [
+        -0.8797,
+        0.0782,
+        -0.4691
+      ],
+      "radius": 10.0,
+      "boost_impulse": 40.0,
+      "connects_from": "harbor_lighthouse",
+      "connects_to": "city_spire",
+      "terrain_clearance_m": 106.55
+    },
+    {
+      "id": "SkyRing_15_CitySpireOrbit",
+      "index": 15,
+      "position": [
+        115.0,
+        128.0,
+        35.0
+      ],
+      "direction": [
+        0.5641,
+        0.1128,
+        -0.818
+      ],
+      "radius": 10.5,
+      "boost_impulse": 42.0,
+      "connects_from": "city_spire",
+      "connects_to": "volcano_updraft",
+      "terrain_clearance_m": 125.4
+    },
+    {
+      "id": "SkyRing_16_SouthCitadelClimb",
+      "index": 16,
+      "position": [
+        215.0,
+        148.0,
+        -110.0
+      ],
+      "direction": [
+        0.6475,
+        0.0453,
+        -0.7608
+      ],
+      "radius": 10.0,
+      "boost_impulse": 42.0,
+      "connects_from": "city_spire",
+      "connects_to": "volcano_updraft",
+      "terrain_clearance_m": 141.85
+    }
+  ]
+}

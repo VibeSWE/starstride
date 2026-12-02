@@ -3,6 +3,7 @@ pub mod game;
 pub mod items;
 pub mod mechanics;
 pub mod physics;
+pub mod world_interact;
 
 use avian3d::prelude::*;
 use bevy::asset::AssetMetaCheck;

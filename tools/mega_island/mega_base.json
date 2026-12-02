@@ -1,0 +1,661 @@
+{
+  "region": "mega_base",
+  "biome": "mega_base",
+  "island": {
+    "name": "Sunport Mega Island",
+    "diameter_m": 1600.0,
+    "playable_radius_m": 800.0,
+    "ocean_radius_m": 1250.0,
+    "ocean_y": -1.55,
+    "biome_centers": {
+      "city": [
+        0.0,
+        0.0,
+        240.0
+      ],
+      "forest": [
+        -420.0,
+        -340.0,
+        260.0
+      ],
+      "volcano": [
+        430.0,
+        -340.0,
+        270.0
+      ],
+      "western": [
+        -430.0,
+        340.0,
+        270.0
+      ],
+      "harbor": [
+        420.0,
+        350.0,
+        260.0
+      ],
+      "glacier": [
+        0.0,
+        -540.0,
+        220.0
+      ],
+      "meadows": [
+        0.0,
+        520.0,
+        220.0
+      ],
+      "sky_citadel": [
+        0.0,
+        -90.0,
+        140.0
+      ],
+      "cavern": [
+        0.0,
+        -280.0,
+        220.0
+      ]
+    },
+    "garage_anchors": {
+      "city_turntable_garage": {
+        "x": 125.0,
+        "z": 82.0,
+        "biome": "city"
+      },
+      "forest_root_vault": {
+        "x": -445.0,
+        "z": -370.0,
+        "biome": "forest"
+      },
+      "volcano_forge_hangar": {
+        "x": 320.0,
+        "z": -255.0,
+        "biome": "volcano"
+      },
+      "western_roundhouse": {
+        "x": -330.0,
+        "z": 290.0,
+        "biome": "western"
+      },
+      "harbor_drydock": {
+        "x": 370.0,
+        "z": 390.0,
+        "biome": "harbor"
+      },
+      "glacier_ice_chalet": {
+        "x": -45.0,
+        "z": -490.0,
+        "biome": "glacier"
+      },
+      "meadows_barn_hangar": {
+        "x": 55.0,
+        "z": 485.0,
+        "biome": "meadows"
+      },
+      "cavern_turbo_bunker": {
+        "x": 0.0,
+        "z": -280.0,
+        "biome": "cavern"
+      },
+      "sky_vault_hangar": {
+        "x": 0.0,
+        "z": -155.0,
+        "biome": "sky_citadel"
+      }
+    }
+  },
+  "star_launch_cannons": [
+    {
+      "id": "cannon_city_plaza",
+      "name": "Sunport Plaza Sky Cannon",
+      "biome": "city",
+      "position": [
+        -105.0,
+        4.82,
+        118.0
+      ],
+      "muzzle_position": [
+        -102.74,
+        15.6,
+        113.52
+      ],
+      "target_position": [
+        0.0,
+        175.0,
+        -90.0
+      ],
+      "target_landmark": "Sky Citadel",
+      "yaw_deg": -63.22,
+      "pitch_deg": 48.0,
+      "launch_direction": [
+        0.3015,
+        0.7431,
+        -0.5973
+      ],
+      "launch_speed": 108.0,
+      "arc_peak_y": 212.28,
+      "arc_waypoints": [
+        [
+          -102.74,
+          15.6,
+          113.52
+        ],
+        [
+          -77.05,
+          143.18,
+          62.64
+        ],
+        [
+          -51.37,
+          212.28,
+          11.76
+        ],
+        [
+          -25.68,
+          222.89,
+          -39.12
+        ],
+        [
+          0.0,
+          175.0,
+          -90.0
+        ]
+      ],
+      "trigger_radius": 7.5
+    },
+    {
+      "id": "cannon_whisperwood_ridge",
+      "name": "Whisperwood Overlook Star Cannon",
+      "biome": "forest",
+      "position": [
+        -485.0,
+        36.71,
+        -245.0
+      ],
+      "muzzle_position": [
+        -479.59,
+        46.93,
+        -246.34
+      ],
+      "target_position": [
+        -20.0,
+        155.0,
+        -360.0
+      ],
+      "target_landmark": "Frostpeak Glacier Ridge",
+      "yaw_deg": -13.89,
+      "pitch_deg": 42.0,
+      "launch_direction": [
+        0.7214,
+        0.6691,
+        -0.1784
+      ],
+      "launch_speed": 112.0,
+      "arc_peak_y": 231.64,
+      "arc_waypoints": [
+        [
+          -479.59,
+          46.93,
+          -246.34
+        ],
+        [
+          -364.69,
+          171.96,
+          -274.75
+        ],
+        [
+          -249.79,
+          231.64,
+          -303.17
+        ],
+        [
+          -134.9,
+          225.99,
+          -331.58
+        ],
+        [
+          -20.0,
+          155.0,
+          -360.0
+        ]
+      ],
+      "trigger_radius": 7.5
+    },
+    {
+      "id": "cannon_glacier_overlook",
+      "name": "Frostpeak Alpine Star Cannon",
+      "biome": "glacier",
+      "position": [
+        45.0,
+        8.59,
+        -450.0
+      ],
+      "muzzle_position": [
+        44.34,
+        19.19,
+        -444.83
+      ],
+      "target_position": [
+        0.0,
+        180.0,
+        -95.0
+      ],
+      "target_landmark": "Sky Citadel",
+      "yaw_deg": 97.22,
+      "pitch_deg": 46.0,
+      "launch_direction": [
+        -0.0874,
+        0.7193,
+        0.6891
+      ],
+      "launch_speed": 115.0,
+      "arc_peak_y": 237.25,
+      "arc_waypoints": [
+        [
+          44.34,
+          19.19,
+          -444.83
+        ],
+        [
+          33.26,
+          162.64,
+          -357.37
+        ],
+        [
+          22.17,
+          237.25,
+          -269.92
+        ],
+        [
+          11.09,
+          243.04,
+          -182.46
+        ],
+        [
+          0.0,
+          180.0,
+          -95.0
+        ]
+      ],
+      "trigger_radius": 7.5
+    },
+    {
+      "id": "cannon_volcano_flank",
+      "name": "Caldera Overlook Sky Cannon",
+      "biome": "volcano",
+      "position": [
+        330.0,
+        77.6,
+        -335.0
+      ],
+      "muzzle_position": [
+        325.27,
+        87.42,
+        -331.45
+      ],
+      "target_position": [
+        10.0,
+        182.0,
+        -95.0
+      ],
+      "target_landmark": "Sky Citadel",
+      "yaw_deg": 143.13,
+      "pitch_deg": 38.0,
+      "launch_direction": [
+        -0.6304,
+        0.6157,
+        0.4728
+      ],
+      "launch_speed": 116.0,
+      "arc_peak_y": 246.0,
+      "arc_waypoints": [
+        [
+          325.27,
+          87.42,
+          -331.45
+        ],
+        [
+          246.45,
+          194.53,
+          -272.34
+        ],
+        [
+          167.64,
+          246.0,
+          -213.23
+        ],
+        [
+          88.82,
+          241.82,
+          -154.11
+        ],
+        [
+          10.0,
+          182.0,
+          -95.0
+        ]
+      ],
+      "trigger_radius": 7.5
+    },
+    {
+      "id": "cannon_harbor_lighthouse_bluff",
+      "name": "Harbor Bluff Horizon Cannon",
+      "biome": "harbor",
+      "position": [
+        470.0,
+        23.32,
+        325.0
+      ],
+      "muzzle_position": [
+        465.81,
+        33.34,
+        321.07
+      ],
+      "target_position": [
+        140.0,
+        118.0,
+        15.0
+      ],
+      "target_landmark": "Sunport Downtown",
+      "yaw_deg": -136.79,
+      "pitch_deg": 40.0,
+      "launch_direction": [
+        -0.5583,
+        0.6428,
+        -0.5245
+      ],
+      "launch_speed": 110.0,
+      "arc_peak_y": 190.44,
+      "arc_waypoints": [
+        [
+          465.81,
+          33.34,
+          321.07
+        ],
+        [
+          384.36,
+          140.59,
+          244.55
+        ],
+        [
+          302.91,
+          190.44,
+          168.03
+        ],
+        [
+          221.45,
+          182.91,
+          91.52
+        ],
+        [
+          140.0,
+          118.0,
+          15.0
+        ]
+      ],
+      "trigger_radius": 7.5
+    },
+    {
+      "id": "cannon_meadows_windmill_hill",
+      "name": "Emerald Hilltop Star Cannon",
+      "biome": "meadows",
+      "position": [
+        -95.0,
+        23.14,
+        530.0
+      ],
+      "muzzle_position": [
+        -93.8,
+        33.16,
+        524.38
+      ],
+      "target_position": [
+        0.0,
+        110.0,
+        85.0
+      ],
+      "target_landmark": "Sunport Downtown",
+      "yaw_deg": -77.95,
+      "pitch_deg": 40.0,
+      "launch_direction": [
+        0.1599,
+        0.6428,
+        -0.7492
+      ],
+      "launch_speed": 110.0,
+      "arc_peak_y": 182.8,
+      "arc_waypoints": [
+        [
+          -93.8,
+          33.16,
+          524.38
+        ],
+        [
+          -70.35,
+          135.79,
+          414.54
+        ],
+        [
+          -46.9,
+          182.8,
+          304.69
+        ],
+        [
+          -23.45,
+          174.21,
+          194.85
+        ],
+        [
+          0.0,
+          110.0,
+          85.0
+        ]
+      ],
+      "trigger_radius": 7.5
+    },
+    {
+      "id": "cannon_western_mesa_cliff",
+      "name": "Redrock Mesa Cliff Cannon",
+      "biome": "western",
+      "position": [
+        -465.0,
+        100.75,
+        415.0
+      ],
+      "muzzle_position": [
+        -460.76,
+        110.14,
+        410.45
+      ],
+      "target_position": [
+        -45.0,
+        178.0,
+        -35.0
+      ],
+      "target_landmark": "Sky Citadel",
+      "yaw_deg": -46.97,
+      "pitch_deg": 34.0,
+      "launch_direction": [
+        0.5657,
+        0.5592,
+        -0.6061
+      ],
+      "launch_speed": 124.0,
+      "arc_peak_y": 276.49,
+      "arc_waypoints": [
+        [
+          -460.76,
+          110.14,
+          410.45
+        ],
+        [
+          -356.82,
+          226.42,
+          299.09
+        ],
+        [
+          -252.88,
+          276.49,
+          187.73
+        ],
+        [
+          -148.94,
+          260.35,
+          76.36
+        ],
+        [
+          -45.0,
+          178.0,
+          -35.0
+        ]
+      ],
+      "trigger_radius": 7.5
+    },
+    {
+      "id": "cannon_northern_crossroads",
+      "name": "Northern Pass Crossroads Cannon",
+      "biome": "forest",
+      "position": [
+        -155.0,
+        15.05,
+        -355.0
+      ],
+      "muzzle_position": [
+        -149.48,
+        25.27,
+        -354.23
+      ],
+      "target_position": [
+        275.0,
+        130.0,
+        -295.0
+      ],
+      "target_landmark": "Magma Volcano Flank",
+      "yaw_deg": 7.94,
+      "pitch_deg": 42.0,
+      "launch_direction": [
+        0.736,
+        0.6691,
+        0.1027
+      ],
+      "launch_speed": 114.0,
+      "arc_peak_y": 199.47,
+      "arc_waypoints": [
+        [
+          -149.48,
+          25.27,
+          -354.23
+        ],
+        [
+          -43.36,
+          142.83,
+          -339.42
+        ],
+        [
+          62.76,
+          199.47,
+          -324.61
+        ],
+        [
+          168.88,
+          195.19,
+          -309.81
+        ],
+        [
+          275.0,
+          130.0,
+          -295.0
+        ]
+      ],
+      "trigger_radius": 7.5
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "cannon_city_plaza",
+      "name": "Sunport Plaza Sky Cannon",
+      "biome": "city",
+      "category": "star_launch_cannon",
+      "position": [
+        -105.0,
+        4.82,
+        118.0
+      ]
+    },
+    {
+      "id": "cannon_whisperwood_ridge",
+      "name": "Whisperwood Overlook Star Cannon",
+      "biome": "forest",
+      "category": "star_launch_cannon",
+      "position": [
+        -485.0,
+        36.71,
+        -245.0
+      ]
+    },
+    {
+      "id": "cannon_glacier_overlook",
+      "name": "Frostpeak Alpine Star Cannon",
+      "biome": "glacier",
+      "category": "star_launch_cannon",
+      "position": [
+        45.0,
+        8.59,
+        -450.0
+      ]
+    },
+    {
+      "id": "cannon_volcano_flank",
+      "name": "Caldera Overlook Sky Cannon",
+      "biome": "volcano",
+      "category": "star_launch_cannon",
+      "position": [
+        330.0,
+        77.6,
+        -335.0
+      ]
+    },
+    {
+      "id": "cannon_harbor_lighthouse_bluff",
+      "name": "Harbor Bluff Horizon Cannon",
+      "biome": "harbor",
+      "category": "star_launch_cannon",
+      "position": [
+        470.0,
+        23.32,
+        325.0
+      ]
+    },
+    {
+      "id": "cannon_meadows_windmill_hill",
+      "name": "Emerald Hilltop Star Cannon",
+      "biome": "meadows",
+      "category": "star_launch_cannon",
+      "position": [
+        -95.0,
+        23.14,
+        530.0
+      ]
+    },
+    {
+      "id": "cannon_western_mesa_cliff",
+      "name": "Redrock Mesa Cliff Cannon",
+      "biome": "western",
+      "category": "star_launch_cannon",
+      "position": [
+        -465.0,
+        100.75,
+        415.0
+      ]
+    },
+    {
+      "id": "cannon_northern_crossroads",
+      "name": "Northern Pass Crossroads Cannon",
+      "biome": "forest",
+      "category": "star_launch_cannon",
+      "position": [
+        -155.0,
+        15.05,
+        -355.0
+      ]
+    }
+  ]
+}

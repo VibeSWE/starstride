@@ -88,11 +88,19 @@ pub enum AudioCue {
     EventAlert,
     LapChime,
     LandingThud,
+    CannonCharge,
+    CannonFire,
+    GarageDoor,
+    SwitchChime,
+    BridgeExtend,
+    WallShatter,
+    SkyRingPass,
+    GeyserWhoosh,
 }
 
 impl AudioCue {
     /// Every cue, in declaration order (handy for preloading).
-    pub const ALL: [AudioCue; 14] = [
+    pub const ALL: [AudioCue; 22] = [
         AudioCue::BoostRelease,
         AudioCue::BoostPad,
         AudioCue::RampLaunch,
@@ -107,6 +115,14 @@ impl AudioCue {
         AudioCue::EventAlert,
         AudioCue::LapChime,
         AudioCue::LandingThud,
+        AudioCue::CannonCharge,
+        AudioCue::CannonFire,
+        AudioCue::GarageDoor,
+        AudioCue::SwitchChime,
+        AudioCue::BridgeExtend,
+        AudioCue::WallShatter,
+        AudioCue::SkyRingPass,
+        AudioCue::GeyserWhoosh,
     ];
 
     /// Asset-server path (relative to `assets/`) of this cue's sound file.
@@ -126,6 +142,14 @@ impl AudioCue {
             AudioCue::EventAlert => "audio/event_alert.ogg",
             AudioCue::LapChime => "audio/lap_chime.ogg",
             AudioCue::LandingThud => "audio/landing_thud.ogg",
+            AudioCue::CannonCharge => "audio/cannon_charge.ogg",
+            AudioCue::CannonFire => "audio/cannon_fire.ogg",
+            AudioCue::GarageDoor => "audio/garage_door.ogg",
+            AudioCue::SwitchChime => "audio/switch_chime.ogg",
+            AudioCue::BridgeExtend => "audio/bridge_extend.ogg",
+            AudioCue::WallShatter => "audio/wall_shatter.ogg",
+            AudioCue::SkyRingPass => "audio/sky_ring_pass.ogg",
+            AudioCue::GeyserWhoosh => "audio/geyser_whoosh.ogg",
         }
     }
 }
@@ -804,7 +828,7 @@ mod tests {
             );
             assert!(seen.insert(path), "duplicate path {path}");
         }
-        assert_eq!(seen.len(), 14);
+        assert_eq!(seen.len(), 22);
     }
 
     #[test]

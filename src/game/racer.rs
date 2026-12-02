@@ -1,3 +1,4 @@
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use super::model;
@@ -19,6 +20,34 @@ use crate::mechanics::{
     terrain::{BiomeId, TerrainField, slope_alignment_quat},
 };
 use crate::physics::{HoverKinematics, RiderInput};
+use crate::world_interact::{
+    cannons::{
+        CannonEvent, CannonFlightState, CannonNetwork, step_cannon_flight, try_enter_cannon,
+    },
+    destructibles::{DestructibleCatalog, WallHitOutcome, strike_destructible_wall},
+    garages::{GarageCatalog, GarageEvent, step_garage},
+    geysers::AirCurrentField,
+    mega_terrain::MegaTerrainField,
+    moving_platforms::{MovingPlatformRegistry, carry_rider_if_on_platform},
+    sky_rings::{SkyComboState, SkyRingNetwork, check_sky_rings},
+    streaming::ChunkStreamingState,
+    switches::{
+        SwitchBridgeNetwork, SwitchEvent, sample_bridge_surface, step_switches_and_bridges,
+    },
+};
+
+#[derive(SystemParam)]
+struct MegaWorldParams<'w> {
+    mega_terrain: Res<'w, MegaTerrainField>,
+    garages: ResMut<'w, GarageCatalog>,
+    cannons: Res<'w, CannonNetwork>,
+    destructibles: ResMut<'w, DestructibleCatalog>,
+    switch_bridges: ResMut<'w, SwitchBridgeNetwork>,
+    sky_rings: ResMut<'w, SkyRingNetwork>,
+    air_currents: Res<'w, AirCurrentField>,
+    moving_platforms: ResMut<'w, MovingPlatformRegistry>,
+    streaming: ResMut<'w, ChunkStreamingState>,
+}
 
 pub struct RacerPlugin;
 
@@ -63,6 +92,8 @@ fn spawn_player_and_camera(mut commands: Commands, game_data: Res<GameData>) {
         AbilityRuntime::default(),
         RaceProgress::for_track(track),
         MachineJuiceState::new(),
+        CannonFlightState::default(),
+        SkyComboState::default(),
         kinematics.clone(),
         kinematics.transform(),
         Visibility::default(),
@@ -131,6 +162,8 @@ fn handle_controls(
             &mut QuickSpinState,
             &mut AbilityRuntime,
             &mut RaceProgress,
+            &mut CannonFlightState,
+            &mut SkyComboState,
         ),
         With<PlayerRacer>,
     >,
@@ -154,6 +187,8 @@ fn handle_controls(
         *racer.2 = RailGrindState::default();
         *racer.3 = QuickSpinState::default();
         *racer.5 = RaceProgress::for_track(track);
+        *racer.6 = CannonFlightState::default();
+        *racer.7 = SkyComboState::default();
     }
 }
 
@@ -174,42 +209,52 @@ fn drive_player_racer(
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
     gamepads: Query<&Gamepad>,
-    game_data: Res<GameData>,
+    mut game_data: ResMut<GameData>,
     terrain: Res<TerrainField>,
     rails: Res<RailNetwork>,
     mut city_trial: ResMut<CityTrialMatch>,
     mut audio_queue: ResMut<AudioCueQueue>,
+    mut mega: MegaWorldParams,
     boost_pads: Query<(&Transform, &BoostPad), Without<PlayerRacer>>,
     ramps: Query<(&Transform, &LaunchRamp), Without<PlayerRacer>>,
     mut racer_query: Query<
         (
             &mut HoverKinematics,
             &mut Transform,
-            &CollectedPatches,
+            &mut CollectedPatches,
             &mut RailGrindState,
             &mut QuickSpinState,
             &mut AbilityRuntime,
             &mut RaceProgress,
             &mut MachineJuiceState,
+            &mut CannonFlightState,
+            &mut SkyComboState,
         ),
         With<PlayerRacer>,
     >,
+    mut geyser_sfx_cd: Local<f32>,
 ) {
     let Ok((
         mut kin,
         mut transform,
-        patches,
+        mut patches,
         mut rail_state,
         mut spin_state,
         mut ability_rt,
         mut race_progress,
         mut juice_state,
+        mut cannon_state,
+        mut sky_combo,
     )) = racer_query.single_mut()
     else {
         return;
     };
 
     let dt = time.delta_secs();
+    let elapsed = time.elapsed_secs();
+    *geyser_sfx_cd = (*geyser_sfx_cd - dt).max(0.0);
+    let prev_pos = kin.position;
+
     let mut steer = 0.0;
     if keys.pressed(KeyCode::KeyA) || keys.pressed(KeyCode::ArrowLeft) {
         steer -= 1.0;
@@ -233,6 +278,7 @@ fn drive_player_racer(
     let mut ability_pressed = keys.just_pressed(KeyCode::KeyQ) || keys.just_pressed(KeyCode::KeyF);
     let mut sig_pressed =
         keys.just_pressed(KeyCode::ShiftLeft) || keys.just_pressed(KeyCode::ShiftRight);
+    let mut garage_swap_held = keys.pressed(KeyCode::KeyG);
 
     for gamepad in &gamepads {
         if let Some(stick_x) = gamepad.get(GamepadAxis::LeftStickX)
@@ -260,6 +306,9 @@ fn drive_player_racer(
         if gamepad.just_pressed(GamepadButton::North) {
             sig_pressed = true;
         }
+        if gamepad.pressed(GamepadButton::RightTrigger) {
+            garage_swap_held = true;
+        }
     }
 
     let input = RiderInput {
@@ -268,6 +317,8 @@ fn drive_player_racer(
         action_held,
         action_just_released,
     };
+
+    let is_city_trial = game_data.active_track().mode == TrackMode::CityTrial;
 
     // Quick-Spin attack (left-right wiggle or E / West button).
     if spin_state.step_quick_spin(steer, spin_pressed, dt) {
@@ -298,30 +349,168 @@ fn drive_player_racer(
     let mut spec = effective_machine_spec(
         game_data.active_machine(),
         game_data.active_character(),
-        patches,
+        &patches,
     );
-    let sample = terrain.sample(kin.position);
-    let surface = sample.surface.properties();
+
+    // Step moving platforms & switches before terrain height sampling.
+    if is_city_trial {
+        mega.moving_platforms.step_all(elapsed, dt);
+        for ev in step_switches_and_bridges(
+            &mut mega.switch_bridges,
+            kin.position,
+            spin_state.is_spinning(),
+            dt,
+        ) {
+            if matches!(ev, SwitchEvent::Activated { .. }) {
+                audio_queue.push(AudioCue::SwitchChime);
+                audio_queue.push(AudioCue::BridgeExtend);
+            }
+        }
+    }
+
+    // Sample exact 1,600 m Mega-Island heightfield on City Trial, or standard TerrainField on Air Ride.
+    let (mut ground_height, surface_normal, surface_kind, biome_label) = if is_city_trial {
+        let s = mega.mega_terrain.sample(kin.position);
+        (s.height, s.normal, s.surface, s.biome.display_name())
+    } else {
+        let s = terrain.sample(kin.position);
+        (s.height, s.normal, s.surface, biome_display_name(s.biome))
+    };
+
+    if is_city_trial {
+        if let Some(bridge_y) = sample_bridge_surface(&mega.switch_bridges, kin.position) {
+            ground_height = ground_height.max(bridge_y);
+        }
+        for platform in &mega.moving_platforms.platforms {
+            let k = &mut *kin;
+            if let Some(deck_y) = carry_rider_if_on_platform(&mut k.position, &mut k.yaw, platform)
+            {
+                ground_height = ground_height.max(deck_y);
+            }
+        }
+    }
+
+    let surface = surface_kind.properties();
     spec.cruise_speed *= surface.speed_mult;
     spec.max_speed =
         (spec.max_speed * surface.speed_mult + ability_rt.speed_bonus).max(spec.cruise_speed);
     spec.turn_rate *= surface.grip_mult;
     spec.charge_rate *= surface.charge_mult * ability_rt.charge_rate_multiplier();
 
-    // Grind rails first; fall back to 3D hover + updraft physics when not grinding.
-    if !rail_state.is_grinding()
-        && try_attach_rail(&kin, &mut rail_state, &rails, DEFAULT_SNAP_RADIUS)
+    // Star Launch Cannons take ownership while charging/flying across the 1,600 m island.
+    if is_city_trial
+        && cannon_state.is_idle()
+        && try_enter_cannon(&kin, &mut cannon_state, &mega.cannons).is_some()
     {
-        audio_queue.push(AudioCue::RailGrind);
+        *rail_state = RailGrindState::default();
+        audio_queue.push(AudioCue::CannonCharge);
     }
-    let rail_outcome = step_rail_grind(&mut kin, &mut rail_state, &rails, input, &spec, dt);
-    if !matches!(rail_outcome, RailStepOutcome::Grinding { .. }) {
-        let updraft = terrain.sample_updraft(kin.position) * city_trial.updraft_multiplier();
-        if updraft > 0.0 {
-            kin.vertical_velocity = (kin.vertical_velocity + updraft * dt).min(36.0);
-            kin.grounded = false;
+    let cannon_event = if is_city_trial {
+        step_cannon_flight(&mut kin, &mut cannon_state, &mega.cannons, dt)
+    } else {
+        CannonEvent::None
+    };
+    if matches!(cannon_event, CannonEvent::Fired(_)) {
+        audio_queue.push(AudioCue::CannonFire);
+    }
+
+    if !cannon_state.is_controlling() {
+        // Grind rails first; fall back to 3D hover + updraft/air-current physics when not grinding.
+        if !rail_state.is_grinding()
+            && try_attach_rail(&kin, &mut rail_state, &rails, DEFAULT_SNAP_RADIUS)
+        {
+            audio_queue.push(AudioCue::RailGrind);
         }
-        kin.step(input, &spec, sample.height, dt);
+        let rail_outcome = step_rail_grind(&mut kin, &mut rail_state, &rails, input, &spec, dt);
+        if !matches!(rail_outcome, RailStepOutcome::Grinding { .. }) {
+            let updraft_mult = city_trial.updraft_multiplier();
+            if is_city_trial {
+                let accel =
+                    mega.air_currents
+                        .sample_acceleration(kin.position, elapsed, updraft_mult);
+                if accel.length_squared() > 0.01 {
+                    kin.vertical_velocity = (kin.vertical_velocity + accel.y * dt).min(48.0);
+                    let horiz = Vec2::new(accel.x, accel.z);
+                    if horiz.length_squared() > 0.01 {
+                        kin.position.x += horiz.x * dt * 0.35;
+                        kin.position.z += horiz.y * dt * 0.35;
+                    }
+                    if accel.y > 4.0 {
+                        kin.grounded = false;
+                        if *geyser_sfx_cd <= 0.0 {
+                            audio_queue.push(AudioCue::GeyserWhoosh);
+                            *geyser_sfx_cd = 1.6;
+                        }
+                    }
+                }
+            } else {
+                let updraft = terrain.sample_updraft(kin.position) * updraft_mult;
+                if updraft > 0.0 {
+                    kin.vertical_velocity = (kin.vertical_velocity + updraft * dt).min(36.0);
+                    kin.grounded = false;
+                }
+            }
+            kin.step(input, &spec, ground_height, dt);
+        }
+    }
+
+    // Mega-Island interactive setpieces: Sky Boost Rings, Garages, Breakable Secret Walls & Streaming.
+    if is_city_trial {
+        if check_sky_rings(
+            prev_pos,
+            &mut kin,
+            spec.max_speed,
+            &mut sky_combo,
+            &mut mega.sky_rings,
+            dt,
+        )
+        .is_some()
+        {
+            audio_queue.push(AudioCue::SkyRingPass);
+        }
+
+        let mut requested_machine_id: Option<String> = None;
+        for garage in &mut mega.garages.garages {
+            let outcome = step_garage(garage, kin.position, garage_swap_held, dt);
+            for ev in &outcome.events {
+                if matches!(ev, GarageEvent::DoorStartedOpening) {
+                    audio_queue.push(AudioCue::GarageDoor);
+                }
+            }
+            if let Some(mid) = outcome.swap_machine() {
+                requested_machine_id = Some(mid.to_string());
+            }
+        }
+        if let Some(mid) = requested_machine_id
+            && let Some(idx) = game_data.machines.iter().position(|m| m.id == mid)
+        {
+            game_data.active_machine_index = idx;
+            audio_queue.push(AudioCue::MachineSwap);
+        }
+
+        mega.destructibles.step_respawns(dt);
+        for wall in &mut mega.destructibles.walls {
+            match strike_destructible_wall(
+                wall,
+                kin.position,
+                kin.forward_speed,
+                spin_state.is_spinning(),
+                patches.offense,
+            ) {
+                WallHitOutcome::Shattered { .. } => {
+                    audio_queue.push(AudioCue::WallShatter);
+                    if let Some(patch) = game_data.items.stat_patches.first() {
+                        patches.collect(patch);
+                    }
+                }
+                WallHitOutcome::BlockedBounce => {
+                    kin.forward_speed *= 0.45;
+                }
+                WallHitOutcome::Cracked { .. } | WallHitOutcome::Missed => {}
+            }
+        }
+
+        mega.streaming.update_player(kin.position);
     }
 
     // Keep player inside playable island/track bounds.
@@ -362,7 +551,7 @@ fn drive_player_racer(
     // Step mode-specific controllers (City Trial timer/events vs Air Ride laps).
     match track.mode {
         TrackMode::CityTrial => {
-            city_trial.set_biome_label(biome_display_name(sample.biome));
+            city_trial.set_biome_label(biome_label);
             if matches!(
                 city_trial.step(dt),
                 Some(
@@ -387,8 +576,8 @@ fn drive_player_racer(
     let cues = juice_state.step_machine_juice(&kin, &spec, dt);
     audio_queue.extend(cues);
 
-    let mut rot = if kin.grounded && !rail_state.is_grinding() {
-        slope_alignment_quat(kin.yaw, sample.normal, kin.roll)
+    let mut rot = if kin.grounded && !rail_state.is_grinding() && !cannon_state.is_controlling() {
+        slope_alignment_quat(kin.yaw, surface_normal, kin.roll)
     } else {
         Quat::from_euler(EulerRot::YXZ, kin.yaw, kin.pitch, kin.roll)
     };

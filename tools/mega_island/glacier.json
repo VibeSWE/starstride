@@ -1,0 +1,753 @@
+{
+  "biome_id": "glacier",
+  "name": "Frostpeak Alpine Ridge & Glacier Valley",
+  "model": "models/mega/glacier.glb",
+  "center": [
+    0.0,
+    0.0,
+    -540.0
+  ],
+  "radius": 220.0,
+  "connections": {
+    "forest_west_pass": [
+      -145.0,
+      28.788,
+      -445.0
+    ],
+    "volcano_east_pass": [
+      155.0,
+      26.099,
+      -456.0
+    ],
+    "city_south_lake": [
+      0.0,
+      7.013,
+      -384.0
+    ],
+    "sky_citadel_target": [
+      0.0,
+      165.0,
+      -90.0
+    ]
+  },
+  "garages": [
+    {
+      "id": "glacier_ice_chalet",
+      "name": "Ice-Chalet Mountain Garage",
+      "node": "Garage_MegaGlacier_IceChalet",
+      "position": [
+        -45.0,
+        46.2,
+        -490.0
+      ],
+      "yaw_deg": -150.0,
+      "aim_direction": [
+        0.5,
+        0.0,
+        0.866
+      ],
+      "door_position": [
+        -37.75,
+        46.2,
+        -477.443
+      ],
+      "forecourt_spawn": [
+        -29.245,
+        47.3,
+        -478.312
+      ],
+      "turntable_bays": [
+        {
+          "id": "Turntable_IceChalet_Interior",
+          "position": [
+            -41.75,
+            46.56,
+            -484.371
+          ],
+          "radius": 4.8
+        },
+        {
+          "id": "Turntable_IceChalet_Forecourt",
+          "position": [
+            -39.6,
+            46.56,
+            -469.446
+          ],
+          "radius": 3.8
+        }
+      ],
+      "repair_ring": {
+        "position": [
+          -30.843,
+          46.4,
+          -475.079
+        ],
+        "radius": 5.0
+      },
+      "notes": "Timber-and-crystal A-frame alpine lodge garage perched on the Frostpeak SE slope overlooking the Frozen Skating Lake."
+    }
+  ],
+  "cannons": [
+    {
+      "id": "Cannon_MegaGlacier_FrostPeak",
+      "node": "Cannon_MegaGlacier_FrostPeak",
+      "position": [
+        84.0,
+        75.903,
+        -545.0
+      ],
+      "muzzle_position": [
+        82.627,
+        83.413,
+        -537.561
+      ],
+      "yaw_deg": 169.54,
+      "pitch_deg": 38.0,
+      "aim_direction": [
+        -0.143,
+        0.616,
+        0.775
+      ],
+      "target_position": [
+        0.0,
+        165.0,
+        -90.0
+      ],
+      "launch_velocity": 56.0,
+      "notes": "East Frostpeak Glacier Star Launch Cannon launching riders skyward toward the Floating Sky Citadel."
+    }
+  ],
+  "boost_pads": [
+    {
+      "id": "BoostPad_MegaGlacier_01_SkiUpper",
+      "position": [
+        10.0,
+        109.864,
+        -547.84
+      ],
+      "size": [
+        6.6,
+        0.24,
+        9.6
+      ],
+      "yaw_deg": -180.0,
+      "impulse": 30.0
+    },
+    {
+      "id": "BoostPad_MegaGlacier_02_SkiMid",
+      "position": [
+        10.0,
+        67.746,
+        -507.52
+      ],
+      "size": [
+        6.6,
+        0.24,
+        9.6
+      ],
+      "yaw_deg": -180.0,
+      "impulse": 32.0
+    },
+    {
+      "id": "BoostPad_MegaGlacier_03_SkiKicker",
+      "position": [
+        10.0,
+        56.058,
+        -473.92
+      ],
+      "size": [
+        6.6,
+        0.24,
+        9.6
+      ],
+      "yaw_deg": -180.0,
+      "impulse": 36.0
+    },
+    {
+      "id": "BoostPad_MegaGlacier_04_LakeWest",
+      "position": [
+        -24.0,
+        7.94,
+        -430.0
+      ],
+      "size": [
+        6.6,
+        0.24,
+        9.6
+      ],
+      "yaw_deg": -0.0,
+      "impulse": 26.0
+    },
+    {
+      "id": "BoostPad_MegaGlacier_05_LakeEast",
+      "position": [
+        24.0,
+        7.94,
+        -430.0
+      ],
+      "size": [
+        6.6,
+        0.24,
+        9.6
+      ],
+      "yaw_deg": -180.0,
+      "impulse": 26.0
+    },
+    {
+      "id": "BoostPad_MegaGlacier_06_IceTunnel",
+      "position": [
+        96.0,
+        31.726,
+        -448.0
+      ],
+      "size": [
+        6.6,
+        0.24,
+        9.6
+      ],
+      "yaw_deg": -70.11,
+      "impulse": 28.0
+    },
+    {
+      "id": "BoostPad_MegaGlacier_07_WestPass",
+      "position": [
+        -118.0,
+        30.651,
+        -446.0
+      ],
+      "size": [
+        6.6,
+        0.24,
+        9.6
+      ],
+      "yaw_deg": -100.41,
+      "impulse": 25.0
+    }
+  ],
+  "ramps": [
+    {
+      "id": "Ramp_MegaGlacier_01_OlympicSkiKicker",
+      "position": [
+        10.0,
+        63.0,
+        -456.0
+      ],
+      "size": [
+        15.8,
+        7.5,
+        24.0
+      ],
+      "yaw_deg": 180.0,
+      "aim_direction": [
+        0.0,
+        0.38,
+        0.925
+      ],
+      "launch_velocity": 54.0,
+      "notes": "Olympic Alpine Mega Ski-Jump giant launch kicker aimed straight south toward the Floating Sky Citadel & City skyline."
+    },
+    {
+      "id": "Ramp_MegaGlacier_02_ChaletBalconyJump",
+      "position": [
+        -43.093,
+        47.5,
+        -465.697
+      ],
+      "size": [
+        9.2,
+        2.6,
+        12.0
+      ],
+      "yaw_deg": -146.63,
+      "aim_direction": [
+        0.55,
+        0.0,
+        0.835
+      ],
+      "launch_velocity": 28.0,
+      "notes": "Ice-Chalet Mountain Garage scenic terrace jump launching southeast over the Frozen Skating Lake."
+    },
+    {
+      "id": "Ramp_MegaGlacier_03_LakeSouthLeap",
+      "position": [
+        0.0,
+        8.413,
+        -384.0
+      ],
+      "size": [
+        10.5,
+        2.8,
+        13.0
+      ],
+      "yaw_deg": -180.0,
+      "aim_direction": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "launch_velocity": 27.0,
+      "notes": "Frozen Lake south rim jump launching riders south toward the Cavern Overlook & Central City."
+    },
+    {
+      "id": "Ramp_MegaGlacier_04_EastPassVolcanoJump",
+      "position": [
+        152.0,
+        27.878,
+        -456.0
+      ],
+      "size": [
+        10.0,
+        2.8,
+        13.0
+      ],
+      "yaw_deg": -120.67,
+      "aim_direction": [
+        0.86,
+        0.0,
+        0.51
+      ],
+      "launch_velocity": 29.0,
+      "notes": "Ice Crystal Tunnel east exit launch ramp bridging Glacier Valley toward Magma Volcano."
+    }
+  ],
+  "rails": [
+    {
+      "id": "Rail_MegaGlacier_Chairlift",
+      "node": "Rail_MegaGlacier_Chairlift",
+      "name": "Frostpeak Alpine Chairlift Grind Rail",
+      "points": [
+        [
+          -25.0,
+          10.2,
+          -454.0
+        ],
+        [
+          -30.0,
+          22.0,
+          -470.0
+        ],
+        [
+          -31.5,
+          46.8,
+          -488.0
+        ],
+        [
+          -25.0,
+          68.96,
+          -508.0
+        ],
+        [
+          -16.0,
+          86.5,
+          -528.0
+        ],
+        [
+          -7.5,
+          104.5,
+          -546.0
+        ],
+        [
+          1.5,
+          120.9,
+          -562.0
+        ]
+      ],
+      "notes": "Climbs from the Frozen Lake north shore past the Ice-Chalet Garage straight onto the 120m Olympic Ski-Jump Takeoff Deck."
+    },
+    {
+      "id": "Rail_MegaGlacier_GlacierCrest",
+      "node": "Rail_MegaGlacier_GlacierCrest",
+      "name": "Glacier-Crest Crystal Grind Rail",
+      "points": [
+        [
+          64.0,
+          26.608,
+          -448.0
+        ],
+        [
+          74.0,
+          46.061,
+          -468.0
+        ],
+        [
+          82.0,
+          58.147,
+          -490.0
+        ],
+        [
+          88.0,
+          67.114,
+          -514.0
+        ],
+        [
+          88.0,
+          75.117,
+          -536.0
+        ],
+        [
+          68.0,
+          81.215,
+          -540.0
+        ],
+        [
+          46.0,
+          82.568,
+          -534.0
+        ],
+        [
+          24.0,
+          80.365,
+          -522.0
+        ]
+      ],
+      "notes": "Sweeps from above the Ice Crystal Tunnel past the Secret Vault and Star Launch Cannon toward the Olympic Ski-Jump mid-run."
+    }
+  ],
+  "switches": [
+    {
+      "id": "Switch_MegaGlacier_SkiOverdrive",
+      "position": [
+        -20.0,
+        8.275,
+        -455.0
+      ],
+      "radius": 2.2,
+      "notes": "Triggers Frostpeak Ski-Jump Overdrive Gates & boosts summit updraft lift."
+    },
+    {
+      "id": "Switch_MegaGlacier_AuroraBeacon",
+      "position": [
+        18.0,
+        7.626,
+        -392.0
+      ],
+      "radius": 2.2,
+      "notes": "Activates the Frozen Lake Aurora Spire & reveals bonus high-altitude patches."
+    }
+  ],
+  "destructibles": [
+    {
+      "id": "Destructible_MegaGlacier_IceVaultWall",
+      "node": "Destructible_MegaGlacier_IceVaultWall",
+      "kind": "cracked_ice_wall",
+      "position": [
+        67.79,
+        61.1,
+        -481.28
+      ],
+      "size": [
+        10.2,
+        7.8,
+        1.5
+      ],
+      "yaw_deg": 163.74,
+      "hp": 25.0,
+      "rewards": [
+        "solar_box",
+        "all_up"
+      ],
+      "notes": "Glowing fractured glacial-ice wall sealing the Frostpeak Secret Treasure Vault."
+    }
+  ],
+  "item_spawns": [
+    {
+      "id": "PatchSpawn_MegaGlacier_01",
+      "position": [
+        10.0,
+        121.1,
+        -574.0
+      ],
+      "category": "box",
+      "preferred_id": "solar_box",
+      "location": "Olympic Ski-Jump Summit Start House"
+    },
+    {
+      "id": "PatchSpawn_MegaGlacier_02",
+      "position": [
+        10.0,
+        82.531,
+        -520.96
+      ],
+      "category": "patch",
+      "preferred_id": "glide",
+      "location": "Olympic Ski-Jump Mid-Run Gate"
+    },
+    {
+      "id": "PatchSpawn_MegaGlacier_03",
+      "position": [
+        10.0,
+        64.5,
+        -458.0
+      ],
+      "category": "patch",
+      "preferred_id": "top_speed",
+      "location": "Olympic Ski-Jump Launch Kicker Lip"
+    },
+    {
+      "id": "PatchSpawn_MegaGlacier_04",
+      "position": [
+        69.736,
+        58.45,
+        -487.952
+      ],
+      "category": "box",
+      "preferred_id": "solar_box",
+      "location": "Secret Cracked-Ice Vault Jackpot Dais"
+    },
+    {
+      "id": "PatchSpawn_MegaGlacier_05",
+      "position": [
+        71.936,
+        58.45,
+        -487.952
+      ],
+      "category": "patch",
+      "preferred_id": "all_up",
+      "location": "Secret Cracked-Ice Vault Spectrum Crest"
+    },
+    {
+      "id": "PatchSpawn_MegaGlacier_06",
+      "position": [
+        -41.75,
+        46.56,
+        -484.371
+      ],
+      "category": "machine_pad",
+      "preferred_id": "zephyr_wing",
+      "location": "Ice-Chalet Mountain Garage Turntable Bay"
+    },
+    {
+      "id": "PatchSpawn_MegaGlacier_07",
+      "position": [
+        -29.245,
+        47.3,
+        -478.312
+      ],
+      "category": "box",
+      "preferred_id": "cobalt_box",
+      "location": "Ice-Chalet Garage Forecourt"
+    },
+    {
+      "id": "PatchSpawn_MegaGlacier_08",
+      "position": [
+        16.0,
+        8.88,
+        -430.0
+      ],
+      "category": "ability",
+      "preferred_id": "frost_nova",
+      "location": "Frozen Skating Lake East Ice Ring"
+    },
+    {
+      "id": "PatchSpawn_MegaGlacier_09",
+      "position": [
+        -16.0,
+        8.88,
+        -418.0
+      ],
+      "category": "box",
+      "preferred_id": "emerald_box",
+      "location": "Frozen Skating Lake SW Rink"
+    },
+    {
+      "id": "PatchSpawn_MegaGlacier_10",
+      "position": [
+        0.0,
+        20.38,
+        -437.5
+      ],
+      "category": "patch",
+      "preferred_id": "glide",
+      "location": "Frozen Lake Spire Updraft Halo"
+    },
+    {
+      "id": "PatchSpawn_MegaGlacier_11",
+      "position": [
+        96.0,
+        32.786,
+        -448.0
+      ],
+      "category": "box",
+      "preferred_id": "crimson_box",
+      "location": "Ice Crystal Tunnel Mid-Arcade"
+    },
+    {
+      "id": "PatchSpawn_MegaGlacier_12",
+      "position": [
+        134.0,
+        30.919,
+        -458.0
+      ],
+      "category": "ability",
+      "preferred_id": "aegis_orb",
+      "location": "Ice Crystal Tunnel East Arch"
+    },
+    {
+      "id": "PatchSpawn_MegaGlacier_13",
+      "position": [
+        79.5,
+        75.753,
+        -543.0
+      ],
+      "category": "patch",
+      "preferred_id": "boost",
+      "location": "Glacier Star Launch Cannon Bastion"
+    },
+    {
+      "id": "PatchSpawn_MegaGlacier_14",
+      "position": [
+        -22.3,
+        75.322,
+        -514.0
+      ],
+      "category": "patch",
+      "preferred_id": "charge",
+      "location": "Alpine Chairlift Grind Rail Mid-Ascent"
+    },
+    {
+      "id": "PatchSpawn_MegaGlacier_15",
+      "position": [
+        88.0,
+        72.215,
+        -525.0
+      ],
+      "category": "patch",
+      "preferred_id": "offense",
+      "location": "Glacier-Crest Grind Rail Apex"
+    },
+    {
+      "id": "PatchSpawn_MegaGlacier_16",
+      "position": [
+        -108.0,
+        31.939,
+        -445.0
+      ],
+      "category": "ability",
+      "preferred_id": "nitro_cell",
+      "location": "West Forest-Glacier Alpine Pass"
+    }
+  ],
+  "updrafts": [
+    {
+      "id": "Updraft_MegaGlacier_SummitLift",
+      "position": [
+        10.0,
+        83.371,
+        -592.0
+      ],
+      "radius": 11.5,
+      "min_y": 82.37,
+      "max_y": 128.0,
+      "lift_velocity": 29.0,
+      "target_height": 126.0,
+      "notes": "Frostpeak Summit Crystal Updraft lifting riders directly onto the 120m Olympic Ski-Jump Start Deck."
+    },
+    {
+      "id": "Updraft_MegaGlacier_LakeSpire",
+      "position": [
+        0.0,
+        7.88,
+        -430.0
+      ],
+      "radius": 10.5,
+      "min_y": 7.88,
+      "max_y": 48.0,
+      "lift_velocity": 22.0,
+      "target_height": 46.0,
+      "notes": "Frozen Skating Lake central ice-sculpture cryo-thermal column lifting gliders up to the Ice-Chalet terrace."
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "MegaGlacier_OlympicSkiJump",
+      "name": "Olympic Alpine Mega Ski-Jump Takeoff Deck",
+      "position": [
+        10.0,
+        120.0,
+        -568.0
+      ],
+      "kicker_position": [
+        10.0,
+        63.0,
+        -456.0
+      ],
+      "apex_position": [
+        10.0,
+        143.5,
+        -580.5
+      ],
+      "description": "Dramatic 120m Olympic ski-jump tower and cobalt-ice descent deck with 5 glowing blue runway gates launching south toward the Floating Sky Citadel."
+    },
+    {
+      "id": "Garage_MegaGlacier_IceChalet",
+      "name": "Ice-Chalet Mountain Garage",
+      "position": [
+        -45.0,
+        46.2,
+        -490.0
+      ],
+      "description": "Cozy timber-and-crystal A-frame alpine lodge garage with warm glowing windows, sliding hangar doors, twin turntable bays, and heated repair ring."
+    },
+    {
+      "id": "MegaGlacier_FrozenSkatingLake",
+      "name": "Frozen Skating Lake & Central Ice Sculpture Spire",
+      "position": [
+        0.0,
+        7.88,
+        -430.0
+      ],
+      "spire_apex": [
+        0.0,
+        32.78,
+        -430.0
+      ],
+      "radius": 43.0,
+      "description": "Shimmering scalloped alpine skating lake nestled in the glacier basin around a 25m faceted crystal star spire and cryo-updraft."
+    },
+    {
+      "id": "MegaGlacier_IceCrystalTunnel",
+      "name": "Faceted Ice Crystal Tunnel Arches",
+      "position": [
+        95.75,
+        30.518,
+        -445.375
+      ],
+      "entry_position": [
+        46.0,
+        7.603,
+        -425.0
+      ],
+      "exit_position": [
+        150.0,
+        26.728,
+        -456.0
+      ],
+      "description": "Seven curving translucent-look faceted glacial crystal arches spanning the East Glacier highway toward Magma Volcano."
+    },
+    {
+      "id": "MegaGlacier_SecretVaultChamber",
+      "name": "Cracked-Ice Secret Treasure Vault",
+      "position": [
+        67.79,
+        61.1,
+        -481.28
+      ],
+      "treasure_position": [
+        69.736,
+        58.45,
+        -487.952
+      ],
+      "description": "Cliffside crystal treasure alcove sealed by a breakable cracked-ice wall hiding a Solar Strongbox and Spectrum Crest."
+    },
+    {
+      "id": "Cannon_MegaGlacier_FrostPeak",
+      "name": "Glacier Star Launch Cannon",
+      "position": [
+        84.0,
+        75.903,
+        -545.0
+      ],
+      "description": "Elevated octagonal crystal artillery bastion firing riders skyward toward the Floating Sky Citadel."
+    }
+  ]
+}

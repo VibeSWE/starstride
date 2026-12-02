@@ -1,0 +1,945 @@
+{
+  "id": "meadows",
+  "name": "Emerald Meadow Hills & Windmill Farms",
+  "model": "models/mega/meadows.glb",
+  "center": [
+    0.0,
+    22.36,
+    520.0
+  ],
+  "radius": 220.0,
+  "elevation_range": [
+    4.0,
+    62.0
+  ],
+  "garages": [
+    {
+      "id": "meadows_barn_hangar",
+      "name": "Barn-Hangar Secret Country Garage",
+      "biome": "meadows",
+      "position": [
+        55.0,
+        21.26,
+        485.0
+      ],
+      "door_position": [
+        55.0,
+        21.26,
+        467.9
+      ],
+      "size": [
+        26.0,
+        18.4,
+        33.0
+      ],
+      "yaw_deg": 180.0,
+      "turntable_bays": [
+        [
+          55.0,
+          21.87,
+          485.0
+        ],
+        [
+          47.4,
+          21.87,
+          491.5
+        ],
+        [
+          62.6,
+          21.87,
+          491.5
+        ]
+      ],
+      "hayloft_deck": [
+        55.0,
+        30.26,
+        465.5
+      ]
+    }
+  ],
+  "cannons": [
+    {
+      "id": "Cannon_MegaMeadows_Downtown",
+      "name": "Meadows Star Launch Cannon",
+      "position": [
+        0.0,
+        22.93,
+        495.0
+      ],
+      "muzzle_position": [
+        0.0,
+        29.75,
+        489.09
+      ],
+      "target": [
+        0.0,
+        28.0,
+        0.0
+      ],
+      "yaw_deg": 180.0,
+      "pitch_deg": 38.0,
+      "launch_speed": 96.0,
+      "trigger_radius": 5.0
+    }
+  ],
+  "boost_pads": [
+    {
+      "id": "BoostPad_MegaMeadows_WestWindDraft",
+      "position": [
+        -79.48,
+        25.47,
+        562.24
+      ],
+      "size": [
+        7.5,
+        0.22,
+        11.0
+      ],
+      "impulse": 28.0,
+      "yaw_deg": 42.0
+    },
+    {
+      "id": "BoostPad_MegaMeadows_EastWindDraft",
+      "position": [
+        91.48,
+        24.58,
+        539.47
+      ],
+      "size": [
+        7.5,
+        0.22,
+        11.0
+      ],
+      "impulse": 28.0,
+      "yaw_deg": -52.0
+    },
+    {
+      "id": "BoostPad_MegaMeadows_BarnApproach",
+      "position": [
+        55.0,
+        17.01,
+        454.0
+      ],
+      "size": [
+        7.5,
+        0.22,
+        10.5
+      ],
+      "impulse": 26.0,
+      "yaw_deg": 0.0
+    },
+    {
+      "id": "BoostPad_MegaMeadows_ViaductWest",
+      "position": [
+        -59.4,
+        24.49,
+        423.89
+      ],
+      "size": [
+        6.5,
+        0.2,
+        10.0
+      ],
+      "impulse": 28.0,
+      "yaw_deg": 97.46
+    },
+    {
+      "id": "BoostPad_MegaMeadows_ViaductEast",
+      "position": [
+        59.4,
+        24.57,
+        423.89
+      ],
+      "size": [
+        6.5,
+        0.2,
+        10.0
+      ],
+      "impulse": 28.0,
+      "yaw_deg": 262.54
+    },
+    {
+      "id": "BoostPad_MegaMeadows_CliffRunup",
+      "position": [
+        -48.0,
+        27.0,
+        606.0
+      ],
+      "size": [
+        8.5,
+        0.22,
+        11.5
+      ],
+      "impulse": 32.0,
+      "yaw_deg": 0.0
+    }
+  ],
+  "ramps": [
+    {
+      "id": "Ramp_MegaMeadows_BarnTractorRoof",
+      "position": [
+        49.8,
+        33.0,
+        501.62
+      ],
+      "size": [
+        8.6,
+        17.46,
+        32.5
+      ],
+      "launch_velocity": 32.0,
+      "yaw_deg": 180.0
+    },
+    {
+      "id": "Ramp_MegaMeadows_BarnHayLoft",
+      "position": [
+        55.0,
+        30.26,
+        465.5
+      ],
+      "size": [
+        9.8,
+        1.2,
+        4.6
+      ],
+      "launch_velocity": 22.0,
+      "yaw_deg": 180.0
+    },
+    {
+      "id": "Ramp_MegaMeadows_MazeHop",
+      "position": [
+        -58.0,
+        21.01,
+        483.2
+      ],
+      "size": [
+        4.8,
+        2.6,
+        6.4
+      ],
+      "launch_velocity": 19.5,
+      "yaw_deg": 180.0
+    },
+    {
+      "id": "Ramp_MegaMeadows_CoastalCliff",
+      "position": [
+        -48.0,
+        31.65,
+        636.0
+      ],
+      "size": [
+        13.6,
+        9.11,
+        32.0
+      ],
+      "launch_velocity": 36.0,
+      "yaw_deg": 0.0
+    }
+  ],
+  "rails": [
+    {
+      "id": "Rail_MegaMeadows_WestCloverLoop",
+      "points": [
+        [
+          -132.0,
+          17.29,
+          468.0
+        ],
+        [
+          -130.56,
+          19.6,
+          477.67
+        ],
+        [
+          -128.33,
+          22.87,
+          491.44
+        ],
+        [
+          -125.0,
+          25.98,
+          505.0
+        ],
+        [
+          -120.26,
+          28.68,
+          516.93
+        ],
+        [
+          -114.41,
+          31.23,
+          528.63
+        ],
+        [
+          -108.0,
+          33.23,
+          540.0
+        ],
+        [
+          -101.48,
+          34.54,
+          551.11
+        ],
+        [
+          -94.41,
+          35.32,
+          561.89
+        ],
+        [
+          -86.0,
+          35.63,
+          572.0
+        ],
+        [
+          -75.19,
+          35.5,
+          583.26
+        ],
+        [
+          -63.04,
+          34.91,
+          593.85
+        ],
+        [
+          -52.0,
+          33.88,
+          598.0
+        ],
+        [
+          -42.44,
+          32.08,
+          592.07
+        ],
+        [
+          -34.0,
+          29.84,
+          579.7
+        ],
+        [
+          -28.0,
+          28.26,
+          566.0
+        ],
+        [
+          -25.93,
+          28.17,
+          552.15
+        ],
+        [
+          -26.3,
+          28.74,
+          536.96
+        ],
+        [
+          -26.0,
+          28.52,
+          522.0
+        ],
+        [
+          -23.48,
+          26.53,
+          506.3
+        ],
+        [
+          -20.3,
+          23.75,
+          490.81
+        ],
+        [
+          -18.0,
+          21.72,
+          480.0
+        ]
+      ]
+    },
+    {
+      "id": "Rail_MegaMeadows_EastWindmillLoop",
+      "points": [
+        [
+          55.0,
+          26.75,
+          460.0
+        ],
+        [
+          63.52,
+          27.54,
+          462.07
+        ],
+        [
+          75.7,
+          28.69,
+          465.48
+        ],
+        [
+          88.0,
+          30.04,
+          472.0
+        ],
+        [
+          100.81,
+          31.8,
+          483.04
+        ],
+        [
+          113.74,
+          33.77,
+          497.19
+        ],
+        [
+          122.0,
+          35.12,
+          512.0
+        ],
+        [
+          123.85,
+          35.39,
+          527.11
+        ],
+        [
+          121.04,
+          35.04,
+          542.89
+        ],
+        [
+          114.0,
+          34.68,
+          558.0
+        ],
+        [
+          101.78,
+          34.42,
+          572.3
+        ],
+        [
+          85.33,
+          34.14,
+          585.93
+        ],
+        [
+          68.0,
+          34.11,
+          598.0
+        ],
+        [
+          48.44,
+          34.79,
+          610.59
+        ],
+        [
+          28.0,
+          35.72,
+          621.63
+        ],
+        [
+          14.0,
+          35.78,
+          624.0
+        ],
+        [
+          10.3,
+          34.15,
+          612.22
+        ],
+        [
+          13.04,
+          31.64,
+          591.78
+        ],
+        [
+          18.0,
+          29.61,
+          572.0
+        ],
+        [
+          25.41,
+          28.61,
+          554.52
+        ],
+        [
+          35.04,
+          28.09,
+          537.7
+        ],
+        [
+          42.0,
+          27.78,
+          526.0
+        ]
+      ]
+    }
+  ],
+  "switches": [
+    {
+      "id": "Switch_MegaMeadows_BarnDoor",
+      "position": [
+        44.5,
+        17.44,
+        463.0
+      ],
+      "target": "meadows_barn_hangar",
+      "action": "toggle_barn_doors",
+      "radius": 2.4
+    },
+    {
+      "id": "Switch_MegaMeadows_MazeHeart",
+      "position": [
+        -58.0,
+        21.48,
+        490.2
+      ],
+      "target": "Updraft_MegaMeadows_WestWindmill",
+      "action": "supercharge_meadow_updraft",
+      "radius": 2.4
+    },
+    {
+      "id": "Switch_MegaMeadows_WindmillOverdrive",
+      "position": [
+        0.0,
+        24.14,
+        595.0
+      ],
+      "target": "Updraft_MegaMeadows_SouthWindmill",
+      "action": "boost_windmill_drafts",
+      "radius": 2.4
+    }
+  ],
+  "destructibles": [
+    {
+      "id": "Destructible_MegaMeadows_HayBale01",
+      "kind": "hay_bale",
+      "position": [
+        32.0,
+        21.31,
+        488.0
+      ],
+      "radius": 1.6,
+      "hp": 1
+    },
+    {
+      "id": "Destructible_MegaMeadows_HayBale02",
+      "kind": "hay_bale",
+      "position": [
+        78.0,
+        21.16,
+        476.0
+      ],
+      "radius": 1.6,
+      "hp": 1
+    },
+    {
+      "id": "Destructible_MegaMeadows_HayBale03",
+      "kind": "hay_bale",
+      "position": [
+        72.0,
+        24.96,
+        514.0
+      ],
+      "radius": 1.6,
+      "hp": 1
+    },
+    {
+      "id": "Destructible_MegaMeadows_HayBale04",
+      "kind": "hay_bale",
+      "position": [
+        -32.0,
+        24.97,
+        542.0
+      ],
+      "radius": 1.6,
+      "hp": 1
+    },
+    {
+      "id": "Destructible_MegaMeadows_Barrel01",
+      "kind": "apple_barrel",
+      "position": [
+        40.0,
+        17.18,
+        456.0
+      ],
+      "radius": 1.6,
+      "hp": 1
+    },
+    {
+      "id": "Destructible_MegaMeadows_Barrel02",
+      "kind": "apple_barrel",
+      "position": [
+        -84.0,
+        24.9,
+        526.0
+      ],
+      "radius": 1.6,
+      "hp": 1
+    },
+    {
+      "id": "Destructible_MegaMeadows_Barrel03",
+      "kind": "apple_barrel",
+      "position": [
+        96.0,
+        24.72,
+        512.0
+      ],
+      "radius": 1.6,
+      "hp": 1
+    },
+    {
+      "id": "Destructible_MegaMeadows_Crate01",
+      "kind": "farm_crate",
+      "position": [
+        -24.0,
+        17.29,
+        465.0
+      ],
+      "radius": 1.6,
+      "hp": 1
+    },
+    {
+      "id": "Destructible_MegaMeadows_Crate02",
+      "kind": "farm_crate",
+      "position": [
+        18.0,
+        24.02,
+        545.0
+      ],
+      "radius": 1.6,
+      "hp": 1
+    },
+    {
+      "id": "Destructible_MegaMeadows_Crate03",
+      "kind": "farm_crate",
+      "position": [
+        -34.0,
+        27.93,
+        622.0
+      ],
+      "radius": 1.6,
+      "hp": 1
+    }
+  ],
+  "item_spawns": [
+    {
+      "id": "PatchSpawn_MegaMeadows_Windmill_WestBalcony",
+      "position": [
+        -89.49,
+        35.93,
+        540.04
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "PatchSpawn_MegaMeadows_Windmill_EastBalcony",
+      "position": [
+        114.72,
+        36.79,
+        531.04
+      ],
+      "category": "ability"
+    },
+    {
+      "id": "PatchSpawn_MegaMeadows_Windmill_SouthBalcony",
+      "position": [
+        -7.1,
+        37.77,
+        610.0
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "PatchSpawn_MegaMeadows_BarnBay_Center",
+      "position": [
+        55.0,
+        21.97,
+        485.0
+      ],
+      "category": "machine_pad"
+    },
+    {
+      "id": "PatchSpawn_MegaMeadows_BarnBay_West",
+      "position": [
+        47.4,
+        21.97,
+        491.5
+      ],
+      "category": "machine_pad"
+    },
+    {
+      "id": "PatchSpawn_MegaMeadows_BarnBay_East",
+      "position": [
+        62.6,
+        21.97,
+        491.5
+      ],
+      "category": "machine_pad"
+    },
+    {
+      "id": "PatchSpawn_MegaMeadows_BarnHayLoft",
+      "position": [
+        55.0,
+        31.16,
+        468.5
+      ],
+      "category": "ability"
+    },
+    {
+      "id": "PatchSpawn_MegaMeadows_ViaductCrown",
+      "position": [
+        0.0,
+        27.3,
+        420.0
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "PatchSpawn_MegaMeadows_ViaductUnderpass",
+      "position": [
+        0.0,
+        12.0,
+        420.0
+      ],
+      "category": "box"
+    },
+    {
+      "id": "PatchSpawn_MegaMeadows_NorthGateway",
+      "position": [
+        0.0,
+        8.74,
+        382.0
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "PatchSpawn_MegaMeadows_WestCanyonGate",
+      "position": [
+        -152.0,
+        17.18,
+        495.0
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "PatchSpawn_MegaMeadows_EastHarborGate",
+      "position": [
+        152.0,
+        19.72,
+        495.0
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "PatchSpawn_MegaMeadows_MazeCenter",
+      "position": [
+        -58.0,
+        22.43,
+        488.0
+      ],
+      "category": "ability"
+    },
+    {
+      "id": "PatchSpawn_MegaMeadows_MazeLaneW",
+      "position": [
+        -74.0,
+        21.89,
+        488.0
+      ],
+      "category": "box"
+    },
+    {
+      "id": "PatchSpawn_MegaMeadows_MazeLaneE",
+      "position": [
+        -42.0,
+        21.42,
+        488.0
+      ],
+      "category": "box"
+    },
+    {
+      "id": "PatchSpawn_MegaMeadows_CliffLip",
+      "position": [
+        -48.0,
+        37.7,
+        650.5
+      ],
+      "category": "ability"
+    },
+    {
+      "id": "PatchSpawn_MegaMeadows_WestHillTrail",
+      "position": [
+        -62.0,
+        25.98,
+        548.0
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "PatchSpawn_MegaMeadows_EastHillTrail",
+      "position": [
+        82.0,
+        25.43,
+        535.0
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "PatchSpawn_MegaMeadows_SouthRidge",
+      "position": [
+        -22.0,
+        26.88,
+        608.0
+      ],
+      "category": "box"
+    },
+    {
+      "id": "PatchSpawn_MegaMeadows_BarnYard",
+      "position": [
+        36.0,
+        19.27,
+        472.0
+      ],
+      "category": "box"
+    },
+    {
+      "id": "PatchSpawn_MegaMeadows_MeadowCross",
+      "position": [
+        15.0,
+        14.56,
+        448.0
+      ],
+      "category": "patch"
+    }
+  ],
+  "updrafts": [
+    {
+      "id": "Updraft_MegaMeadows_WestWindmill",
+      "position": [
+        -81.48,
+        27.06,
+        560.01
+      ],
+      "radius": 11.5,
+      "height": 34.0,
+      "lift": 20.0
+    },
+    {
+      "id": "Updraft_MegaMeadows_EastWindmill",
+      "position": [
+        93.85,
+        26.33,
+        537.62
+      ],
+      "radius": 11.5,
+      "height": 34.0,
+      "lift": 20.0
+    },
+    {
+      "id": "Updraft_MegaMeadows_SouthWindmill",
+      "position": [
+        0.0,
+        25.75,
+        590.2
+      ],
+      "radius": 11.5,
+      "height": 34.0,
+      "lift": 20.0
+    },
+    {
+      "id": "Updraft_MegaMeadows_CoastalCliff",
+      "position": [
+        -48.0,
+        20.69,
+        668.0
+      ],
+      "radius": 16.0,
+      "height": 52.0,
+      "lift": 24.0
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "west_windmill",
+      "name": "Breeze Crown Hilltop Windmill",
+      "position": [
+        -95.0,
+        23.33,
+        545.0
+      ],
+      "radius": 18.0,
+      "height": 34.0
+    },
+    {
+      "id": "east_windmill",
+      "name": "Sunpetal Hilltop Windmill",
+      "position": [
+        110.0,
+        24.19,
+        525.0
+      ],
+      "radius": 18.0,
+      "height": 36.0
+    },
+    {
+      "id": "south_windmill",
+      "name": "Clover Beacon Coastal Windmill",
+      "position": [
+        0.0,
+        25.17,
+        610.0
+      ],
+      "radius": 18.0,
+      "height": 30.0
+    },
+    {
+      "id": "barn_hangar_garage",
+      "name": "Barn-Hangar Secret Country Garage",
+      "position": [
+        55.0,
+        21.26,
+        485.0
+      ],
+      "radius": 24.0,
+      "height": 24.0
+    },
+    {
+      "id": "pastel_stone_viaduct",
+      "name": "Pastel Stone Seven-Arch Viaduct",
+      "position": [
+        0.0,
+        26.2,
+        420.0
+      ],
+      "radius": 165.0,
+      "height": 27.0
+    },
+    {
+      "id": "hedgerow_maze",
+      "name": "Emerald Topiary Hedgerow Maze",
+      "position": [
+        -58.0,
+        20.93,
+        488.0
+      ],
+      "radius": 24.0,
+      "height": 6.5
+    },
+    {
+      "id": "coastal_cliff_ramp",
+      "name": "Southern Coastal Cliff Mega Launch Ramp",
+      "position": [
+        -48.0,
+        36.2,
+        652.0
+      ],
+      "radius": 22.0,
+      "height": 14.0
+    },
+    {
+      "id": "downtown_star_cannon",
+      "name": "Meadows Downtown Star Launch Cannon",
+      "position": [
+        0.0,
+        21.93,
+        495.0
+      ],
+      "radius": 10.0,
+      "height": 11.0
+    }
+  ]
+}

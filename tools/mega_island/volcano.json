@@ -1,0 +1,849 @@
+{
+  "biome_id": "volcano",
+  "name": "Magma Caldera Volcano",
+  "model": "models/mega/volcano.glb",
+  "center": [
+    440.0,
+    99.5,
+    -360.0
+  ],
+  "radius": 270.0,
+  "summit_height": 145.0,
+  "sky_citadel_target": [
+    0.0,
+    165.0,
+    -90.0
+  ],
+  "garages": [
+    {
+      "id": "Garage_VolcanoForgeHangar",
+      "anchor_key": "volcano_forge_hangar",
+      "name": "Volcanic Forge Blast-Door Hangar",
+      "biome": "volcano",
+      "position": [
+        320.0,
+        53.04,
+        -255.0
+      ],
+      "door_position": [
+        311.788,
+        53.24,
+        -248.456
+      ],
+      "rooftop_position": [
+        320.0,
+        71.64,
+        -255.0
+      ],
+      "yaw_deg": 128.55,
+      "size": [
+        38.0,
+        18.0,
+        28.0
+      ],
+      "turntable_bays": [
+        [
+          323.519,
+          53.64,
+          -257.804
+        ],
+        [
+          330.658,
+          53.64,
+          -250.451
+        ],
+        [
+          317.945,
+          53.64,
+          -266.405
+        ]
+      ],
+      "notes": "Armored obsidian volcanic forge hangar with magma-vented blast doors, forge anvil crane, 3 turntable showcase bays, and rooftop sky-jump pad."
+    }
+  ],
+  "cannons": [
+    {
+      "id": "Cannon_MegaVolcano_StarLauncher",
+      "name": "Volcano Star Launch Cannon",
+      "biome": "volcano",
+      "position": [
+        285.929,
+        52.719,
+        -309.939
+      ],
+      "muzzle_position": [
+        292.955,
+        61.084,
+        -311.726
+      ],
+      "target": [
+        412.0,
+        138.0,
+        -342.0
+      ],
+      "launch_velocity": 72.0,
+      "yaw_deg": -75.73,
+      "pitch_deg": 38.0,
+      "radius": 5.5,
+      "notes": "Gilded obsidian Star Launch Cannon on the West volcanic bastion blasting riders directly into the Caldera Summit & Super-Thermal Updraft."
+    }
+  ],
+  "boost_pads": [
+    {
+      "id": "BoostPad_MegaVolcano_SummitDeck",
+      "position": [
+        390.736,
+        110.581,
+        -329.77
+      ],
+      "size": [
+        8.2,
+        0.24,
+        9.0
+      ],
+      "yaw_deg": 121.53,
+      "impulse": 32.0,
+      "biome": "volcano"
+    },
+    {
+      "id": "BoostPad_MegaVolcano_ForgeRoof",
+      "position": [
+        324.849,
+        71.76,
+        -258.864
+      ],
+      "size": [
+        7.6,
+        0.24,
+        8.5
+      ],
+      "yaw_deg": 128.55,
+      "impulse": 28.0,
+      "biome": "volcano"
+    },
+    {
+      "id": "BoostPad_MegaVolcano_ForgeForecourt",
+      "position": [
+        301.872,
+        53.2,
+        -248.866
+      ],
+      "size": [
+        6.5,
+        0.22,
+        9.0
+      ],
+      "yaw_deg": 128.55,
+      "impulse": 26.0,
+      "biome": "volcano"
+    },
+    {
+      "id": "BoostPad_MegaVolcano_SWApproach",
+      "position": [
+        280.488,
+        29.004,
+        -220.358
+      ],
+      "size": [
+        6.6,
+        0.24,
+        9.4
+      ],
+      "yaw_deg": -48.65,
+      "impulse": 26.0,
+      "biome": "volcano"
+    },
+    {
+      "id": "BoostPad_MegaVolcano_UpperAscent",
+      "position": [
+        361.199,
+        90.732,
+        -298.434
+      ],
+      "size": [
+        6.6,
+        0.24,
+        9.4
+      ],
+      "yaw_deg": -51.52,
+      "impulse": 30.0,
+      "biome": "volcano"
+    },
+    {
+      "id": "BoostPad_MegaVolcano_SouthGate",
+      "position": [
+        421.394,
+        56.275,
+        -182.975
+      ],
+      "size": [
+        6.6,
+        0.24,
+        9.4
+      ],
+      "yaw_deg": 5.77,
+      "impulse": 26.0,
+      "biome": "volcano"
+    }
+  ],
+  "ramps": [
+    {
+      "id": "Ramp_MegaVolcano_SummitSkyJump",
+      "position": [
+        379.911,
+        112.821,
+        -323.127
+      ],
+      "size": [
+        13.5,
+        4.8,
+        16.0
+      ],
+      "yaw_deg": 121.53,
+      "aim_direction": [
+        -0.852,
+        0.28,
+        0.523
+      ],
+      "launch_velocity": 48.0,
+      "biome": "volcano",
+      "notes": "Cantilevered obsidian summit sky-jump deck on the WSW caldera lip aimed straight at Floating Sky Citadel (0, 165, -90)."
+    },
+    {
+      "id": "Ramp_MegaVolcano_ForgeRooftop",
+      "position": [
+        315.699,
+        73.44,
+        -251.572
+      ],
+      "size": [
+        11.0,
+        3.6,
+        12.5
+      ],
+      "yaw_deg": 128.55,
+      "aim_direction": [
+        -0.782,
+        0.25,
+        0.623
+      ],
+      "launch_velocity": 34.0,
+      "biome": "volcano",
+      "notes": "Rooftop jump pad atop the Volcanic Forge Hangar launching riders out over the SW volcanic cliffs."
+    },
+    {
+      "id": "Ramp_MegaVolcano_WestCascadeJump",
+      "position": [
+        286.508,
+        43.759,
+        -381.572
+      ],
+      "size": [
+        11.0,
+        3.6,
+        14.0
+      ],
+      "yaw_deg": 20.42,
+      "aim_direction": [
+        -0.349,
+        0.24,
+        -0.937
+      ],
+      "launch_velocity": 34.0,
+      "biome": "volcano",
+      "notes": "Obsidian canyon ramp launching riders cleanly across the WNW Lava Waterfall gorge toward Frostpeak Glacier."
+    },
+    {
+      "id": "Ramp_MegaVolcano_SouthRidgeLeap",
+      "position": [
+        474.305,
+        64.441,
+        -198.606
+      ],
+      "size": [
+        11.0,
+        3.8,
+        14.0
+      ],
+      "yaw_deg": 121.46,
+      "aim_direction": [
+        -0.853,
+        0.24,
+        0.522
+      ],
+      "launch_velocity": 36.0,
+      "biome": "volcano",
+      "notes": "South volcanic ridge jump pad launching riders over the SSW Magma Chasm toward the Forge Hangar."
+    }
+  ],
+  "rails": [
+    {
+      "id": "Rail_MegaVolcano_CalderaRim",
+      "name": "Magma Caldera Rim Coaster Rail",
+      "biome": "volcano",
+      "closed": false,
+      "points": [
+        [
+          373.05,
+          114.5,
+          -343.307
+        ],
+        [
+          369.318,
+          118.507,
+          -367.741
+        ],
+        [
+          374.769,
+          121.567,
+          -392.523
+        ],
+        [
+          389.241,
+          122.959,
+          -413.959
+        ],
+        [
+          410.891,
+          122.353,
+          -428.578
+        ],
+        [
+          436.446,
+          119.892,
+          -433.996
+        ],
+        [
+          461.918,
+          116.158,
+          -429.516
+        ],
+        [
+          483.532,
+          112.033,
+          -416.222
+        ],
+        [
+          498.515,
+          108.49,
+          -396.564
+        ],
+        [
+          505.493,
+          106.366,
+          -373.623
+        ],
+        [
+          504.396,
+          113.289,
+          -350.376
+        ],
+        [
+          496.039,
+          123.236,
+          -329.256
+        ],
+        [
+          481.66,
+          121.539,
+          -312.076
+        ],
+        [
+          462.646,
+          119.765,
+          -300.227
+        ],
+        [
+          440.568,
+          120.633,
+          -294.892
+        ],
+        [
+          417.395,
+          121.996,
+          -297.04
+        ],
+        [
+          395.648,
+          123.0,
+          -307.143
+        ]
+      ]
+    },
+    {
+      "id": "Rail_MegaVolcano_LavaCascade",
+      "name": "Lava-Cascade Gorge Coaster Rail",
+      "biome": "volcano",
+      "closed": false,
+      "points": [
+        [
+          366.46,
+          98.916,
+          -298.292
+        ],
+        [
+          360.809,
+          85.072,
+          -277.995
+        ],
+        [
+          363.588,
+          66.899,
+          -254.828
+        ],
+        [
+          373.717,
+          53.899,
+          -229.913
+        ],
+        [
+          372.888,
+          39.864,
+          -209.265
+        ],
+        [
+          343.555,
+          30.241,
+          -205.655
+        ],
+        [
+          310.1,
+          33.591,
+          -210.568
+        ],
+        [
+          280.967,
+          33.226,
+          -216.806
+        ],
+        [
+          257.182,
+          28.237,
+          -217.167
+        ]
+      ]
+    }
+  ],
+  "switches": [
+    {
+      "id": "Switch_MegaVolcano_EnergyBridge",
+      "name": "Energy Magma Bridge Switch",
+      "biome": "volcano",
+      "position": [
+        339.578,
+        54.743,
+        -249.25
+      ],
+      "radius": 3.0,
+      "target_id": "Bridge_MegaVolcano_EnergySpan",
+      "bridge_start": [
+        346.861,
+        53.6,
+        -244.982
+      ],
+      "bridge_end": [
+        399.206,
+        53.6,
+        -217.733
+      ],
+      "bridge_center": [
+        373.033,
+        55.4,
+        -231.358
+      ],
+      "bridge_width": 10.5,
+      "bridge_yaw_deg": -117.5,
+      "duration_secs": 25.0,
+      "notes": "Glowing volcanic floor switch on the Forge Hangar chasm lip activating the 59 m Energy Magma Bridge across the SSW Lava Waterfall gorge."
+    }
+  ],
+  "destructibles": [
+    {
+      "id": "Destructible_MegaVolcano_SecretCaveWall",
+      "name": "Cracked-Obsidian Secret Magma Cave Wall",
+      "biome": "volcano",
+      "position": [
+        400.469,
+        63.307,
+        -230.894
+      ],
+      "size": [
+        10.2,
+        8.4,
+        2.5
+      ],
+      "yaw_deg": 112.97,
+      "hp": 100.0,
+      "reward_positions": [
+        [
+          410.689,
+          60.707,
+          -235.226
+        ],
+        [
+          407.65,
+          60.507,
+          -233.938
+        ]
+      ],
+      "notes": "Glowing magma-cracked obsidian wall sealing a hidden volcanic treasure cave behind the East Energy Bridge cliff."
+    }
+  ],
+  "item_spawns": [
+    {
+      "id": "PatchSpawn_MegaVolcano_01",
+      "position": [
+        483.841,
+        118.276,
+        -316.159
+      ],
+      "category": "box",
+      "preferred_id": "solar_box",
+      "location": "SE Caldera Crown Solar Strongbox",
+      "biome": "volcano"
+    },
+    {
+      "id": "PatchSpawn_MegaVolcano_02",
+      "position": [
+        401.213,
+        114.735,
+        -409.645
+      ],
+      "category": "box",
+      "preferred_id": "solar_box",
+      "location": "NW Caldera Crown Solar Strongbox",
+      "biome": "volcano"
+    },
+    {
+      "id": "PatchSpawn_MegaVolcano_03",
+      "position": [
+        498.515,
+        109.59,
+        -396.564
+      ],
+      "category": "patch",
+      "preferred_id": "all_up",
+      "location": "Caldera Rim Coaster Rail Apex",
+      "biome": "volcano"
+    },
+    {
+      "id": "PatchSpawn_MegaVolcano_04",
+      "position": [
+        373.717,
+        54.999,
+        -229.913
+      ],
+      "category": "patch",
+      "preferred_id": "boost",
+      "location": "Lava-Cascade Coaster Rail Chasm Apex",
+      "biome": "volcano"
+    },
+    {
+      "id": "PatchSpawn_MegaVolcano_05",
+      "position": [
+        378.61,
+        109.02,
+        -322.38
+      ],
+      "category": "patch",
+      "preferred_id": "glide",
+      "location": "Summit Sky-Jump Takeoff Deck Approach",
+      "biome": "volcano"
+    },
+    {
+      "id": "PatchSpawn_MegaVolcano_06",
+      "position": [
+        323.519,
+        54.04,
+        -257.804
+      ],
+      "category": "machine_pad",
+      "preferred_id": "wing_star",
+      "location": "Volcanic Forge Hangar Central Showcase Turntable",
+      "biome": "volcano"
+    },
+    {
+      "id": "PatchSpawn_MegaVolcano_07",
+      "position": [
+        320.0,
+        71.64,
+        -255.0
+      ],
+      "category": "ability",
+      "preferred_id": "solar_flare",
+      "location": "Volcanic Forge Hangar Rooftop Pad",
+      "biome": "volcano"
+    },
+    {
+      "id": "PatchSpawn_MegaVolcano_08",
+      "position": [
+        271.459,
+        26.39,
+        -212.454
+      ],
+      "category": "patch",
+      "preferred_id": "top_speed",
+      "location": "Grand SW Obsidian Forge Gate Plaza",
+      "biome": "volcano"
+    },
+    {
+      "id": "PatchSpawn_MegaVolcano_09",
+      "position": [
+        354.895,
+        84.075,
+        -293.509
+      ],
+      "category": "patch",
+      "preferred_id": "charge",
+      "location": "Upper Caldera Forge Gate",
+      "biome": "volcano"
+    },
+    {
+      "id": "PatchSpawn_MegaVolcano_10",
+      "position": [
+        420.349,
+        51.388,
+        -173.03
+      ],
+      "category": "box",
+      "preferred_id": "crimson_box",
+      "location": "South Ridge Obsidian Gate Strongbox",
+      "biome": "volcano"
+    },
+    {
+      "id": "PatchSpawn_MegaVolcano_11",
+      "position": [
+        295.439,
+        53.749,
+        -313.029
+      ],
+      "category": "ability",
+      "preferred_id": "plasma_arc",
+      "location": "Volcano Star Launch Cannon Bastion",
+      "biome": "volcano"
+    },
+    {
+      "id": "PatchSpawn_MegaVolcano_12",
+      "position": [
+        296.962,
+        38.284,
+        -436.054
+      ],
+      "category": "patch",
+      "preferred_id": "offense",
+      "location": "WNW Lava Waterfall Overlook",
+      "biome": "volcano"
+    },
+    {
+      "id": "PatchSpawn_MegaVolcano_SecretBox",
+      "position": [
+        410.689,
+        60.707,
+        -235.226
+      ],
+      "category": "box",
+      "preferred_id": "solar_box",
+      "location": "Secret Magma Cave Treasure Dais",
+      "biome": "volcano"
+    },
+    {
+      "id": "PatchSpawn_MegaVolcano_SecretAllUp",
+      "position": [
+        407.65,
+        60.507,
+        -233.938
+      ],
+      "category": "patch",
+      "preferred_id": "all_up",
+      "location": "Secret Magma Cave Inner Chamber",
+      "biome": "volcano"
+    }
+  ],
+  "updrafts": [
+    {
+      "id": "Updraft_MegaVolcano_SuperThermal",
+      "name": "Colossal Caldera Super-Thermal Updraft Chimney",
+      "biome": "volcano",
+      "position": [
+        440.0,
+        100.0,
+        -360.0
+      ],
+      "radius": 32.0,
+      "min_y": 100.0,
+      "max_y": 220.0,
+      "ring_min_y": 110.0,
+      "ring_max_y": 220.0,
+      "lift_velocity": 38.0,
+      "target_height": 220.0,
+      "notes": "Swirling golden-amber super-thermal updraft chimney blasting gliders from the Molten Caldera Lake up to y=220 m straight toward Floating Sky Citadel."
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "Landmark_MegaVolcano_CalderaLake",
+      "name": "Molten Caldera Lake & Obsidian Crown",
+      "position": [
+        440.0,
+        99.5,
+        -360.0
+      ],
+      "radius": 45.0,
+      "description": "Incandescent molten lava lake ringed by jagged obsidian caldera spires rising to ~145 m."
+    },
+    {
+      "id": "Landmark_MegaVolcano_SuperThermal",
+      "name": "Colossal Super-Thermal Updraft Chimney",
+      "position": [
+        440.0,
+        165.0,
+        -360.0
+      ],
+      "radius": 32.0,
+      "description": "Towering column of swirling golden-amber updraft rings rising from y=110 m to y=220 m."
+    },
+    {
+      "id": "Landmark_MegaVolcano_SummitSkyJump",
+      "name": "Summit Sky-Jump Takeoff Deck",
+      "position": [
+        379.911,
+        112.821,
+        -323.127
+      ],
+      "description": "Cantilevered obsidian takeoff deck perched on the WSW caldera lip aimed directly at Floating Sky Citadel."
+    },
+    {
+      "id": "Landmark_MegaVolcano_ForgeHangar",
+      "name": "Volcanic Forge Blast-Door Hangar",
+      "position": [
+        320.0,
+        53.04,
+        -255.0
+      ],
+      "description": "Armored obsidian fortress garage at (+320, -255) with magma-vented blast doors, forge anvil crane, turntable showcase bays, and rooftop jump pad."
+    },
+    {
+      "id": "Bridge_MegaVolcano_EnergySpan",
+      "name": "Switch-Activated Energy Magma Bridge",
+      "position": [
+        373.033,
+        55.4,
+        -231.358
+      ],
+      "description": "59 m glowing golden-amber energy bridge spanning 18 m above the roaring SSW Magma Chasm Waterfall."
+    },
+    {
+      "id": "Landmark_MegaVolcano_SecretMagmaCave",
+      "name": "Secret Magma Treasure Cave",
+      "position": [
+        410.689,
+        59.107,
+        -235.226
+      ],
+      "description": "Hidden obsidian treasure cavern concealed behind a breakable cracked-obsidian magma wall."
+    },
+    {
+      "id": "Landmark_MegaVolcano_StarCannon",
+      "name": "Volcano Star Launch Cannon",
+      "position": [
+        285.929,
+        51.219,
+        -309.939
+      ],
+      "description": "High-powered volcanic Star Launch Cannon spanning 130 m uphill straight into the Summit Caldera."
+    },
+    {
+      "id": "Landmark_MegaVolcano_SWForgeGate",
+      "name": "Grand SW Obsidian Forge Gate",
+      "position": [
+        271.459,
+        25.19,
+        -212.454
+      ],
+      "yaw_deg": 131.2,
+      "description": "Monumental horned obsidian forge gate arch (22 m span, 22 m tall) framing the volcanic approach."
+    },
+    {
+      "id": "Landmark_MegaVolcano_UpperCalderaGate",
+      "name": "Upper Caldera Forge Gate",
+      "position": [
+        354.895,
+        82.875,
+        -293.509
+      ],
+      "yaw_deg": 128.0,
+      "description": "Monumental horned obsidian forge gate arch (18 m span, 19 m tall) framing the volcanic approach."
+    },
+    {
+      "id": "Landmark_MegaVolcano_SouthHarborGate",
+      "name": "South Ridge Obsidian Gate",
+      "position": [
+        420.349,
+        50.188,
+        -173.03
+      ],
+      "yaw_deg": 174.0,
+      "description": "Monumental horned obsidian forge gate arch (18 m span, 20 m tall) framing the volcanic approach."
+    },
+    {
+      "id": "Landmark_MegaVolcano_LavaWaterfall_SSW",
+      "name": "SSW Magma Chasm Waterfall",
+      "position": [
+        374.274,
+        39.221,
+        -236.387
+      ],
+      "top_position": [
+        409.954,
+        103.701,
+        -303.491
+      ],
+      "bottom_position": [
+        335.777,
+        10.757,
+        -163.986
+      ],
+      "description": "Glowing molten lava waterfall cascading from the caldera rim down the natural 118-deg volcanic gorge."
+    },
+    {
+      "id": "Landmark_MegaVolcano_LavaWaterfall_WNW",
+      "name": "WNW Glacier-Edge Lava Waterfall",
+      "position": [
+        311.262,
+        44.738,
+        -406.857
+      ],
+      "top_position": [
+        379.86,
+        104.794,
+        -381.889
+      ],
+      "bottom_position": [
+        237.026,
+        18.587,
+        -433.876
+      ],
+      "description": "Glowing molten lava waterfall cascading from the caldera rim down the natural 200-deg volcanic gorge."
+    },
+    {
+      "id": "Landmark_MegaVolcano_LavaWaterfall_SE",
+      "name": "SE Caldera Spillway Waterfall",
+      "position": [
+        508.0,
+        67.729,
+        -242.221
+      ],
+      "top_position": [
+        474.0,
+        116.766,
+        -301.11
+      ],
+      "bottom_position": [
+        545.0,
+        24.949,
+        -178.135
+      ],
+      "description": "Glowing molten lava waterfall cascading from the caldera rim down the natural 60-deg volcanic gorge."
+    }
+  ]
+}

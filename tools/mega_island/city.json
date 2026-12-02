@@ -1,0 +1,1638 @@
+{
+  "region": "city",
+  "name": "Sunport Mega-Downtown",
+  "model": "models/mega/city.glb",
+  "coordinate_system": "glTF +Y up, -Z north, +X east, 1 unit = 1 meter",
+  "center": [
+    0.0,
+    3.099,
+    0.0
+  ],
+  "radius": 240.0,
+  "bounds": {
+    "min": [
+      -192.0,
+      -6.21,
+      -190.2
+    ],
+    "max": [
+      207.5,
+      145.48,
+      208.741
+    ]
+  },
+  "mesh_stats": {
+    "triangles": 22444,
+    "file_bytes": 763788,
+    "meshes": 16,
+    "nodes": 49,
+    "materials": 34
+  },
+  "garages": [
+    {
+      "id": "city_turntable_garage",
+      "name": "4-Story Grand Central Turntable Garage",
+      "node": "MegaCity_GrandCentralTurntableGarage",
+      "biome": "city",
+      "position": [
+        125.0,
+        4.046,
+        82.0
+      ],
+      "decks": [
+        4.046,
+        14.046,
+        24.046,
+        34.046
+      ],
+      "entry_bay": {
+        "position": [
+          97.6,
+          6.546,
+          82.0
+        ],
+        "size": [
+          3.8,
+          6.0,
+          13.5
+        ],
+        "facing_yaw_deg": 90.0
+      },
+      "repair_bay": {
+        "position": [
+          115.5,
+          4.296,
+          91.5
+        ],
+        "radius": 6.2
+      },
+      "turntable_pads": [
+        {
+          "id": "turntable_garage_deck0",
+          "deck": 0,
+          "position": [
+            132.5,
+            4.496,
+            78.0
+          ],
+          "radius": 7.4,
+          "rotation_speed_deg_s": 24.0
+        },
+        {
+          "id": "turntable_garage_deck1",
+          "deck": 1,
+          "position": [
+            125.0,
+            14.496,
+            82.0
+          ],
+          "radius": 7.4,
+          "rotation_speed_deg_s": -24.0
+        },
+        {
+          "id": "turntable_garage_deck2",
+          "deck": 2,
+          "position": [
+            125.0,
+            24.496,
+            82.0
+          ],
+          "radius": 7.4,
+          "rotation_speed_deg_s": 24.0
+        },
+        {
+          "id": "turntable_garage_deck3",
+          "deck": 3,
+          "position": [
+            125.0,
+            34.496,
+            82.0
+          ],
+          "radius": 6.8,
+          "rotation_speed_deg_s": -24.0
+        }
+      ],
+      "rooftop_ski_jump": {
+        "position": [
+          146.835,
+          47.546,
+          101.836
+        ],
+        "yaw_deg": -132.254,
+        "direction": [
+          0.592,
+          0.6,
+          0.538
+        ],
+        "launch_velocity": 46.0,
+        "target_biome": "harbor"
+      }
+    }
+  ],
+  "cannons": [
+    {
+      "id": "cannon_megacity_sky_citadel",
+      "node": "Cannon_MegaCity_NorthStarLaunch",
+      "name": "Downtown Star Launch Cannon",
+      "position": [
+        0.0,
+        7.387,
+        -110.0
+      ],
+      "muzzle": [
+        0.0,
+        19.8,
+        -108.588
+      ],
+      "target": [
+        0.0,
+        170.0,
+        -90.0
+      ],
+      "aim_direction": [
+        0.0,
+        0.992,
+        0.123
+      ],
+      "launch_velocity": 86.0,
+      "trigger_radius": 5.5
+    }
+  ],
+  "boost_pads": [
+    {
+      "id": "boostpad_megacity_botanical_runway",
+      "node": "BoostPad_MegaCity_BotanicalRunway",
+      "position": [
+        -113.5,
+        4.44,
+        -88.5
+      ],
+      "size": [
+        8.0,
+        0.22,
+        11.0
+      ],
+      "impulse": 28.0,
+      "yaw_deg": -135.0,
+      "direction": [
+        0.707,
+        0.0,
+        0.707
+      ]
+    },
+    {
+      "id": "boostpad_megacity_garage_entry",
+      "node": "BoostPad_MegaCity_GarageEntry",
+      "position": [
+        92.1,
+        3.946,
+        82.0
+      ],
+      "size": [
+        9.0,
+        0.22,
+        6.5
+      ],
+      "impulse": 24.0,
+      "yaw_deg": -90.0,
+      "direction": [
+        1.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "boostpad_megacity_garage_skirunway",
+      "node": "BoostPad_MegaCity_GarageSkiRunway",
+      "position": [
+        126.48,
+        34.196,
+        83.345
+      ],
+      "size": [
+        8.5,
+        0.22,
+        11.0
+      ],
+      "impulse": 34.0,
+      "yaw_deg": -132.254,
+      "direction": [
+        0.74,
+        0.0,
+        0.672
+      ]
+    },
+    {
+      "id": "boostpad_megacity_northblvd_outer",
+      "node": "BoostPad_MegaCity_NorthBlvd_Outer",
+      "position": [
+        0.0,
+        5.694,
+        -152.0
+      ],
+      "size": [
+        7.6,
+        0.26,
+        11.2
+      ],
+      "impulse": 28.0,
+      "yaw_deg": 0.0,
+      "direction": [
+        -0.0,
+        0.0,
+        -1.0
+      ]
+    },
+    {
+      "id": "boostpad_megacity_northblvd_inner",
+      "node": "BoostPad_MegaCity_NorthBlvd_Inner",
+      "position": [
+        0.0,
+        3.659,
+        -72.0
+      ],
+      "size": [
+        7.6,
+        0.26,
+        11.2
+      ],
+      "impulse": 26.0,
+      "yaw_deg": 0.0,
+      "direction": [
+        -0.0,
+        0.0,
+        -1.0
+      ]
+    },
+    {
+      "id": "boostpad_megacity_southblvd_inner",
+      "node": "BoostPad_MegaCity_SouthBlvd_Inner",
+      "position": [
+        0.0,
+        3.522,
+        78.0
+      ],
+      "size": [
+        7.6,
+        0.26,
+        11.2
+      ],
+      "impulse": 26.0,
+      "yaw_deg": 180.0,
+      "direction": [
+        -0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "id": "boostpad_megacity_southblvd_outer",
+      "node": "BoostPad_MegaCity_SouthBlvd_Outer",
+      "position": [
+        0.0,
+        6.391,
+        156.0
+      ],
+      "size": [
+        7.6,
+        0.26,
+        11.2
+      ],
+      "impulse": 28.0,
+      "yaw_deg": 180.0,
+      "direction": [
+        -0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "id": "boostpad_megacity_eastblvd_inner",
+      "node": "BoostPad_MegaCity_EastBlvd_Inner",
+      "position": [
+        76.0,
+        2.895,
+        0.0
+      ],
+      "size": [
+        7.6,
+        0.26,
+        11.2
+      ],
+      "impulse": 26.0,
+      "yaw_deg": -90.0,
+      "direction": [
+        1.0,
+        0.0,
+        -0.0
+      ]
+    },
+    {
+      "id": "boostpad_megacity_eastblvd_outer",
+      "node": "BoostPad_MegaCity_EastBlvd_Outer",
+      "position": [
+        156.0,
+        4.048,
+        0.0
+      ],
+      "size": [
+        7.6,
+        0.26,
+        11.2
+      ],
+      "impulse": 28.0,
+      "yaw_deg": -90.0,
+      "direction": [
+        1.0,
+        0.0,
+        -0.0
+      ]
+    },
+    {
+      "id": "boostpad_megacity_westblvd_inner",
+      "node": "BoostPad_MegaCity_WestBlvd_Inner",
+      "position": [
+        -76.0,
+        2.799,
+        0.0
+      ],
+      "size": [
+        7.6,
+        0.26,
+        11.2
+      ],
+      "impulse": 26.0,
+      "yaw_deg": 90.0,
+      "direction": [
+        -1.0,
+        0.0,
+        -0.0
+      ]
+    },
+    {
+      "id": "boostpad_megacity_westblvd_outer",
+      "node": "BoostPad_MegaCity_WestBlvd_Outer",
+      "position": [
+        -156.0,
+        3.63,
+        0.0
+      ],
+      "size": [
+        7.6,
+        0.26,
+        11.2
+      ],
+      "impulse": 28.0,
+      "yaw_deg": 90.0,
+      "direction": [
+        -1.0,
+        0.0,
+        -0.0
+      ]
+    },
+    {
+      "id": "boostpad_megacity_plaza_starring",
+      "node": "BoostPad_MegaCity_Plaza_StarRing",
+      "position": [
+        36.0,
+        4.453,
+        0.0
+      ],
+      "size": [
+        7.6,
+        0.26,
+        11.2
+      ],
+      "impulse": 25.0,
+      "yaw_deg": 0.0,
+      "direction": [
+        -0.0,
+        0.0,
+        -1.0
+      ]
+    }
+  ],
+  "ramps": [
+    {
+      "id": "ramp_megacity_botanical_launch",
+      "node": "Ramp_MegaCity_BotanicalLaunch",
+      "position": [
+        -102.0,
+        8.25,
+        -77.0
+      ],
+      "size": [
+        11.0,
+        7.8,
+        18.5
+      ],
+      "launch_velocity": 36.0,
+      "yaw_deg": -135.0,
+      "direction": [
+        0.509,
+        0.69,
+        0.509
+      ]
+    },
+    {
+      "id": "ramp_megacity_garage_skijump",
+      "node": "Ramp_MegaCity_GarageSkiJump",
+      "position": [
+        137.953,
+        40.796,
+        93.767
+      ],
+      "size": [
+        13.5,
+        13.5,
+        28.0
+      ],
+      "launch_velocity": 46.0,
+      "yaw_deg": -132.254,
+      "direction": [
+        0.592,
+        0.6,
+        0.538
+      ]
+    },
+    {
+      "id": "ramp_megacity_garage_skyjump",
+      "node": "Ramp_MegaCity_GarageSkyJump",
+      "position": [
+        114.418,
+        37.146,
+        67.439
+      ],
+      "size": [
+        9.5,
+        6.2,
+        14.0
+      ],
+      "launch_velocity": 34.0,
+      "yaw_deg": 36.008,
+      "direction": [
+        -0.459,
+        0.62,
+        -0.631
+      ]
+    },
+    {
+      "id": "ramp_megacity_northboulevardjump",
+      "node": "Ramp_MegaCity_NorthBoulevardJump",
+      "position": [
+        -16.0,
+        6.932,
+        -130.0
+      ],
+      "size": [
+        8.5,
+        4.2,
+        14.0
+      ],
+      "launch_velocity": 26.0,
+      "yaw_deg": 0.0,
+      "direction": [
+        -0.0,
+        0.53,
+        -0.85
+      ]
+    },
+    {
+      "id": "ramp_megacity_southboulevardjump",
+      "node": "Ramp_MegaCity_SouthBoulevardJump",
+      "position": [
+        16.0,
+        6.918,
+        122.0
+      ],
+      "size": [
+        8.5,
+        4.2,
+        14.0
+      ],
+      "launch_velocity": 26.0,
+      "yaw_deg": 180.0,
+      "direction": [
+        -0.0,
+        0.53,
+        0.85
+      ]
+    },
+    {
+      "id": "ramp_megacity_eastrailapproach",
+      "node": "Ramp_MegaCity_EastRailApproach",
+      "position": [
+        92.0,
+        5.07,
+        -18.0
+      ],
+      "size": [
+        8.5,
+        4.8,
+        15.0
+      ],
+      "launch_velocity": 28.0,
+      "yaw_deg": -90.0,
+      "direction": [
+        0.85,
+        0.53,
+        -0.0
+      ]
+    },
+    {
+      "id": "ramp_megacity_westrailapproach",
+      "node": "Ramp_MegaCity_WestRailApproach",
+      "position": [
+        -92.0,
+        5.09,
+        18.0
+      ],
+      "size": [
+        8.5,
+        4.8,
+        15.0
+      ],
+      "launch_velocity": 28.0,
+      "yaw_deg": 90.0,
+      "direction": [
+        -0.85,
+        0.53,
+        -0.0
+      ]
+    },
+    {
+      "id": "ramp_megacity_ne_skywaylaunch",
+      "node": "Ramp_MegaCity_NE_SkywayLaunch",
+      "position": [
+        106.0,
+        7.574,
+        -94.0
+      ],
+      "size": [
+        9.0,
+        5.2,
+        16.0
+      ],
+      "launch_velocity": 30.0,
+      "yaw_deg": -45.0,
+      "direction": [
+        0.601,
+        0.53,
+        -0.601
+      ]
+    },
+    {
+      "id": "ramp_megacity_sw_plazaleap",
+      "node": "Ramp_MegaCity_SW_PlazaLeap",
+      "position": [
+        -98.0,
+        6.667,
+        98.0
+      ],
+      "size": [
+        9.0,
+        5.2,
+        16.0
+      ],
+      "launch_velocity": 30.0,
+      "yaw_deg": 135.0,
+      "direction": [
+        -0.601,
+        0.53,
+        0.601
+      ]
+    }
+  ],
+  "rails": [
+    {
+      "id": "rail_megacity_lower_loop",
+      "node": "Rail_MegaCity_LowerLoop",
+      "name": "Sunport Inner Plaza Neon Monorail",
+      "tier": 1,
+      "closed": true,
+      "grind_speed": 36.0,
+      "points": [
+        [
+          72.5,
+          20.801,
+          0.0
+        ],
+        [
+          68.296,
+          22.401,
+          15.588
+        ],
+        [
+          58.161,
+          23.228,
+          28.009
+        ],
+        [
+          47.022,
+          23.119,
+          37.499
+        ],
+        [
+          37.499,
+          22.095,
+          47.022
+        ],
+        [
+          28.009,
+          20.464,
+          58.161
+        ],
+        [
+          15.588,
+          18.598,
+          68.296
+        ],
+        [
+          0.0,
+          16.495,
+          72.5
+        ],
+        [
+          -15.588,
+          14.762,
+          68.296
+        ],
+        [
+          -28.009,
+          13.803,
+          58.161
+        ],
+        [
+          -37.499,
+          13.881,
+          47.022
+        ],
+        [
+          -47.022,
+          14.905,
+          37.499
+        ],
+        [
+          -58.161,
+          16.641,
+          28.009
+        ],
+        [
+          -68.296,
+          18.746,
+          15.588
+        ],
+        [
+          -72.5,
+          20.801,
+          0.0
+        ],
+        [
+          -68.296,
+          22.401,
+          -15.588
+        ],
+        [
+          -58.161,
+          23.228,
+          -28.009
+        ],
+        [
+          -47.022,
+          23.119,
+          -37.499
+        ],
+        [
+          -37.499,
+          22.095,
+          -47.022
+        ],
+        [
+          -28.009,
+          20.465,
+          -58.161
+        ],
+        [
+          -15.588,
+          18.56,
+          -68.296
+        ],
+        [
+          -0.0,
+          16.616,
+          -72.5
+        ],
+        [
+          15.588,
+          15.081,
+          -68.296
+        ],
+        [
+          28.009,
+          14.056,
+          -58.161
+        ],
+        [
+          37.499,
+          13.982,
+          -47.022
+        ],
+        [
+          47.022,
+          14.917,
+          -37.499
+        ],
+        [
+          58.161,
+          16.641,
+          -28.009
+        ],
+        [
+          68.296,
+          18.746,
+          -15.588
+        ]
+      ]
+    },
+    {
+      "id": "rail_megacity_upper_skyline",
+      "node": "Rail_MegaCity_UpperSkyline",
+      "name": "Sunport High-Altitude Skyline Express Rail",
+      "tier": 2,
+      "closed": true,
+      "grind_speed": 44.0,
+      "points": [
+        [
+          141.769,
+          49.934,
+          0.0
+        ],
+        [
+          148.105,
+          51.055,
+          29.46
+        ],
+        [
+          147.11,
+          51.465,
+          60.935
+        ],
+        [
+          136.086,
+          50.435,
+          90.93
+        ],
+        [
+          115.136,
+          48.594,
+          115.136
+        ],
+        [
+          87.217,
+          44.874,
+          130.529
+        ],
+        [
+          56.682,
+          41.657,
+          136.842
+        ],
+        [
+          27.158,
+          40.05,
+          136.533
+        ],
+        [
+          0.0,
+          37.024,
+          133.263
+        ],
+        [
+          -25.808,
+          35.068,
+          129.743
+        ],
+        [
+          -52.276,
+          34.004,
+          126.206
+        ],
+        [
+          -80.427,
+          35.158,
+          120.367
+        ],
+        [
+          -108.905,
+          37.515,
+          108.905
+        ],
+        [
+          -134.065,
+          40.199,
+          89.579
+        ],
+        [
+          -151.516,
+          43.611,
+          62.76
+        ],
+        [
+          -158.267,
+          46.969,
+          31.481
+        ],
+        [
+          -154.231,
+          49.646,
+          0.0
+        ],
+        [
+          -142.207,
+          51.055,
+          -28.287
+        ],
+        [
+          -126.358,
+          51.465,
+          -52.339
+        ],
+        [
+          -110.029,
+          50.435,
+          -73.519
+        ],
+        [
+          -94.168,
+          48.12,
+          -94.168
+        ],
+        [
+          -77.232,
+          45.824,
+          -115.586
+        ],
+        [
+          -56.592,
+          43.425,
+          -136.626
+        ],
+        [
+          -30.589,
+          40.669,
+          -153.779
+        ],
+        [
+          -0.0,
+          37.457,
+          -162.737
+        ],
+        [
+          31.939,
+          36.864,
+          -160.569
+        ],
+        [
+          60.998,
+          36.379,
+          -147.263
+        ],
+        [
+          84.022,
+          36.619,
+          -125.748
+        ],
+        [
+          100.399,
+          37.979,
+          -100.399
+        ],
+        [
+          112.05,
+          40.361,
+          -74.87
+        ],
+        [
+          121.952,
+          43.358,
+          -50.514
+        ],
+        [
+          132.045,
+          46.6,
+          -26.265
+        ]
+      ]
+    }
+  ],
+  "switches": [
+    {
+      "id": "switch_megacity_hardlight_bridge",
+      "node": "Switch_MegaCity_HardLightBridge",
+      "target_node": "HardLightBridge_MegaCity_SpireLink",
+      "name": "Starlight Spire Hard-Light Rooftop Bridge Switch",
+      "position": [
+        64.994,
+        44.163,
+        -59.994
+      ],
+      "trigger_radius": 4.2,
+      "action": "toggle_hard_light_bridge",
+      "bridge_start": [
+        61.173,
+        43.663,
+        -56.467
+      ],
+      "bridge_end": [
+        11.169,
+        43.663,
+        -10.31
+      ],
+      "duration_sec": 35.0
+    }
+  ],
+  "destructibles": [
+    {
+      "id": "destructible_megacity_starcrate_plazane",
+      "node": "Destructible_MegaCity_StarCrate_PlazaNE",
+      "kind": "star_crate",
+      "position": [
+        20.0,
+        5.813,
+        -20.0
+      ],
+      "radius": 3.2,
+      "hp": 35.0,
+      "drop_table": "city_stat_patches"
+    },
+    {
+      "id": "destructible_megacity_starcrate_plazanw",
+      "node": "Destructible_MegaCity_StarCrate_PlazaNW",
+      "kind": "star_crate",
+      "position": [
+        -20.0,
+        5.813,
+        -20.0
+      ],
+      "radius": 3.2,
+      "hp": 35.0,
+      "drop_table": "city_stat_patches"
+    },
+    {
+      "id": "destructible_megacity_starcrate_plazase",
+      "node": "Destructible_MegaCity_StarCrate_PlazaSE",
+      "kind": "star_crate",
+      "position": [
+        20.0,
+        5.813,
+        20.0
+      ],
+      "radius": 3.2,
+      "hp": 35.0,
+      "drop_table": "city_stat_patches"
+    },
+    {
+      "id": "destructible_megacity_starcrate_plazasw",
+      "node": "Destructible_MegaCity_StarCrate_PlazaSW",
+      "kind": "star_crate",
+      "position": [
+        -20.0,
+        5.813,
+        20.0
+      ],
+      "radius": 3.2,
+      "hp": 35.0,
+      "drop_table": "city_stat_patches"
+    },
+    {
+      "id": "destructible_megacity_crystalpillar_northe",
+      "node": "Destructible_MegaCity_CrystalPillar_NorthE",
+      "kind": "neon_pillar",
+      "position": [
+        24.0,
+        5.452,
+        -95.0
+      ],
+      "radius": 2.8,
+      "hp": 55.0,
+      "drop_table": "city_stat_patches"
+    },
+    {
+      "id": "destructible_megacity_crystalpillar_northw",
+      "node": "Destructible_MegaCity_CrystalPillar_NorthW",
+      "kind": "neon_pillar",
+      "position": [
+        -24.0,
+        5.179,
+        -95.0
+      ],
+      "radius": 2.8,
+      "hp": 55.0,
+      "drop_table": "city_stat_patches"
+    },
+    {
+      "id": "destructible_megacity_glasskiosk_southe",
+      "node": "Destructible_MegaCity_GlassKiosk_SouthE",
+      "kind": "glass_kiosk",
+      "position": [
+        26.0,
+        5.285,
+        98.0
+      ],
+      "radius": 4.2,
+      "hp": 45.0,
+      "drop_table": "city_stat_patches"
+    },
+    {
+      "id": "destructible_megacity_glasskiosk_southw",
+      "node": "Destructible_MegaCity_GlassKiosk_SouthW",
+      "kind": "glass_kiosk",
+      "position": [
+        -26.0,
+        5.15,
+        98.0
+      ],
+      "radius": 4.2,
+      "hp": 45.0,
+      "drop_table": "city_stat_patches"
+    },
+    {
+      "id": "destructible_megacity_starcrate_eastblvd",
+      "node": "Destructible_MegaCity_StarCrate_EastBlvd",
+      "kind": "star_crate",
+      "position": [
+        116.0,
+        4.425,
+        -18.0
+      ],
+      "radius": 3.2,
+      "hp": 35.0,
+      "drop_table": "city_stat_patches"
+    },
+    {
+      "id": "destructible_megacity_starcrate_westblvd",
+      "node": "Destructible_MegaCity_StarCrate_WestBlvd",
+      "kind": "star_crate",
+      "position": [
+        -122.0,
+        4.439,
+        18.0
+      ],
+      "radius": 3.2,
+      "hp": 35.0,
+      "drop_table": "city_stat_patches"
+    },
+    {
+      "id": "destructible_megacity_crystalpillar_domese",
+      "node": "Destructible_MegaCity_CrystalPillar_DomeSE",
+      "kind": "neon_pillar",
+      "position": [
+        -72.0,
+        4.035,
+        -46.0
+      ],
+      "radius": 2.8,
+      "hp": 55.0,
+      "drop_table": "city_stat_patches"
+    },
+    {
+      "id": "destructible_megacity_starcrate_garageplaza",
+      "node": "Destructible_MegaCity_StarCrate_GaragePlaza",
+      "kind": "star_crate",
+      "position": [
+        78.0,
+        4.387,
+        68.0
+      ],
+      "radius": 3.2,
+      "hp": 35.0,
+      "drop_table": "city_stat_patches"
+    }
+  ],
+  "item_spawns": [
+    {
+      "id": "machine_spawn_garage_deck0",
+      "node": "MachineSpawn_MegaCity_GarageDeck0",
+      "position": [
+        132.5,
+        4.896,
+        78.0
+      ],
+      "category": "machine"
+    },
+    {
+      "id": "machine_spawn_garage_deck1",
+      "node": "MachineSpawn_MegaCity_GarageDeck1",
+      "position": [
+        125.0,
+        14.896,
+        82.0
+      ],
+      "category": "machine"
+    },
+    {
+      "id": "machine_spawn_garage_deck2",
+      "node": "MachineSpawn_MegaCity_GarageDeck2",
+      "position": [
+        125.0,
+        24.896,
+        82.0
+      ],
+      "category": "machine"
+    },
+    {
+      "id": "machine_spawn_garage_deck3",
+      "node": "MachineSpawn_MegaCity_GarageDeck3",
+      "position": [
+        125.0,
+        34.896,
+        82.0
+      ],
+      "category": "machine"
+    },
+    {
+      "id": "itemspawn_megacity_t01roof",
+      "node": "ItemSpawn_MegaCity_T01Roof",
+      "position": [
+        88.88,
+        85.838,
+        -72.0
+      ],
+      "category": "ability"
+    },
+    {
+      "id": "itemspawn_megacity_t03roof",
+      "node": "ItemSpawn_MegaCity_T03Roof",
+      "position": [
+        57.414,
+        67.801,
+        -137.98
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "itemspawn_megacity_t05roof",
+      "node": "ItemSpawn_MegaCity_T05Roof",
+      "position": [
+        -69.491,
+        79.156,
+        -166.673
+      ],
+      "category": "ability"
+    },
+    {
+      "id": "itemspawn_megacity_t07roof",
+      "node": "ItemSpawn_MegaCity_T07Roof",
+      "position": [
+        -137.15,
+        81.138,
+        -155.157
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "itemspawn_megacity_t09roof",
+      "node": "ItemSpawn_MegaCity_T09Roof",
+      "position": [
+        -149.731,
+        65.546,
+        75.773
+      ],
+      "category": "ability"
+    },
+    {
+      "id": "itemspawn_megacity_t11roof",
+      "node": "ItemSpawn_MegaCity_T11Roof",
+      "position": [
+        -161.247,
+        55.09,
+        138.005
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "itemspawn_megacity_t13roof",
+      "node": "ItemSpawn_MegaCity_T13Roof",
+      "position": [
+        200.928,
+        36.457,
+        36.323
+      ],
+      "category": "ability"
+    },
+    {
+      "id": "itemspawn_megacity_skybridge1",
+      "node": "ItemSpawn_MegaCity_SkyBridge1",
+      "position": [
+        109.807,
+        48.5,
+        -67.03
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "itemspawn_megacity_skybridge2",
+      "node": "ItemSpawn_MegaCity_SkyBridge2",
+      "position": [
+        104.416,
+        50.5,
+        -145.041
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "itemspawn_megacity_skybridge3",
+      "node": "ItemSpawn_MegaCity_SkyBridge3",
+      "position": [
+        0.194,
+        52.5,
+        -152.984
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "itemspawn_megacity_skybridge4",
+      "node": "ItemSpawn_MegaCity_SkyBridge4",
+      "position": [
+        -104.805,
+        54.5,
+        -155.014
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "itemspawn_megacity_skybridge5",
+      "node": "ItemSpawn_MegaCity_SkyBridge5",
+      "position": [
+        -110.808,
+        48.5,
+        70.031
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "itemspawn_megacity_skybridge6",
+      "node": "ItemSpawn_MegaCity_SkyBridge6",
+      "position": [
+        -3.611,
+        52.5,
+        151.975
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "itemspawn_megacity_spire_obsdeck1",
+      "node": "ItemSpawn_MegaCity_Spire_ObsDeck1",
+      "position": [
+        12.0,
+        44.963,
+        0.0
+      ],
+      "category": "legendary_part"
+    },
+    {
+      "id": "itemspawn_megacity_spire_obsdeck2",
+      "node": "ItemSpawn_MegaCity_Spire_ObsDeck2",
+      "position": [
+        -10.0,
+        82.963,
+        0.0
+      ],
+      "category": "legendary_part"
+    },
+    {
+      "id": "itemspawn_megacity_spire_obsdeck3",
+      "node": "ItemSpawn_MegaCity_Spire_ObsDeck3",
+      "position": [
+        0.0,
+        118.963,
+        7.5
+      ],
+      "category": "legendary_part"
+    },
+    {
+      "id": "itemspawn_megacity_plaza_canaleast",
+      "node": "ItemSpawn_MegaCity_Plaza_CanalEast",
+      "position": [
+        36.5,
+        4.563,
+        -12.0
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "itemspawn_megacity_plaza_canalwest",
+      "node": "ItemSpawn_MegaCity_Plaza_CanalWest",
+      "position": [
+        -36.5,
+        4.563,
+        12.0
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "itemspawn_megacity_plaza_canalnorth",
+      "node": "ItemSpawn_MegaCity_Plaza_CanalNorth",
+      "position": [
+        12.0,
+        4.563,
+        -36.5
+      ],
+      "category": "ability"
+    },
+    {
+      "id": "itemspawn_megacity_plaza_canalsouth",
+      "node": "ItemSpawn_MegaCity_Plaza_CanalSouth",
+      "position": [
+        -12.0,
+        4.563,
+        36.5
+      ],
+      "category": "ability"
+    },
+    {
+      "id": "itemspawn_megacity_northblvd_mid",
+      "node": "ItemSpawn_MegaCity_NorthBlvd_Mid",
+      "position": [
+        0.0,
+        6.114,
+        -135.0
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "itemspawn_megacity_southblvd_mid",
+      "node": "ItemSpawn_MegaCity_SouthBlvd_Mid",
+      "position": [
+        0.0,
+        6.581,
+        135.0
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "itemspawn_megacity_eastblvd_mid",
+      "node": "ItemSpawn_MegaCity_EastBlvd_Mid",
+      "position": [
+        135.0,
+        4.665,
+        0.0
+      ],
+      "category": "ability"
+    },
+    {
+      "id": "itemspawn_megacity_westblvd_mid",
+      "node": "ItemSpawn_MegaCity_WestBlvd_Mid",
+      "position": [
+        -135.0,
+        4.377,
+        0.0
+      ],
+      "category": "ability"
+    },
+    {
+      "id": "itemspawn_megacity_dome_gardenn",
+      "node": "ItemSpawn_MegaCity_Dome_GardenN",
+      "position": [
+        -105.0,
+        5.4,
+        -104.0
+      ],
+      "category": "patch"
+    },
+    {
+      "id": "itemspawn_megacity_dome_gardens",
+      "node": "ItemSpawn_MegaCity_Dome_GardenS",
+      "position": [
+        -105.0,
+        5.4,
+        -56.0
+      ],
+      "category": "ability"
+    },
+    {
+      "id": "itemspawn_megacity_dome_launchapex",
+      "node": "ItemSpawn_MegaCity_Dome_LaunchApex",
+      "position": [
+        -96.0,
+        14.2,
+        -71.0
+      ],
+      "category": "legendary_part"
+    },
+    {
+      "id": "itemspawn_megacity_garage_repairbay",
+      "node": "ItemSpawn_MegaCity_Garage_RepairBay",
+      "position": [
+        115.5,
+        5.4,
+        91.5
+      ],
+      "category": "ability"
+    }
+  ],
+  "updrafts": [
+    {
+      "id": "updraft_megacity_botanical_oculus",
+      "name": "Botanical Coliseum Oculus Thermal",
+      "position": [
+        -97.0,
+        8.7,
+        -72.0
+      ],
+      "radius": 9.5,
+      "height": 68.0,
+      "lift": 34.0
+    },
+    {
+      "id": "updraft_megacity_spire_north",
+      "name": "Starlight Spire North Sky Lift",
+      "position": [
+        0.0,
+        4.163,
+        -46.0
+      ],
+      "radius": 7.5,
+      "height": 88.0,
+      "lift": 36.0
+    },
+    {
+      "id": "updraft_megacity_spire_south",
+      "name": "Starlight Spire South Sky Lift",
+      "position": [
+        0.0,
+        4.163,
+        46.0
+      ],
+      "radius": 7.5,
+      "height": 84.0,
+      "lift": 34.0
+    },
+    {
+      "id": "updraft_megacity_garage_court",
+      "name": "Turntable Garage Courtyard Lift",
+      "position": [
+        84.0,
+        3.792,
+        82.0
+      ],
+      "radius": 6.5,
+      "height": 48.0,
+      "lift": 30.0
+    },
+    {
+      "id": "updraft_megacity_west_plaza",
+      "name": "West Boulevard Monorail Thermal",
+      "position": [
+        -122.0,
+        3.265,
+        0.0
+      ],
+      "radius": 6.8,
+      "height": 52.0,
+      "lift": 30.0
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "starlight_spire",
+      "name": "Grand Central Star Plaza & 140m Starlight Spire",
+      "position": [
+        0.0,
+        4.763,
+        0.0
+      ],
+      "bounds_min": [
+        -56.0,
+        -0.852,
+        -56.0
+      ],
+      "bounds_max": [
+        56.0,
+        144.763,
+        56.0
+      ],
+      "description": "Concentric marble terraces, glowing turquoise canal rings, and a 140m fluted spire with 3 observation decks, floating golden halo rings, and aerodynamic fins."
+    },
+    {
+      "id": "botanical_glass_coliseum",
+      "name": "Grand Botanical Glass Coliseum Dome",
+      "position": [
+        -105.0,
+        4.2,
+        -80.0
+      ],
+      "bounds_min": [
+        -147.0,
+        -6.21,
+        -122.0
+      ],
+      "bounds_max": [
+        -63.0,
+        38.9,
+        -38.0
+      ],
+      "description": "Sunlit botanical glass coliseum with golden structural ribs, open sky-glass oculus, lush planters, and an interior arcade launch jump."
+    },
+    {
+      "id": "city_turntable_garage",
+      "name": "4-Story Grand Central Turntable Garage",
+      "position": [
+        125.0,
+        4.046,
+        82.0
+      ],
+      "bounds_min": [
+        87.0,
+        -1.149,
+        44.0
+      ],
+      "bounds_max": [
+        163.0,
+        48.546,
+        120.0
+      ],
+      "description": "4-story open showroom garage with sweeping exterior spiral ramp, rolling glowing blast-door entry bay, 4 circular rotating turntable machine pads, green repair bay ring, and rooftop Mega Ski-Jump aimed toward Harbor Bay."
+    },
+    {
+      "id": "mega_downtown_skyline",
+      "name": "Sunport Pastel Skyscraper Ring & Sky-Bridges",
+      "position": [
+        0.0,
+        48.0,
+        0.0
+      ],
+      "bounds_min": [
+        -210.0,
+        0.0,
+        -210.0
+      ],
+      "bounds_max": [
+        210.0,
+        106.0,
+        210.0
+      ],
+      "description": "14 rounded pastel Kirby skyscrapers (38..94 m) with recessed glowing neon window rings, domed roofs, and 6 elevated rooftop sky-bridges."
+    },
+    {
+      "id": "megacity_dual_monorail",
+      "name": "Dual-Tier Elevated Neon City Monorails",
+      "position": [
+        0.0,
+        32.0,
+        0.0
+      ],
+      "bounds_min": [
+        -166.0,
+        0.0,
+        -166.0
+      ],
+      "bounds_max": [
+        166.0,
+        56.0,
+        166.0
+      ],
+      "description": "Two stacked closed glowing neon monorail grind loops (Lower Plaza Loop at y=15..24 m and Upper Skyline Express at y=34..52 m)."
+    },
+    {
+      "id": "north_star_cannon",
+      "name": "Downtown Star Launch Cannon",
+      "position": [
+        0.0,
+        5.187,
+        -110.0
+      ],
+      "bounds_min": [
+        -16.0,
+        0.632,
+        -130.0
+      ],
+      "bounds_max": [
+        16.0,
+        21.187,
+        -90.0
+      ],
+      "description": "North plaza marble terrace with a golden-cobalt Kirby Star Launch Cannon aimed directly up at the Floating Sky Citadel."
+    },
+    {
+      "id": "hardlight_rooftop_bridge",
+      "name": "Switch-Activated Hard-Light Rooftop Bridge",
+      "position": [
+        36.171,
+        43.663,
+        -33.389
+      ],
+      "bounds_min": [
+        6.169,
+        42.663,
+        -61.467
+      ],
+      "bounds_max": [
+        66.173,
+        46.663,
+        -5.31
+      ],
+      "description": "Translucent cyan-gold hard-light sky-bridge activated by a glowing floor switch linking Cobalt Prism Tower directly to the Starlight Spire's Observation Deck 1."
+    }
+  ]
+}

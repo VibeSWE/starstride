@@ -1,0 +1,681 @@
+{
+  "region_id": "forest",
+  "name": "Whisperwood Ancient Forest",
+  "quadrant": "NW",
+  "model": "models/mega/forest.glb",
+  "center": [
+    -420.0,
+    0.0,
+    -340.0
+  ],
+  "radius": 260.0,
+  "stats": {
+    "tree_count": 104,
+    "tree_species": {
+      "emerald": 47,
+      "pine": 30,
+      "blossom": 27
+    },
+    "boulder_count": 34,
+    "toadstool_count": 18
+  },
+  "garages": [
+    {
+      "id": "forest_root_vault",
+      "name": "World Tree Root-Vault Secret Garage",
+      "biome": "forest",
+      "position": [
+        -445.0,
+        46.17,
+        -370.0
+      ],
+      "turntable_radius": 9.4,
+      "portal_count": 6,
+      "portal_width_m": 22.0,
+      "yaw_deg": 60.0
+    }
+  ],
+  "cannons": [
+    {
+      "id": "Cannon_MegaForest_RuinsSkyLaunch",
+      "name": "Forest Ruins Sky-Citadel Star Cannon",
+      "destination": "sky_citadel",
+      "position": [
+        -295.0,
+        7.01,
+        -196.0
+      ],
+      "muzzle": [
+        -289.96,
+        12.8,
+        -194.19
+      ],
+      "target": [
+        0.0,
+        175.0,
+        -90.0
+      ],
+      "yaw_deg": 70.2,
+      "pitch_deg": 38.0,
+      "launch_speed": 96.0
+    },
+    {
+      "id": "Cannon_MegaForest_GlacierLaunch",
+      "name": "Whisperwood Highland Glacier Star Cannon",
+      "destination": "glacier",
+      "position": [
+        -292.0,
+        40.11,
+        -482.0
+      ],
+      "muzzle": [
+        -286.34,
+        45.31,
+        -483.12
+      ],
+      "target": [
+        0.0,
+        105.0,
+        -540.0
+      ],
+      "yaw_deg": 101.2,
+      "pitch_deg": 32.0,
+      "launch_speed": 96.0
+    }
+  ],
+  "boost_pads": [
+    {
+      "id": "BoostPad_MegaForest_WorldTreeSE",
+      "position": [
+        -414.0,
+        41.76,
+        -352.0
+      ],
+      "size": [
+        7.5,
+        0.3,
+        10.5
+      ],
+      "yaw_deg": 120.0,
+      "impulse": 28.0
+    },
+    {
+      "id": "BoostPad_MegaForest_WorldTreeNW",
+      "position": [
+        -476.0,
+        44.4,
+        -388.0
+      ],
+      "size": [
+        7.5,
+        0.3,
+        10.5
+      ],
+      "yaw_deg": -60.0,
+      "impulse": 28.0
+    },
+    {
+      "id": "BoostPad_MegaForest_UpperBridge",
+      "position": [
+        -288.0,
+        10.81,
+        -240.0
+      ],
+      "size": [
+        6.8,
+        0.3,
+        9.5
+      ],
+      "yaw_deg": -38.3,
+      "impulse": 26.0
+    },
+    {
+      "id": "BoostPad_MegaForest_LowerBridge",
+      "position": [
+        -222.0,
+        8.6,
+        -179.0
+      ],
+      "size": [
+        6.8,
+        0.3,
+        9.5
+      ],
+      "yaw_deg": -47.2,
+      "impulse": 26.0
+    },
+    {
+      "id": "BoostPad_MegaForest_RuinsEntry",
+      "position": [
+        -274.0,
+        5.37,
+        -195.0
+      ],
+      "size": [
+        7.2,
+        0.3,
+        10.0
+      ],
+      "yaw_deg": -64.0,
+      "impulse": 26.0
+    },
+    {
+      "id": "BoostPad_MegaForest_GlacierPass",
+      "position": [
+        -345.0,
+        39.38,
+        -455.0
+      ],
+      "size": [
+        7.2,
+        0.3,
+        10.0
+      ],
+      "yaw_deg": 62.0,
+      "impulse": 28.0
+    }
+  ],
+  "ramps": [
+    {
+      "id": "Ramp_MegaForest_SWCanopyLog",
+      "position": [
+        -542.0,
+        37.14,
+        -238.0
+      ],
+      "size": [
+        9.0,
+        3.8,
+        15.0
+      ],
+      "yaw_deg": 165.0,
+      "launch_velocity": 32.0
+    },
+    {
+      "id": "Ramp_MegaForest_EastBoughLog",
+      "position": [
+        -406.0,
+        43.7,
+        -402.0
+      ],
+      "size": [
+        9.0,
+        4.0,
+        15.0
+      ],
+      "yaw_deg": 154.0,
+      "launch_velocity": 30.0
+    },
+    {
+      "id": "Ramp_MegaForest_WaterfallBankLog",
+      "position": [
+        -328.0,
+        3.66,
+        -242.0
+      ],
+      "size": [
+        8.5,
+        3.2,
+        13.5
+      ],
+      "yaw_deg": 42.0,
+      "launch_velocity": 28.0
+    },
+    {
+      "id": "Ramp_MegaForest_RuinsSouthLog",
+      "position": [
+        -312.0,
+        4.68,
+        -182.0
+      ],
+      "size": [
+        9.0,
+        3.0,
+        14.0
+      ],
+      "yaw_deg": -18.0,
+      "launch_velocity": 27.0
+    }
+  ],
+  "rails": [
+    {
+      "id": "Rail_MegaForest_CanopyLoop",
+      "points": [
+        [
+          -535.0,
+          44.0,
+          -255.0
+        ],
+        [
+          -522.0,
+          56.0,
+          -305.0
+        ],
+        [
+          -506.0,
+          66.0,
+          -358.0
+        ],
+        [
+          -486.0,
+          72.0,
+          -412.0
+        ],
+        [
+          -438.0,
+          70.0,
+          -448.0
+        ],
+        [
+          -382.0,
+          62.0,
+          -458.0
+        ],
+        [
+          -328.0,
+          49.0,
+          -452.0
+        ]
+      ]
+    },
+    {
+      "id": "Rail_MegaForest_WaterfallGlide",
+      "points": [
+        [
+          -398.0,
+          52.0,
+          -384.0
+        ],
+        [
+          -382.0,
+          51.0,
+          -352.0
+        ],
+        [
+          -360.0,
+          46.5,
+          -322.0
+        ],
+        [
+          -336.0,
+          38.0,
+          -290.0
+        ],
+        [
+          -312.0,
+          27.0,
+          -262.0
+        ],
+        [
+          -294.0,
+          18.0,
+          -238.0
+        ],
+        [
+          -300.0,
+          11.0,
+          -214.0
+        ]
+      ]
+    }
+  ],
+  "switches": [
+    {
+      "id": "Switch_MegaForest_RuinsRune",
+      "name": "Ancient Ruins Runic Switch",
+      "position": [
+        -310.0,
+        6.21,
+        -215.0
+      ],
+      "radius": 2.6,
+      "effect": "activates_ruins_updraft_and_vault_beacon"
+    }
+  ],
+  "destructibles": [
+    {
+      "id": "Destructible_MegaForest_SecretVaultWall",
+      "name": "Cracked-Moss Secret Vault Wall",
+      "position": [
+        -339.0,
+        7.76,
+        -212.0
+      ],
+      "size": [
+        1.8,
+        6.8,
+        8.4
+      ],
+      "hp": 60,
+      "rewards": "3 rare jackpot boxes inside hidden ruins vault chamber"
+    }
+  ],
+  "item_spawns": [
+    {
+      "id": "Item_MegaForest_VaultJackpot_1",
+      "position": [
+        -345.0,
+        5.56,
+        -214.2
+      ],
+      "category": "jackpot_box",
+      "label": "Hidden Ruins Vault Jackpot Left"
+    },
+    {
+      "id": "Item_MegaForest_VaultJackpot_2",
+      "position": [
+        -347.5,
+        5.56,
+        -212.0
+      ],
+      "category": "jackpot_box",
+      "label": "Hidden Ruins Vault Jackpot Center"
+    },
+    {
+      "id": "Item_MegaForest_VaultJackpot_3",
+      "position": [
+        -345.0,
+        5.56,
+        -209.8
+      ],
+      "category": "jackpot_box",
+      "label": "Hidden Ruins Vault Jackpot Right"
+    },
+    {
+      "id": "Item_MegaForest_WorldTree_NPortal",
+      "position": [
+        -445.0,
+        46.34,
+        -396.0
+      ],
+      "category": "stat_box",
+      "label": "World Tree North Root Portal"
+    },
+    {
+      "id": "Item_MegaForest_WorldTree_SPortal",
+      "position": [
+        -445.0,
+        45.44,
+        -344.0
+      ],
+      "category": "stat_box",
+      "label": "World Tree South Root Portal"
+    },
+    {
+      "id": "Item_MegaForest_WorldTree_EPortal",
+      "position": [
+        -419.0,
+        44.6,
+        -370.0
+      ],
+      "category": "stat_box",
+      "label": "World Tree East Root Portal"
+    },
+    {
+      "id": "Item_MegaForest_WorldTree_WPortal",
+      "position": [
+        -471.0,
+        46.08,
+        -370.0
+      ],
+      "category": "stat_box",
+      "label": "World Tree West Root Portal"
+    },
+    {
+      "id": "Item_MegaForest_AqueductTop_Mid",
+      "position": [
+        -358.0,
+        37.6,
+        -304.5
+      ],
+      "category": "rare_box",
+      "label": "Mossy Aqueduct Water Channel"
+    },
+    {
+      "id": "Item_MegaForest_WaterfallPool",
+      "position": [
+        -319.0,
+        0.7,
+        -252.0
+      ],
+      "category": "stat_box",
+      "label": "Cascading Waterfall Plunge Pool"
+    },
+    {
+      "id": "Item_MegaForest_Ruins_North",
+      "position": [
+        -305.0,
+        4.36,
+        -226.0
+      ],
+      "category": "stat_box",
+      "label": "Ruins Amphitheater North"
+    },
+    {
+      "id": "Item_MegaForest_Ruins_South",
+      "position": [
+        -316.0,
+        5.58,
+        -204.0
+      ],
+      "category": "stat_box",
+      "label": "Ruins Amphitheater South"
+    },
+    {
+      "id": "Item_MegaForest_SWMushroomGlade_1",
+      "position": [
+        -526.0,
+        40.75,
+        -258.0
+      ],
+      "category": "stat_box",
+      "label": "SW Giant Mushroom Glade"
+    },
+    {
+      "id": "Item_MegaForest_SWMushroomGlade_2",
+      "position": [
+        -518.0,
+        42.53,
+        -276.0
+      ],
+      "category": "rare_box",
+      "label": "SW Toadstool Ring Stash"
+    },
+    {
+      "id": "Item_MegaForest_NEHighland_1",
+      "position": [
+        -306.0,
+        39.87,
+        -470.0
+      ],
+      "category": "stat_box",
+      "label": "NE Highland Pine Overlook"
+    },
+    {
+      "id": "Item_MegaForest_NEHighland_2",
+      "position": [
+        -338.0,
+        39.51,
+        -440.0
+      ],
+      "category": "stat_box",
+      "label": "NE Canopy Rail Landing"
+    },
+    {
+      "id": "Item_MegaForest_NWBlossomGrove",
+      "position": [
+        -498.0,
+        40.84,
+        -412.0
+      ],
+      "category": "stat_box",
+      "label": "NW Cherry Blossom Grove"
+    },
+    {
+      "id": "Item_MegaForest_RiverBank_SE",
+      "position": [
+        -248.0,
+        3.29,
+        -182.0
+      ],
+      "category": "stat_box",
+      "label": "Lower Lantern Bridge Bank"
+    }
+  ],
+  "updrafts": [
+    {
+      "id": "Updraft_MegaForest_WorldTreeSpirit",
+      "position": [
+        -445.0,
+        46.45,
+        -370.0
+      ],
+      "radius": 8.0,
+      "height": 108.0,
+      "lift_velocity": 34.0,
+      "description": "Spirit updraft shaft climbing straight through the 110 m hollow World Tree canopy."
+    },
+    {
+      "id": "ToadstoolPad_MegaForest_WaterfallBounce",
+      "position": [
+        -332.0,
+        10.85,
+        -258.0
+      ],
+      "radius": 5.2,
+      "height": 18.0,
+      "lift_velocity": 36.0,
+      "kind": "toadstool_jump_pad"
+    },
+    {
+      "id": "ToadstoolPad_MegaForest_WorldTreeSouth",
+      "position": [
+        -454.0,
+        48.6,
+        -304.0
+      ],
+      "radius": 5.4,
+      "height": 18.0,
+      "lift_velocity": 34.0,
+      "kind": "toadstool_jump_pad"
+    },
+    {
+      "id": "ToadstoolPad_MegaForest_WorldTreeNorth",
+      "position": [
+        -436.0,
+        50.05,
+        -432.0
+      ],
+      "radius": 5.2,
+      "height": 18.0,
+      "lift_velocity": 34.0,
+      "kind": "toadstool_jump_pad"
+    },
+    {
+      "id": "ToadstoolPad_MegaForest_SWMushroomGlade",
+      "position": [
+        -524.0,
+        49.53,
+        -268.0
+      ],
+      "radius": 5.6,
+      "height": 18.0,
+      "lift_velocity": 36.0,
+      "kind": "toadstool_jump_pad"
+    },
+    {
+      "id": "ToadstoolPad_MegaForest_RuinsOverlook",
+      "position": [
+        -342.0,
+        13.2,
+        -184.0
+      ],
+      "radius": 4.8,
+      "height": 18.0,
+      "lift_velocity": 32.0,
+      "kind": "toadstool_jump_pad"
+    },
+    {
+      "id": "ToadstoolPad_MegaForest_NEHighlandSpring",
+      "position": [
+        -324.0,
+        45.74,
+        -432.0
+      ],
+      "radius": 5.0,
+      "height": 18.0,
+      "lift_velocity": 34.0,
+      "kind": "toadstool_jump_pad"
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "colossal_world_tree",
+      "name": "Whisperwood Colossal World Tree",
+      "position": [
+        -445.0,
+        45.45,
+        -370.0
+      ],
+      "radius": 52.0,
+      "height": 110.0,
+      "description": "110 m colossal ancient tree with 6 monumental 22 m wide buttress root tunnels, tiered emerald and cherry-blossom canopy, hanging golden lanterns, Root-Vault Secret Garage, and a central spirit updraft chimney."
+    },
+    {
+      "id": "mossy_stone_aqueduct",
+      "name": "Whisperwood Multi-Arch Mossy Aqueduct & Waterfall",
+      "position": [
+        -358.0,
+        36.6,
+        -304.5
+      ],
+      "radius": 58.0,
+      "height": 36.0,
+      "description": "5-arch mossy stone aqueduct carrying turquoise water off the NW highland bluff into a 35 m cascading waterfall and woodland river plunge pool."
+    },
+    {
+      "id": "timber_lantern_bridge_upper",
+      "name": "Upper Timber Lantern Bridge",
+      "position": [
+        -288.0,
+        10.81,
+        -240.0
+      ],
+      "radius": 24.0,
+      "description": "Curved timber lantern bridge linking the Ruins Amphitheater across the turquoise river."
+    },
+    {
+      "id": "timber_lantern_bridge_lower",
+      "name": "Lower Timber Lantern Bridge",
+      "position": [
+        -222.0,
+        8.6,
+        -179.0
+      ],
+      "radius": 24.0,
+      "description": "Curved timber lantern bridge welcoming gliders from City Downtown into Whisperwood."
+    },
+    {
+      "id": "sunlit_ruins_amphitheater",
+      "name": "Ancient Sunlit Stone Ruins Amphitheater",
+      "position": [
+        -310.0,
+        4.66,
+        -215.0
+      ],
+      "radius": 32.0,
+      "description": "Stepped mossy stone amphitheater with weathered columns, glowing central runic switch, breakable cracked-moss secret vault wall, and Sky-Citadel Star Launch Cannon."
+    },
+    {
+      "id": "canopy_vine_coaster_rails",
+      "name": "Canopy Vine-Coaster Grind Rails",
+      "position": [
+        -420.0,
+        58.0,
+        -370.0
+      ],
+      "radius": 140.0,
+      "description": "Two sweeping elevated glowing vine-coaster grind rails weaving between forest boughs and over the waterfall."
+    }
+  ]
+}
