@@ -1,0 +1,23 @@
+{
+  "tracks": [
+    {
+      "id": "sky_meadow",
+      "name": "Sky Meadow Circuit",
+      "model": "models/tracks/sky_meadow.glb",
+      "sky_color": [0.46, 0.74, 0.98],
+      "ground_color": [0.24, 0.66, 0.42],
+      "track_color": [0.87, 0.84, 0.76],
+      "spawn": [0.0, 1.5, 42.0],
+      "spawn_yaw_deg": 0.0,
+      "boost_pads": [
+        { "position": [0.0, 0.08, 12.0], "size": [6.0, 0.16, 8.0], "impulse": 22.0 },
+        { "position": [42.0, 0.08, -18.0], "size": [6.0, 0.16, 8.0], "impulse": 24.0 },
+        { "position": [-42.0, 0.08, 10.0], "size": [6.0, 0.16, 8.0], "impulse": 22.0 }
+      ],
+      "ramps": [
+        { "position": [0.0, 1.2, -32.0], "size": [10.0, 2.4, 14.0], "launch_velocity": 17.0 },
+        { "position": [42.0, 1.4, 16.0], "size": [10.0, 2.8, 14.0], "launch_velocity": 19.0 }
+      ]
+    }
+  ]
+}

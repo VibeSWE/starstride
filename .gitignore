@@ -1,0 +1,23 @@
+# Rust / Cargo
+/target
+**/*.rs.bk
+
+# Trunk / WASM build output
+/dist
+/pkg
+
+# Local secrets & environment files (never commit)
+.env
+.env.*
+*.key
+*.pem
+*.secret
+secrets/
+
+# Editor / OS clutter
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
