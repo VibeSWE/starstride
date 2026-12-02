@@ -89,6 +89,7 @@
       #status:empty { display: none; }
       #loading { text-align: center; padding: 1rem; }
       #loading.failed .spinner { display: none; }
+      #message { max-width: 60ch; overflow-wrap: anywhere; }
 
       @media (prefers-reduced-motion: reduce) {
         .spinner { animation: none; }
@@ -107,7 +108,7 @@
       <div id="loading" role="status">
         <div class="wordmark">STARSTRIDE</div>
         <div class="spinner"></div>
-        <div id="message">Loading Starstride WebAssembly...</div>
+        <div id="message">Downloading WebAssembly engine...</div>
       </div>
       <canvas id="starstride-canvas" tabindex="0" aria-label="Starstride game"></canvas>
       <button id="fullscreen" class="pill" type="button" aria-pressed="false">⛶ Fullscreen</button>
@@ -125,22 +126,61 @@
         statusTimer = setTimeout(() => { status.textContent = ""; }, 2600);
       }
 
+      const message = document.querySelector("#message");
+      let observer;
+      let frame;
+      function stopWatchingCanvas() {
+        observer?.disconnect();
+        cancelAnimationFrame(frame);
+      }
+      function fail(messageText) {
+        if (loading.classList.contains("failed")) return;
+        stopWatchingCanvas();
+        loading.classList.remove("hidden");
+        loading.removeAttribute("aria-hidden");
+        loading.classList.add("failed");
+        message.textContent = messageText;
+      }
+      window.addEventListener("error", (event) => {
+        if (event instanceof ErrorEvent) {
+          fail(`Starstride stopped: ${event.error?.message || event.message || "Unexpected error."}`);
+        } else if (event.target.matches?.('script, link[rel="modulepreload"], link[type="application/wasm"]')) {
+          fail("Starstride could not load its engine. Check your connection and reload.");
+        }
+      }, true);
+      window.addEventListener("unhandledrejection", ({ reason }) => {
+        fail(`Starstride stopped: ${reason?.message || reason || "Engine initialization failed."}`);
+      });
+
+      function initializing() {
+        if (!loading.classList.contains("failed")) message.textContent = "Initializing WebGL2 renderer...";
+      }
+      document.addEventListener("load", (event) => {
+        if (event.target.matches?.('link[rel="preload"][type="application/wasm"]')) initializing();
+      }, true);
+      window.addEventListener("TrunkApplicationStarted", initializing, { once: true });
+
+      function checkCanvas() {
+        if (canvas.hasAttribute("width") || canvas.width !== 300 || canvas.height !== 150) {
+          stopWatchingCanvas();
+          loading.classList.add("hidden");
+          loading.setAttribute("aria-hidden", "true");
+          canvas.focus({ preventScroll: true });
+          return true;
+        }
+        return false;
+      }
+      function pollCanvas() {
+        if (!checkCanvas()) frame = requestAnimationFrame(pollCanvas);
+      }
       const probe = document.createElement("canvas").getContext("webgl2");
       if (probe) {
         probe.getExtension("WEBGL_lose_context")?.loseContext();
-        const observer = new MutationObserver(() => {
-          if (canvas.width && canvas.height) {
-            loading.classList.add("hidden");
-            loading.setAttribute("aria-hidden", "true");
-            canvas.focus({ preventScroll: true });
-            observer.disconnect();
-          }
-        });
-        observer.observe(canvas, { attributes: true, attributeFilter: ["width", "height"] });
+        observer = new MutationObserver(checkCanvas);
+        observer.observe(canvas, { attributes: true, attributeFilter: ["width", "height", "style"] });
+        pollCanvas();
       } else {
-        loading.classList.add("failed");
-        document.querySelector("#message").textContent =
-          "Starstride needs WebGL2. Enable graphics acceleration or try a browser that supports WebGL2.";
+        fail("Starstride needs WebGL2. Enable graphics acceleration or try a browser that supports WebGL2.");
       }
 
       // Capture all engine AudioContexts so suspended contexts resume on any user gesture.

@@ -1,3 +1,4 @@
+use bevy::core_pipeline::tonemapping::Tonemapping;
 use bevy::ecs::query::QueryData;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
@@ -255,6 +256,10 @@ fn spawn_player_and_camera(mut commands: Commands, game_data: Res<GameData>) {
             FollowCamera,
             EnhancedCameraState::new(),
             Camera3d::default(),
+            // Bevy's default (TonyMcMapface) needs the `tonemapping_luts` feature,
+            // which is disabled to keep the WASM small. This LUT-free curve (same
+            // author) gives a near-identical neutral look.
+            Tonemapping::SomewhatBoringDisplayTransform,
             Projection::Perspective(PerspectiveProjection {
                 far: 2200.0,
                 ..default()

@@ -473,14 +473,25 @@ fn update_bottom_left_speedometer(
             Without<AltitudeReadoutText>,
         ),
     >,
-    mut seg_q: Query<(&SpeedSegment, &mut BackgroundColor), Without<ChargeBarFill>>,
+    mut seg_q: Query<
+        (&SpeedSegment, &mut BackgroundColor),
+        (Without<ChargeBarFill>, Without<GlideBarFill>),
+    >,
     mut charge_q: Query<
         (&mut Node, &mut BackgroundColor),
-        (With<ChargeBarFill>, Without<GlideBarFill>),
+        (
+            With<ChargeBarFill>,
+            Without<GlideBarFill>,
+            Without<SpeedSegment>,
+        ),
     >,
     mut glide_bar_q: Query<
         (&mut Node, &mut BackgroundColor),
-        (With<GlideBarFill>, Without<ChargeBarFill>),
+        (
+            With<GlideBarFill>,
+            Without<ChargeBarFill>,
+            Without<SpeedSegment>,
+        ),
     >,
     mut last_badge: Local<&'static str>,
 ) {

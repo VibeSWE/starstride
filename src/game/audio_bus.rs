@@ -1,7 +1,11 @@
 //! Zero-stutter, WASM-safe audio bus.
 //!
-//! * Every [`AudioCue`] is loaded once at `Startup` into [`PreloadedAudioBank`],
-//!   so the first play of a cue never waits on a browser fetch/decode.
+//! * Loading is staged so the main menu does not compete with 35 parallel
+//!   browser fetches: `Startup` loads only [`STARTUP_CUES`] (the countdown
+//!   beeps), and the remaining gameplay cues load once, the first time the
+//!   race enters `Countdown` or `Playing`, before they can be triggered.
+//!   A cue requested before its handle exists is loaded lazily and skipped for
+//!   that frame instead of playing late.
 //! * [`AudioPlaybackLimiter`] is pure, deterministic and heap-free except for its
 //!   small output `Vec`: same-frame dedup (u64 bitmask), landing-thud
 //!   suppression, per-cue cooldowns and a per-frame voice cap.
@@ -13,6 +17,7 @@
 use bevy::audio::Volume;
 use bevy::prelude::*;
 
+use crate::game::app_state::AppState;
 use crate::game::schedule::StarstrideSet;
 use crate::mechanics::juice::{AudioCue, AudioCueQueue};
 
@@ -61,26 +66,71 @@ impl AudioBusConfig {
     }
 }
 
-/// Handles for every cue, indexed by [`AudioCue::index`].
-#[derive(Resource)]
+/// Cues that can play before gameplay starts (the `3, 2, 1` beeps and `GO!`,
+/// see [`crate::game::app_state::countdown_audio_cue`]). Only these are
+/// fetched at `Startup`; the main menu itself is silent.
+pub const STARTUP_CUES: [AudioCue; 2] = [AudioCue::SwitchChime, AudioCue::LapChime];
+
+/// Lazily populated handles, indexed by [`AudioCue::index`].
+#[derive(Resource, Debug, Clone)]
 pub struct PreloadedAudioBank {
-    pub handles: Vec<Handle<AudioSource>>,
+    pub handles: Vec<Option<Handle<AudioSource>>>,
+    /// Set once every gameplay cue has been requested.
+    pub gameplay_loaded: bool,
+}
+
+impl Default for PreloadedAudioBank {
+    fn default() -> Self {
+        Self {
+            handles: vec![None; AUDIO_CUE_COUNT],
+            gameplay_loaded: false,
+        }
+    }
 }
 
 impl PreloadedAudioBank {
-    /// Loads every cue in [`AudioCue::ALL`] through the asset server.
-    pub fn load_all(server: &AssetServer) -> Self {
-        Self {
-            handles: AudioCue::ALL
-                .iter()
-                .map(|cue| server.load(cue.asset_path()))
-                .collect(),
-        }
+    /// Bank holding only [`STARTUP_CUES`].
+    pub fn with_startup_cues(server: &AssetServer) -> Self {
+        let mut bank = Self::default();
+        bank.load_cues(server, &STARTUP_CUES);
+        bank
     }
 
-    /// Preloaded handle for `cue`, if the bank holds one.
+    /// Requests every cue in `cues` that is not loaded yet; returns how many
+    /// new loads were started.
+    pub fn load_cues(&mut self, server: &AssetServer, cues: &[AudioCue]) -> usize {
+        cues.iter()
+            .filter(|&&cue| self.ensure_loaded(server, cue))
+            .count()
+    }
+
+    /// Requests every remaining gameplay cue exactly once.
+    pub fn load_gameplay(&mut self, server: &AssetServer) -> usize {
+        if self.gameplay_loaded {
+            return 0;
+        }
+        self.gameplay_loaded = true;
+        self.load_cues(server, &AudioCue::ALL)
+    }
+
+    /// Starts loading `cue` if it has no handle yet; `true` if a load started.
+    fn ensure_loaded(&mut self, server: &AssetServer, cue: AudioCue) -> bool {
+        let slot = &mut self.handles[cue.index()];
+        if slot.is_some() {
+            return false;
+        }
+        *slot = Some(server.load(cue.asset_path()));
+        true
+    }
+
+    /// Handle for `cue`, if it has been requested.
     pub fn get(&self, cue: AudioCue) -> Option<&Handle<AudioSource>> {
-        self.handles.get(cue.index())
+        self.handles.get(cue.index()).and_then(Option::as_ref)
+    }
+
+    /// Number of cues that have been requested so far.
+    pub fn requested_count(&self) -> usize {
+        self.handles.iter().filter(|h| h.is_some()).count()
     }
 }
 
@@ -183,7 +233,7 @@ impl AudioPlaybackLimiter {
     }
 }
 
-/// Installs the preloaded audio bank, limiter, mute toggle and cue flush.
+/// Installs the staged audio bank, limiter, mute toggle and cue flush.
 pub struct AudioBusPlugin;
 
 impl Plugin for AudioBusPlugin {
@@ -191,7 +241,9 @@ impl Plugin for AudioBusPlugin {
         app.init_resource::<AudioBusConfig>()
             .init_resource::<AudioPlaybackLimiter>()
             .init_resource::<AudioCueQueue>()
-            .add_systems(Startup, preload_audio_bank)
+            .add_systems(Startup, preload_startup_audio)
+            .add_systems(OnEnter(AppState::Countdown), preload_gameplay_audio)
+            .add_systems(OnEnter(AppState::Playing), preload_gameplay_audio)
             .add_systems(
                 Update,
                 (toggle_mute, flush_audio_bus)
@@ -201,8 +253,16 @@ impl Plugin for AudioBusPlugin {
     }
 }
 
-fn preload_audio_bank(mut commands: Commands, server: Res<AssetServer>) {
-    commands.insert_resource(PreloadedAudioBank::load_all(&server));
+fn preload_startup_audio(mut commands: Commands, server: Res<AssetServer>) {
+    commands.insert_resource(PreloadedAudioBank::with_startup_cues(&server));
+}
+
+fn preload_gameplay_audio(server: Res<AssetServer>, bank: Option<ResMut<PreloadedAudioBank>>) {
+    if let Some(mut bank) = bank
+        && !bank.gameplay_loaded
+    {
+        bank.load_gameplay(&server);
+    }
 }
 
 fn toggle_mute(keys: Option<Res<ButtonInput<KeyCode>>>, mut config: ResMut<AudioBusConfig>) {
@@ -215,7 +275,8 @@ fn flush_audio_bus(
     mut commands: Commands,
     time: Res<Time>,
     config: Res<AudioBusConfig>,
-    bank: Option<Res<PreloadedAudioBank>>,
+    server: Option<Res<AssetServer>>,
+    bank: Option<ResMut<PreloadedAudioBank>>,
     mut limiter: ResMut<AudioPlaybackLimiter>,
     mut queue: ResMut<AudioCueQueue>,
 ) {
@@ -226,7 +287,7 @@ fn flush_audio_bus(
         queue.clear();
         return;
     }
-    let Some(bank) = bank else {
+    let Some(mut bank) = bank else {
         queue.clear();
         return;
     };
@@ -238,6 +299,10 @@ fn flush_audio_bus(
     for cue in to_play {
         if let Some(handle) = bank.get(cue) {
             commands.spawn((AudioPlayer::new(handle.clone()), settings));
+        } else if let Some(server) = server.as_deref() {
+            // Not requested yet: start the fetch now and skip this trigger
+            // rather than playing it late once the download finishes.
+            bank.ensure_loaded(server, cue);
         }
     }
 }
@@ -429,7 +494,8 @@ mod tests {
             .configure_sets(Update, StarstrideSet::Feedback)
             .insert_resource(AudioBusConfig { muted, ..default() })
             .insert_resource(PreloadedAudioBank {
-                handles: vec![Handle::default(); AUDIO_CUE_COUNT],
+                handles: vec![Some(Handle::default()); AUDIO_CUE_COUNT],
+                gameplay_loaded: true,
             })
             .init_resource::<AudioPlaybackLimiter>()
             .init_resource::<AudioCueQueue>()
@@ -474,5 +540,121 @@ mod tests {
         assert!(q.is_empty());
         assert_eq!(q.cues.capacity(), cap_before);
         assert_eq!(player_count(&mut app), 2);
+    }
+
+    fn staged_app() -> App {
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            AssetPlugin::default(),
+            bevy::state::app::StatesPlugin,
+        ))
+        .init_asset::<AudioSource>()
+        .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+            std::time::Duration::from_micros(16_667),
+        ))
+        .init_state::<AppState>()
+        .configure_sets(Update, StarstrideSet::Feedback)
+        .add_plugins(AudioBusPlugin);
+        app
+    }
+
+    fn bank(app: &App) -> &PreloadedAudioBank {
+        app.world().resource::<PreloadedAudioBank>()
+    }
+
+    fn enter(app: &mut App, state: AppState) {
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(state);
+        app.update();
+    }
+
+    #[test]
+    fn countdown_cues_are_all_startup_cues() {
+        for beat in 0..=3 {
+            let cue = crate::game::app_state::countdown_audio_cue(beat);
+            assert!(STARTUP_CUES.contains(&cue), "{cue:?} not preloaded");
+        }
+    }
+
+    #[test]
+    fn startup_requests_only_menu_cues() {
+        let mut app = staged_app();
+        for _ in 0..3 {
+            app.update();
+        }
+        let b = bank(&app);
+        assert!(!b.gameplay_loaded);
+        assert_eq!(b.requested_count(), STARTUP_CUES.len());
+        for cue in AudioCue::ALL {
+            assert_eq!(b.get(cue).is_some(), STARTUP_CUES.contains(&cue), "{cue:?}");
+        }
+    }
+
+    #[test]
+    fn entering_countdown_loads_gameplay_cues_once() {
+        let mut app = staged_app();
+        app.update();
+        let startup_ids: Vec<_> = STARTUP_CUES
+            .iter()
+            .map(|&c| bank(&app).get(c).unwrap().id())
+            .collect();
+
+        enter(&mut app, AppState::Countdown);
+        let b = bank(&app);
+        assert!(b.gameplay_loaded);
+        assert_eq!(b.requested_count(), AUDIO_CUE_COUNT);
+        // Startup handles were kept, not re-requested.
+        for (cue, id) in STARTUP_CUES.iter().zip(&startup_ids) {
+            assert_eq!(b.get(*cue).unwrap().id(), *id);
+        }
+        let ids: Vec<_> = AudioCue::ALL
+            .iter()
+            .map(|&c| bank(&app).get(c).unwrap().id())
+            .collect();
+
+        enter(&mut app, AppState::Playing);
+        enter(&mut app, AppState::MainMenu);
+        enter(&mut app, AppState::Playing);
+        let again: Vec<_> = AudioCue::ALL
+            .iter()
+            .map(|&c| bank(&app).get(c).unwrap().id())
+            .collect();
+        assert_eq!(ids, again);
+    }
+
+    #[test]
+    fn entering_playing_directly_also_loads_gameplay_cues() {
+        let mut app = staged_app();
+        app.update();
+        enter(&mut app, AppState::Playing);
+        assert!(bank(&app).gameplay_loaded);
+        assert_eq!(bank(&app).requested_count(), AUDIO_CUE_COUNT);
+    }
+
+    #[test]
+    fn unrequested_cue_is_lazily_loaded_and_skipped() {
+        let mut app = staged_app();
+        app.update();
+        assert!(bank(&app).get(BoostPad).is_none());
+
+        app.world_mut()
+            .resource_mut::<AudioCueQueue>()
+            .push(BoostPad);
+        app.update();
+        assert_eq!(player_count(&mut app), 0, "must not play late");
+        assert!(bank(&app).get(BoostPad).is_some(), "load was requested");
+        assert!(!bank(&app).gameplay_loaded);
+
+        // After the cooldown, the now-requested cue plays.
+        for _ in 0..10 {
+            app.update();
+        }
+        app.world_mut()
+            .resource_mut::<AudioCueQueue>()
+            .push(BoostPad);
+        app.update();
+        assert_eq!(player_count(&mut app), 1);
     }
 }
