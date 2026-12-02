@@ -8,6 +8,7 @@ pub mod cannons;
 pub mod destructibles;
 pub mod garages;
 pub mod geysers;
+pub mod mega_obstacles;
 pub mod mega_terrain;
 pub mod minimap;
 pub mod moving_platforms;

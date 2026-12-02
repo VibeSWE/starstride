@@ -1,0 +1,99 @@
+"""Check the playable build's asset references and browser configuration."""
+
+import json
+import re
+import sys
+from collections import Counter
+from html.parser import HTMLParser
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+ASSETS = ROOT / "assets"
+REFERENCE = re.compile(r'"(audio/[^"\n]+?\.ogg|models/[^"\n]+?\.glb|ui/[^"\n]+?\.png)"')
+CANVAS_ID = "starstride-canvas"
+
+
+class CanvasFinder(HTMLParser):
+    found = False
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "canvas" and dict(attrs).get("id") == CANVAS_ID:
+            self.found = True
+
+
+def main():
+    errors = []
+    verified = set()
+
+    def check_asset(value, origin):
+        if isinstance(value, str) and value:
+            path = ASSETS / value
+            if path.resolve().is_relative_to(ASSETS) and path.is_file():
+                verified.add(path)
+                return
+        errors.append(f"{origin}: invalid or missing asset {value!r}")
+
+    sources = sorted((ROOT / "src/game").glob("*.rs"))
+    if not sources:
+        errors.append("src/game: no Rust sources found")
+    sources.append(ROOT / "src/mechanics/juice.rs")
+    references = 0
+    for source in sources:
+        for line_no, line in enumerate(source.read_text().splitlines(), 1):
+            for value in REFERENCE.findall(line):
+                references += 1
+                check_asset(value, f"{source.relative_to(ROOT)}:{line_no}")
+
+    catalogs = {}
+    for path in sorted((ASSETS / "data").glob("*.json")):
+        try:
+            catalogs[path.stem] = json.loads(path.read_text())
+        except ValueError as error:
+            errors.append(f"{path.name}: {error}")
+
+    machine_ids = set()
+    for name in ("machines", "characters", "tracks"):
+        catalog = catalogs.get(name)
+        rows = catalog.get(name) if isinstance(catalog, dict) else None
+        if not isinstance(rows, list) or not rows:
+            errors.append(f"{name}.json: expected a nonempty {name} array")
+            continue
+        for i, row in enumerate(rows):
+            origin = f"{name}.json {name}[{i}]"
+            if not isinstance(row, dict):
+                errors.append(f"{origin}: expected an object")
+                continue
+            check_asset(row.get("model"), origin)
+            if name == "machines" and isinstance(row.get("id"), str):
+                machine_ids.add(row["id"])
+            if name == "characters":
+                favorite = row.get("favorite_machine")
+                if not isinstance(favorite, str) or favorite not in machine_ids:
+                    errors.append(f"{origin}: unknown favorite_machine {favorite!r}")
+
+    lib = (ROOT / "src/lib.rs").read_text()
+    if not re.search(r"\bmeta_check\s*:\s*AssetMetaCheck::Never\b", lib):
+        errors.append("src/lib.rs: missing AssetMetaCheck::Never configuration")
+    if not re.search(r'\bcanvas\s*:\s*Some\(\s*"#' + CANVAS_ID + '"', lib):
+        errors.append(f"src/lib.rs: missing canvas selector #{CANVAS_ID}")
+    finder = CanvasFinder()
+    finder.feed((ROOT / "index.html").read_text())
+    finder.close()
+    if not finder.found:
+        errors.append(f"index.html: missing canvas with id {CANVAS_ID}")
+
+    if errors:
+        print("\n".join(errors), file=sys.stderr)
+        return 1
+
+    counts = Counter(path.suffix for path in verified)
+    print("Verified            Count")
+    for label, count in (("GLBs", counts[".glb"]), ("OGGs", counts[".ogg"]),
+                         ("UI PNGs", counts[".png"]), ("JSONs", len(catalogs)),
+                         ("Source references", references)):
+        print(f"{label:<18} {count:>6}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,121 @@
+{
+  "archetype_drift_profiles": {
+    "balanced": {
+      "grip_cruise": 8,
+      "grip_drift": 2.6,
+      "slide_drag": 0.2,
+      "drift_charge_bonus": 0.22,
+      "boost_snap_align": 0.82,
+      "max_slip_deg": 46,
+      "countersteer_bite": 0.65
+    },
+    "glider": {
+      "grip_cruise": 8.5,
+      "grip_drift": 2.4,
+      "slide_drag": 0.18,
+      "drift_charge_bonus": 0.18,
+      "boost_snap_align": 0.78,
+      "max_slip_deg": 49,
+      "countersteer_bite": 0.7
+    },
+    "drift_boost": {
+      "grip_cruise": 8,
+      "grip_drift": 1.6,
+      "slide_drag": 0.13,
+      "drift_charge_bonus": 0.46,
+      "boost_snap_align": 0.96,
+      "max_slip_deg": 66,
+      "countersteer_bite": 0.76
+    },
+    "heavy": {
+      "grip_cruise": 6.2,
+      "grip_drift": 1.9,
+      "slide_drag": 0.29,
+      "drift_charge_bonus": 0.14,
+      "boost_snap_align": 0.7,
+      "max_slip_deg": 50,
+      "countersteer_bite": 0.48
+    },
+    "top_speed": {
+      "grip_cruise": 6.6,
+      "grip_drift": 1.8,
+      "slide_drag": 0.24,
+      "drift_charge_bonus": 0.16,
+      "boost_snap_align": 0.74,
+      "max_slip_deg": 55,
+      "countersteer_bite": 0.52
+    },
+    "sprinter": {
+      "grip_cruise": 8.6,
+      "grip_drift": 2.8,
+      "slide_drag": 0.21,
+      "drift_charge_bonus": 0.24,
+      "boost_snap_align": 0.88,
+      "max_slip_deg": 42,
+      "countersteer_bite": 0.72
+    },
+    "handling": {
+      "grip_cruise": 11,
+      "grip_drift": 3.6,
+      "slide_drag": 0.17,
+      "drift_charge_bonus": 0.28,
+      "boost_snap_align": 0.92,
+      "max_slip_deg": 39,
+      "countersteer_bite": 0.95
+    },
+    "soarer": {
+      "grip_cruise": 7.2,
+      "grip_drift": 2.2,
+      "slide_drag": 0.2,
+      "drift_charge_bonus": 0.17,
+      "boost_snap_align": 0.76,
+      "max_slip_deg": 48,
+      "countersteer_bite": 0.58
+    }
+  },
+  "input_conditioning": {
+    "key_steer_rise_rate": 6,
+    "key_steer_release_rate": 10,
+    "key_pitch_rise_rate": 5,
+    "pad_deadzone": 0.12,
+    "pad_curve_exponent": 1.5,
+    "action_release_buffer_secs": 0.1,
+    "spin_buffer_secs": 0.14
+  },
+  "rail_feel": {
+    "base_snap_radius": 1.5,
+    "descending_snap_bonus": 0.65,
+    "magnet_pull_radius": 3.4,
+    "magnet_pull_strength": 7,
+    "chain_window_secs": 0.65,
+    "chain_speed_bonus_per_link": 2,
+    "max_chain_bonus": 8,
+    "coyote_exit_secs": 0.12,
+    "rail_charge_rate": 0.65,
+    "rail_jump_boost_impulse": 7
+  },
+  "wall_collision": {
+    "racer_radius_m": 0.85,
+    "glancing_threshold_deg": 30,
+    "glancing_speed_retention": 0.88,
+    "head_on_min_speed": 4,
+    "solver_iterations": 3,
+    "camera_wall_margin_m": 0.35
+  },
+  "flight_assist": {
+    "stall_nose_drop_deg": 14,
+    "fast_drop_auto_level_rate": 3,
+    "pre_touchdown_horizon_secs": 0.24,
+    "pre_touchdown_altitude_m": 2.8,
+    "perfect_align_deg": 7,
+    "nose_bonk_deg": 45
+  },
+  "performance_budgets": {
+    "target_frame_ms": 16.67,
+    "hud_top_refresh_hz": 10,
+    "terrain_cache_slots": 256,
+    "terrain_cache_cell_m": 1,
+    "cull_show_radius_m": 240,
+    "cull_hysteresis_m": 30
+  }
+}

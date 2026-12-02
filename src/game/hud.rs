@@ -1,13 +1,17 @@
 use bevy::prelude::*;
 
+use super::{
+    app_state::AppState, racer::PlayerRacer, schedule::StarstrideSet,
+    wasm_perf::ActiveEffectiveSpec,
+};
 use crate::config::{GameData, TrackMode};
-use crate::game::racer::PlayerRacer;
-use crate::items::{CollectedPatches, effective_machine_spec};
+use crate::items::CollectedPatches;
 use crate::mechanics::{
     city_trial::CityTrialMatch,
     combat::QuickSpinState,
     flight::FlightState,
-    hud_telemetry::{GAUGE_SEGMENTS, build_speedometer_view},
+    hud_telemetry::{GAUGE_SEGMENTS, SpeedZone, build_speedometer_view},
+    perf_cache::HudUpdateThrottle,
     racing::RaceProgress,
     rails::RailGrindState,
 };
@@ -24,8 +28,35 @@ impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, setup_hud).add_systems(
             Update,
-            (update_top_telemetry, update_bottom_left_speedometer),
+            (
+                sync_hud_visibility,
+                update_top_telemetry,
+                update_bottom_left_speedometer,
+            )
+                .chain()
+                .in_set(StarstrideSet::Ui),
         );
+    }
+}
+
+#[derive(Component)]
+struct GameplayHudRoot;
+
+fn sync_hud_visibility(
+    state: Res<State<AppState>>,
+    mut roots: Query<&mut Visibility, With<GameplayHudRoot>>,
+) {
+    let show = matches!(
+        state.get(),
+        AppState::Countdown | AppState::Playing | AppState::Paused
+    );
+    let desired = if show {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
+    for mut vis in &mut roots {
+        vis.set_if_neq(desired);
     }
 }
 
@@ -57,6 +88,8 @@ fn setup_hud(mut commands: Commands, server: Res<AssetServer>) {
     // Top-left: compact mode, zone, compass & controls banner
     commands
         .spawn((
+            GameplayHudRoot,
+            Visibility::Hidden,
             Node {
                 position_type: PositionType::Absolute,
                 top: Val::Px(14.0),
@@ -79,7 +112,7 @@ fn setup_hud(mut commands: Commands, server: Res<AssetServer>) {
                 TextColor(Color::srgb(0.95, 0.97, 1.0)),
             ));
             panel.spawn((
-                Text::new("A/D Steer | SPACE Charge/Boost | W/S Pitch/Glide | E Spin | Q Ability | SHIFT Sig | G Garage | TAB Machine | C Rider | M Map | R Reset"),
+                Text::new("A/D Steer | SPACE Charge/Boost & Level | W/S Glide | E Spin | SHIFT Sig | ESC Pause | F3 Perf | F9 Stadium | V Mute"),
                 TextFont {
                     font_size: FontSize::Px(11.0),
                     ..default()
@@ -91,6 +124,8 @@ fn setup_hud(mut commands: Commands, server: Res<AssetServer>) {
     // Bottom-left: Kirby Air Ride-inspired Speedometer, Boost Charge & Finite Glide Endurance Cluster
     commands
         .spawn((
+            GameplayHudRoot,
+            Visibility::Hidden,
             Node {
                 position_type: PositionType::Absolute,
                 bottom: Val::Px(18.0),
@@ -300,11 +335,14 @@ fn setup_hud(mut commands: Commands, server: Res<AssetServer>) {
         });
 }
 
-#[allow(clippy::type_complexity)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn update_top_telemetry(
+    time: Res<Time>,
+    state: Res<State<AppState>>,
     game_data: Res<GameData>,
     city_trial: Res<CityTrialMatch>,
     radar: Res<NavigationRadar>,
+    mut throttle: ResMut<HudUpdateThrottle>,
     racer_query: Query<
         (
             &HoverKinematics,
@@ -316,6 +354,12 @@ fn update_top_telemetry(
     >,
     mut text_query: Query<&mut Text, With<TelemetryText>>,
 ) {
+    if matches!(state.get(), AppState::MainMenu | AppState::Results) {
+        return;
+    }
+    if !throttle.should_refresh_top_hud(time.delta_secs(), false) {
+        return;
+    }
     let Ok((kin, patches, race, sky_combo)) = racer_query.single() else {
         return;
     };
@@ -388,11 +432,12 @@ fn update_top_telemetry(
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn update_bottom_left_speedometer(
     time: Res<Time>,
-    game_data: Res<GameData>,
+    state: Res<State<AppState>>,
+    active_spec: Res<ActiveEffectiveSpec>,
+    mut throttle: ResMut<HudUpdateThrottle>,
     racer_query: Query<
         (
             &HoverKinematics,
-            &CollectedPatches,
             &RailGrindState,
             &QuickSpinState,
             &CannonFlightState,
@@ -437,15 +482,15 @@ fn update_bottom_left_speedometer(
         (&mut Node, &mut BackgroundColor),
         (With<GlideBarFill>, Without<ChargeBarFill>),
     >,
+    mut last_badge: Local<&'static str>,
 ) {
-    let Ok((kin, patches, rail_state, spin_state, cannon, flight)) = racer_query.single() else {
+    if matches!(state.get(), AppState::MainMenu | AppState::Results) {
+        return;
+    }
+    let Ok((kin, rail_state, spin_state, cannon, flight)) = racer_query.single() else {
         return;
     };
-    let spec = effective_machine_spec(
-        game_data.active_machine(),
-        game_data.active_character(),
-        patches,
-    );
+    let spec = active_spec.spec();
     let view = build_speedometer_view(
         kin.forward_speed,
         spec.cruise_speed,
@@ -457,10 +502,25 @@ fn update_bottom_left_speedometer(
         time.elapsed_secs(),
     );
 
-    if let Ok((mut text, mut color)) = digits_q.single_mut() {
-        **text = view.speed_display.clone();
-        let [r, g, b] = view.zone_color_rgb;
-        color.0 = Color::srgb(r, g, b);
+    let kmh_int = view.speed_kmh.round().max(0.0) as u32;
+    let zone_id = match view.zone {
+        SpeedZone::Idle => 0,
+        SpeedZone::Cruise => 1,
+        SpeedZone::Boost => 2,
+        SpeedZone::Overdrive => 3,
+    };
+    let digits_dirty = throttle.speed_digits_changed(kmh_int);
+    let zone_dirty = throttle.zone_changed(zone_id);
+    if (digits_dirty || zone_dirty)
+        && let Ok((mut text, mut color)) = digits_q.single_mut()
+    {
+        if digits_dirty {
+            **text = view.speed_display.clone();
+        }
+        if zone_dirty {
+            let [r, g, b] = view.zone_color_rgb;
+            color.0 = Color::srgb(r, g, b);
+        }
     }
 
     let state_label = match cannon.phase {
@@ -482,48 +542,70 @@ fn update_bottom_left_speedometer(
             }
         }
     };
-    if let Ok(mut badge) = badge_q.single_mut() {
-        **badge = state_label.to_string();
+    if *last_badge != state_label {
+        *last_badge = state_label;
+        if let Ok(mut badge) = badge_q.single_mut() {
+            **badge = state_label.to_string();
+        }
     }
-    if let Ok(mut alt) = alt_q.single_mut() {
-        **alt = format!("ALT {:>3.0}m", view.altitude_m);
+    let alt_int = view.altitude_m.round() as i32;
+    if throttle.altitude_changed(alt_int)
+        && let Ok(mut alt) = alt_q.single_mut()
+    {
+        **alt = format!("ALT {alt_int:>3}m");
     }
 
-    for (seg, mut bg) in &mut seg_q {
-        if let Some(vis) = view.segments.get(seg.0) {
-            if vis.lit {
-                let [r, g, b] = vis.color_rgb;
-                bg.0 = Color::srgb(r, g, b);
-            } else {
-                bg.0 = Color::srgba(1.0, 1.0, 1.0, 0.12);
+    let lit_count = view.segments.iter().filter(|s| s.lit).count();
+    if throttle.lit_segments_changed(lit_count) {
+        for (seg, mut bg) in &mut seg_q {
+            if let Some(vis) = view.segments.get(seg.0) {
+                let desired = if vis.lit {
+                    let [r, g, b] = vis.color_rgb;
+                    Color::srgb(r, g, b)
+                } else {
+                    Color::srgba(1.0, 1.0, 1.0, 0.12)
+                };
+                bg.set_if_neq(BackgroundColor(desired));
             }
         }
     }
 
     if let Ok((mut node, mut color)) = charge_q.single_mut() {
-        node.width = Val::Percent((view.charge_fraction * 100.0).clamp(0.0, 100.0));
-        color.0 = if view.charge_full {
+        let pct = (view.charge_fraction * 100.0).clamp(0.0, 100.0).round();
+        let target_w = Val::Percent(pct);
+        if node.width != target_w {
+            node.width = target_w;
+        }
+        let target_c = if view.charge_full {
             Color::srgb(1.0, 0.30, 0.16)
         } else {
             Color::srgb(1.0, 0.82, 0.20)
         };
+        color.set_if_neq(BackgroundColor(target_c));
     }
 
     let [gr, gg, gb] = view.glide_color_rgb;
+    let glide_label_dirty = throttle.glide_label_changed(view.glide_label);
+    let blink_dirty = throttle.blink_changed(view.stall_blink_on);
+    let glide_col = if view.stall_blink_on {
+        Color::srgb(1.0, 0.96, 0.82)
+    } else {
+        Color::srgb(gr, gg, gb)
+    };
     if let Ok((mut node, mut color)) = glide_bar_q.single_mut() {
-        node.width = Val::Percent((view.glide_fraction * 100.0).clamp(0.0, 100.0));
-        color.0 = if view.stall_blink_on {
-            Color::srgb(1.0, 0.96, 0.82)
-        } else {
-            Color::srgb(gr, gg, gb)
-        };
+        let pct = (view.glide_fraction * 100.0).clamp(0.0, 100.0).round();
+        let target_w = Val::Percent(pct);
+        if node.width != target_w {
+            node.width = target_w;
+        }
+        color.set_if_neq(BackgroundColor(glide_col));
     }
-    if let Ok((mut text, mut color)) = glide_text_q.single_mut() {
-        **text = view.glide_label.to_string();
-        color.0 = if view.stall_blink_on {
-            Color::srgb(1.0, 0.96, 0.82)
-        } else {
-            Color::srgb(gr, gg, gb)
-        };
+    if (glide_label_dirty || blink_dirty)
+        && let Ok((mut text, mut color)) = glide_text_q.single_mut()
+    {
+        if glide_label_dirty {
+            **text = view.glide_label.to_string();
+        }
+        color.set_if_neq(TextColor(glide_col));
     }
 }

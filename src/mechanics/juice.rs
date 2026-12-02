@@ -104,11 +104,16 @@ pub enum AudioCue {
     WingFlap,
     ChargeHum,
     RailSpark,
+    DriftTireScrape,
+    WallScrape,
+    WallSlam,
+    RailChain,
+    AlignReady,
 }
 
 impl AudioCue {
     /// Every cue, in declaration order (handy for preloading).
-    pub const ALL: [AudioCue; 30] = [
+    pub const ALL: [AudioCue; 35] = [
         AudioCue::BoostRelease,
         AudioCue::BoostPad,
         AudioCue::RampLaunch,
@@ -139,7 +144,18 @@ impl AudioCue {
         AudioCue::WingFlap,
         AudioCue::ChargeHum,
         AudioCue::RailSpark,
+        AudioCue::DriftTireScrape,
+        AudioCue::WallScrape,
+        AudioCue::WallSlam,
+        AudioCue::RailChain,
+        AudioCue::AlignReady,
     ];
+
+    /// Stable index in `0..AudioCue::ALL.len()` for preloaded handle tables & per-frame dedup bitmasks.
+    #[inline]
+    pub const fn index(&self) -> usize {
+        *self as usize
+    }
 
     /// Asset-server path (relative to `assets/`) of this cue's sound file.
     pub fn asset_path(&self) -> &'static str {
@@ -174,6 +190,11 @@ impl AudioCue {
             AudioCue::WingFlap => "audio/wing_flap.ogg",
             AudioCue::ChargeHum => "audio/charge_hum.ogg",
             AudioCue::RailSpark => "audio/rail_spark.ogg",
+            AudioCue::DriftTireScrape => "audio/drift_tire_scrape.ogg",
+            AudioCue::WallScrape => "audio/wall_scrape.ogg",
+            AudioCue::WallSlam => "audio/wall_slam.ogg",
+            AudioCue::RailChain => "audio/rail_chain.ogg",
+            AudioCue::AlignReady => "audio/align_ready.ogg",
         }
     }
 }
@@ -196,6 +217,11 @@ impl AudioCueQueue {
     /// Removes and returns every queued cue in FIFO order.
     pub fn drain(&mut self) -> Vec<AudioCue> {
         std::mem::take(&mut self.cues)
+    }
+
+    /// Clears queued cues in place without freeing the backing allocation.
+    pub fn clear(&mut self) {
+        self.cues.clear();
     }
 
     pub fn len(&self) -> usize {
@@ -852,7 +878,7 @@ mod tests {
             );
             assert!(seen.insert(path), "duplicate path {path}");
         }
-        assert_eq!(seen.len(), 30);
+        assert_eq!(seen.len(), 35);
     }
 
     #[test]

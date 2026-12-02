@@ -1,6 +1,15 @@
 pub mod animator;
+pub mod app_state;
+pub mod audio_bus;
+pub mod feedback_hud;
+pub mod feel_vfx;
 pub mod hud;
+pub mod menu;
 pub mod racer;
+pub mod rivals;
+pub mod schedule;
+pub mod stadium;
+pub mod wasm_perf;
 pub mod world;
 
 use bevy::prelude::*;
@@ -10,12 +19,26 @@ pub struct StarstrideGamePlugin;
 impl Plugin for StarstrideGamePlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins((
+            schedule::StarstrideSchedulePlugin,
+            app_state::PlaySessionPlugin,
+            wasm_perf::WasmPerfPlugin,
+            audio_bus::AudioBusPlugin,
             world::WorldPlugin,
             racer::RacerPlugin,
-            animator::AnimatorPlugin,
-            hud::HudPlugin,
+            rivals::RivalsPlugin,
         ))
-        .add_systems(Update, resolve_models);
+        .add_plugins((
+            stadium::StadiumPlugin,
+            animator::AnimatorPlugin,
+            feel_vfx::FeelVfxPlugin,
+            hud::HudPlugin,
+            feedback_hud::FeedbackHudPlugin,
+            menu::MenuPlugin,
+        ))
+        .add_systems(
+            Update,
+            resolve_models.in_set(schedule::StarstrideSet::WorldSync),
+        );
     }
 }
 

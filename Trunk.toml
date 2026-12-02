@@ -1,12 +1,13 @@
 [build]
 target = "index.html"
 dist = "dist"
+public_url = "/"
 
 [watch]
 watch = ["src", "assets", "index.html", "Cargo.toml"]
 ignore = ["target", "dist"]
 
 [serve]
-addresses = ["127.0.0.1"]
+addresses = ["0.0.0.0"]
 port = 8080
 open = false

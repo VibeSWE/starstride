@@ -1,8 +1,15 @@
 use avian3d::prelude::*;
 use bevy::ecs::system::SystemParam;
+use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 
-use super::{model, racer::PlayerRacer};
+use super::{
+    feel_vfx::{TurntablePadVisual, spawn_sky_rings_and_platforms},
+    model,
+    racer::{FollowCamera, PlayerRacer},
+    schedule::StarstrideSet,
+    wasm_perf::atmospheric_fog_for_track,
+};
 use crate::{
     config::{GameData, LootTable, SpawnCategory, TrackMode},
     items::CollectedPatches,
@@ -11,9 +18,12 @@ use crate::{
         city_trial::CityTrialMatch,
         combat::QuickSpinState,
         juice::{AudioCue, AudioCueQueue},
+        perf_cache::{HudUpdateThrottle, TerrainSampleCache, VisibilityCuller},
         racing::RaceProgress,
+        rail_feel::RailSpatialIndex,
         rails::RailNetwork,
         terrain::{SurfaceKind, TerrainField},
+        wall_collision::WorldCollisionMap,
     },
     physics::HoverKinematics,
     world_interact::{
@@ -21,6 +31,7 @@ use crate::{
         destructibles::{DestructibleCatalog, WallMaterial},
         garages::GarageCatalog,
         geysers::AirCurrentField,
+        mega_obstacles::build_collision_map_for_track,
         mega_terrain::MegaTerrainField,
         minimap::NavigationRadar,
         moving_platforms::MovingPlatformRegistry,
@@ -37,8 +48,9 @@ impl Plugin for WorldPlugin {
         app.insert_resource(TerrainField::flat(SurfaceKind::Road))
             .insert_resource(MegaTerrainField)
             .insert_resource(RailNetwork::default())
+            .init_resource::<RailSpatialIndex>()
+            .init_resource::<WorldCollisionMap>()
             .insert_resource(CityTrialMatch::default())
-            .insert_resource(AudioCueQueue::default())
             .insert_resource(GarageCatalog::default())
             .insert_resource(CannonNetwork::default())
             .insert_resource(DestructibleCatalog::default())
@@ -58,7 +70,10 @@ impl Plugin for WorldPlugin {
                     Transform::from_xyz(40., 65., 35.).looking_at(Vec3::ZERO, Vec3::Y),
                 ));
             })
-            .add_systems(Update, (sync_interactive_visuals, flush_audio_cues));
+            .add_systems(
+                Update,
+                sync_interactive_visuals.in_set(StarstrideSet::Feedback),
+            );
     }
 }
 
@@ -115,6 +130,14 @@ pub(super) struct MegaInteractResources<'w> {
     streaming: ResMut<'w, ChunkStreamingState>,
 }
 
+#[derive(SystemParam)]
+pub(super) struct TrackCacheParams<'w> {
+    collision_map: ResMut<'w, WorldCollisionMap>,
+    rail_spatial: ResMut<'w, RailSpatialIndex>,
+    terrain_cache: ResMut<'w, TerrainSampleCache>,
+    hud_throttle: ResMut<'w, HudUpdateThrottle>,
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn switch_map(
     mut commands: Commands,
@@ -124,6 +147,8 @@ pub(super) fn switch_map(
     mut rails: ResMut<RailNetwork>,
     mut city_trial: ResMut<CityTrialMatch>,
     mut interact: MegaInteractResources,
+    mut caches: TrackCacheParams,
+    mut camera_fog: Query<&mut DistanceFog, With<FollowCamera>>,
     mut race_progress: Query<&mut RaceProgress, With<PlayerRacer>>,
     old: Query<Entity, With<TrackScoped>>,
     mut previous: Local<Option<usize>>,
@@ -144,6 +169,13 @@ pub(super) fn switch_map(
         TrackMode::AirRide => TerrainField::flat(SurfaceKind::Road),
     };
     *rails = RailNetwork::from_specs(&track.rails);
+    *caches.collision_map = build_collision_map_for_track(&track.id);
+    *caches.rail_spatial = RailSpatialIndex::from_network(&rails);
+    caches.terrain_cache.clear();
+    caches.hud_throttle.reset();
+    if let Ok(mut fog) = camera_fog.single_mut() {
+        *fog = atmospheric_fog_for_track(track.sky_color, track.arena_radius);
+    }
 
     *city_trial = CityTrialMatch::default();
     if track.mode == TrackMode::CityTrial {
@@ -165,6 +197,12 @@ pub(super) fn switch_map(
             &interact.destructibles,
             &interact.switch_bridges,
             &interact.air_currents,
+        );
+        spawn_sky_rings_and_platforms(
+            &mut commands,
+            &server,
+            &interact.sky_rings,
+            &interact.moving_platforms,
         );
     } else {
         *interact.garages = GarageCatalog::default();
@@ -243,6 +281,7 @@ pub(super) fn switch_map(
         let origin = Vec3::from_array(spawn.position);
         commands.spawn((
             TrackScoped,
+            NotShadowCaster,
             model(&server, path, Vec3::splat(1.), color),
             Transform::from_translation(origin),
             Pickup {
@@ -285,7 +324,18 @@ pub(super) fn update_pickups(
         if pickup.cooldown > 0. {
             continue;
         }
-        *visibility = Visibility::Inherited;
+        let currently_vis = *visibility != Visibility::Hidden;
+        if !VisibilityCuller::should_be_visible(
+            rider.0.position,
+            pickup.origin,
+            currently_vis,
+            220.0,
+            30.0,
+        ) {
+            visibility.set_if_neq(Visibility::Hidden);
+            continue;
+        }
+        visibility.set_if_neq(Visibility::Inherited);
         let phase = time.elapsed_secs() + pickup.index as f32;
         if magnet_radius > 0.0 && pickup.category != SpawnCategory::MachinePad {
             let pulled = pull_pickup_toward_rider(
@@ -408,9 +458,13 @@ fn spawn_mega_interactive_props(
             ),
             Transform::from_translation(garage.position),
         ));
-        for bay in &garage.bays {
+        for (bay_index, bay) in garage.bays.iter().enumerate() {
             commands.spawn((
                 TrackScoped,
+                TurntablePadVisual {
+                    garage_index,
+                    bay_index,
+                },
                 model(
                     server,
                     "models/interact/turntable_pad.glb",
@@ -527,39 +581,31 @@ fn sync_interactive_visuals(
 ) {
     for (door_vis, mut tf) in &mut doors {
         if let Some(garage) = garages.garages.get(door_vis.garage_index) {
-            tf.translation.y = door_vis.base_y + garage.door.open_fraction * 7.2;
+            let target_y = door_vis.base_y + garage.door.open_fraction * 7.2;
+            if (tf.translation.y - target_y).abs() > 1e-4 {
+                tf.translation.y = target_y;
+            }
         }
     }
     for (wall_vis, mut vis) in &mut walls {
         if let Some(wall) = destructibles.walls.get(wall_vis.wall_index) {
-            *vis = if wall.broken {
+            let desired = if wall.broken {
                 Visibility::Hidden
             } else {
                 Visibility::Inherited
             };
+            vis.set_if_neq(desired);
         }
     }
     for (bridge_vis, mut vis) in &mut bridges {
         if let Some(bridge) = switch_bridges.bridges.get(bridge_vis.bridge_index) {
-            *vis = if bridge.deploy_fraction > 0.1 {
+            let desired = if bridge.deploy_fraction > 0.1 {
                 Visibility::Inherited
             } else {
                 Visibility::Hidden
             };
+            vis.set_if_neq(desired);
         }
-    }
-}
-
-fn flush_audio_cues(
-    mut commands: Commands,
-    server: Res<AssetServer>,
-    mut queue: ResMut<AudioCueQueue>,
-) {
-    for cue in queue.drain() {
-        commands.spawn((
-            AudioPlayer::new(server.load(cue.asset_path())),
-            PlaybackSettings::DESPAWN,
-        ));
     }
 }
 

@@ -1,0 +1,706 @@
+//! Arcade feedback overlay: center-top feedback banner, pre-touchdown slope
+//! alignment pill, race-position / stadium score card, start countdown and a
+//! compact F3 frame-pacing pill.
+//!
+//! All nodes are spawned once at `Startup` and only ever *mutated* when the
+//! displayed content actually changes (cached keys + `set_if_neq`), so idle
+//! frames never touch `Text`, `Visibility` or colors and never allocate.
+//! Pure Bevy UI, no OS APIs: WASM-safe.
+
+use bevy::prelude::*;
+
+use super::app_state::{AppState, CountdownTimer};
+use super::racer::PlayerRacer;
+use super::rivals::LiveStandings;
+use super::schedule::{FramePerfTracker, StarstrideSet};
+use super::stadium::StadiumScoreboard;
+use crate::mechanics::flight_assist::{FlightAssistState, PreTouchdownReadiness};
+use crate::mechanics::touchdown_feedback::TouchdownFeedbackState;
+
+/// Perf pill refresh interval (4 Hz).
+pub const PERF_REFRESH_SECS: f32 = 0.25;
+/// Banner alpha is quantized to this many steps so the fade only touches
+/// colors when the visible value changes.
+pub const ALPHA_STEPS: f32 = 48.0;
+/// Final countdown cue (matches `CountdownTimer::current_cue_label`).
+pub const GO_LABEL: &str = "GO!";
+
+const GOLD_EMERALD: [f32; 3] = [0.62, 0.95, 0.38];
+const HOLD_CYAN: [f32; 3] = [0.25, 0.9, 1.0];
+const RISK_CRIMSON: [f32; 3] = [0.95, 0.12, 0.22];
+const COUNTDOWN_GOLD: [f32; 3] = [1.0, 0.82, 0.18];
+const GO_GREEN: [f32; 3] = [0.35, 1.0, 0.45];
+const PANEL_BG: [f32; 3] = [0.04, 0.07, 0.16];
+
+pub struct FeedbackHudPlugin;
+
+impl Plugin for FeedbackHudPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<FeedbackHudCache>()
+            .add_systems(Startup, spawn_feedback_hud)
+            .add_systems(
+                Update,
+                (
+                    update_overlay_visibility,
+                    update_feedback_banner,
+                    update_align_pill,
+                    update_position_card,
+                    update_countdown,
+                    update_perf_pill,
+                )
+                    .chain()
+                    .in_set(StarstrideSet::Ui),
+            );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Pure helpers (headless-tested)
+// ---------------------------------------------------------------------------
+
+/// Placement badge for a 1-based race rank (`0` is treated as unknown).
+pub fn ordinal_badge(rank: usize) -> &'static str {
+    const BADGES: [&str; 16] = [
+        "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th", "10th", "11th", "12th",
+        "13th", "14th", "15th", "16th",
+    ];
+    match rank {
+        1..=16 => BADGES[rank - 1],
+        _ => "--",
+    }
+}
+
+/// Text + RGB color for the pre-touchdown alignment pill, or `None` when the
+/// pill should be hidden (high in the air / grounded).
+pub fn align_pill_content(readiness: PreTouchdownReadiness) -> Option<(&'static str, [f32; 3])> {
+    match readiness {
+        PreTouchdownReadiness::AirborneHigh => None,
+        PreTouchdownReadiness::PerfectAligned => Some(("SLOPE ALIGNED ✓ (PERFECT!)", GOLD_EMERALD)),
+        PreTouchdownReadiness::Adjusting => Some(("HOLD SPACE TO LEVEL", HOLD_CYAN)),
+        PreTouchdownReadiness::DangerNoseBonk => Some(("NOSE BONK RISK!", RISK_CRIMSON)),
+    }
+}
+
+/// Countdown label color (gold digits, green `GO!`).
+pub fn countdown_color(label: &str) -> [f32; 3] {
+    if label == GO_LABEL {
+        GO_GREEN
+    } else {
+        COUNTDOWN_GOLD
+    }
+}
+
+/// Quantizes an alpha in `[0, 1]` to an integer step so tiny fade deltas do
+/// not dirty the UI. Non-finite inputs map to fully transparent.
+pub fn quantize_alpha(alpha: f32) -> u8 {
+    if !alpha.is_finite() {
+        return 0;
+    }
+    (alpha.clamp(0.0, 1.0) * ALPHA_STEPS).round() as u8
+}
+
+/// The overlay is hidden on the main menu and the results screen.
+pub fn overlay_visible_in(state: Option<&AppState>) -> bool {
+    !matches!(state, Some(AppState::MainMenu) | Some(AppState::Results))
+}
+
+/// Formats the perf pill. Integer-rounded so identical readings produce
+/// identical strings (and therefore no text mutation).
+pub fn format_perf(fps: f32, avg_ms: f32, p95_ms: f32) -> String {
+    let fin = |v: f32| if v.is_finite() { v.max(0.0) } else { 0.0 };
+    format!(
+        "{:>3.0} FPS | {:>4.1} ms | p95 {:>4.1}",
+        fin(fps),
+        fin(avg_ms),
+        fin(p95_ms)
+    )
+}
+
+/// `m:ss` for a stadium timer (negative / non-finite clamp to zero).
+pub fn format_clock(secs: f32) -> String {
+    let s = if secs.is_finite() {
+        secs.max(0.0).ceil() as u32
+    } else {
+        0
+    };
+    format!("{}:{:02}", s / 60, s % 60)
+}
+
+fn rgba(rgb: [f32; 3], a: f32) -> Color {
+    Color::srgba(rgb[0], rgb[1], rgb[2], a)
+}
+
+// ---------------------------------------------------------------------------
+// Components & cache
+// ---------------------------------------------------------------------------
+
+/// Every top-level overlay panel (hidden as a group on menu/results).
+#[derive(Component)]
+struct FeedbackHudRoot;
+
+#[derive(Component)]
+struct BannerPanel;
+#[derive(Component)]
+struct BannerHeadline;
+#[derive(Component)]
+struct BannerDetail;
+
+#[derive(Component)]
+struct AlignPill;
+#[derive(Component)]
+struct AlignPillText;
+
+#[derive(Component)]
+struct PositionCard;
+#[derive(Component)]
+struct PositionCardText;
+
+#[derive(Component)]
+struct CountdownPanel;
+#[derive(Component)]
+struct CountdownText;
+
+#[derive(Component)]
+struct PerfPill;
+#[derive(Component)]
+struct PerfPillText;
+
+/// Last-applied UI content, used for dirty checking.
+#[derive(Resource, Debug, Default)]
+pub struct FeedbackHudCache {
+    overlay_visible: Option<bool>,
+    banner_key: Option<(&'static str, String)>,
+    banner_alpha: Option<u8>,
+    align_key: Option<Option<&'static str>>,
+    card_text: String,
+    card_visible: Option<bool>,
+    countdown_key: Option<Option<&'static str>>,
+    /// Whether the F3 perf pill is shown.
+    pub perf_enabled: bool,
+    perf_timer: f32,
+    perf_text: String,
+}
+
+// ---------------------------------------------------------------------------
+// Spawning
+// ---------------------------------------------------------------------------
+
+fn text_bundle(text: &str, size: f32, color: Color) -> (Text, TextFont, TextColor) {
+    (
+        Text::new(text),
+        TextFont {
+            font_size: FontSize::Px(size),
+            ..default()
+        },
+        TextColor(color),
+    )
+}
+
+fn spawn_feedback_hud(mut commands: Commands) {
+    let bg = rgba(PANEL_BG, 0.86);
+
+    // Center-top feedback banner (full-width row, centered pill).
+    commands
+        .spawn((
+            FeedbackHudRoot,
+            Node {
+                position_type: PositionType::Absolute,
+                top: Val::Px(64.0),
+                left: Val::Px(0.0),
+                right: Val::Px(0.0),
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+        ))
+        .with_children(|row| {
+            row.spawn((
+                BannerPanel,
+                Node {
+                    padding: UiRect::axes(Val::Px(22.0), Val::Px(10.0)),
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    row_gap: Val::Px(2.0),
+                    border: UiRect::all(Val::Px(3.0)),
+                    ..default()
+                },
+                BackgroundColor(rgba(PANEL_BG, 0.0)),
+                BorderColor::all(Color::NONE),
+                Visibility::Hidden,
+            ))
+            .with_children(|panel| {
+                panel.spawn((BannerHeadline, text_bundle("", 30.0, Color::NONE)));
+                panel.spawn((BannerDetail, text_bundle("", 14.0, Color::NONE)));
+            });
+        });
+
+    // Pre-touchdown alignment pill, sitting above the bottom-left speedometer.
+    commands
+        .spawn((
+            FeedbackHudRoot,
+            AlignPill,
+            Node {
+                position_type: PositionType::Absolute,
+                bottom: Val::Px(216.0),
+                left: Val::Px(18.0),
+                padding: UiRect::axes(Val::Px(14.0), Val::Px(7.0)),
+                border: UiRect::all(Val::Px(2.0)),
+                ..default()
+            },
+            BackgroundColor(bg),
+            BorderColor::all(rgba(HOLD_CYAN, 0.9)),
+            Visibility::Hidden,
+        ))
+        .with_children(|pill| {
+            pill.spawn((AlignPillText, text_bundle("", 16.0, rgba(HOLD_CYAN, 1.0))));
+        });
+
+    // Top-right race position / stadium score card.
+    commands
+        .spawn((
+            FeedbackHudRoot,
+            PositionCard,
+            Node {
+                position_type: PositionType::Absolute,
+                top: Val::Px(14.0),
+                right: Val::Px(14.0),
+                padding: UiRect::axes(Val::Px(16.0), Val::Px(10.0)),
+                border: UiRect::all(Val::Px(2.0)),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::FlexEnd,
+                ..default()
+            },
+            BackgroundColor(bg),
+            BorderColor::all(rgba(COUNTDOWN_GOLD, 0.85)),
+            Visibility::Hidden,
+        ))
+        .with_children(|card| {
+            card.spawn((
+                PositionCardText,
+                text_bundle("", 22.0, Color::srgb(0.98, 0.95, 0.85)),
+            ));
+        });
+
+    // Center-screen countdown.
+    commands
+        .spawn((
+            FeedbackHudRoot,
+            Node {
+                position_type: PositionType::Absolute,
+                top: Val::Px(0.0),
+                bottom: Val::Px(0.0),
+                left: Val::Px(0.0),
+                right: Val::Px(0.0),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+        ))
+        .with_children(|full| {
+            full.spawn((CountdownPanel, Node::default(), Visibility::Hidden))
+                .with_children(|panel| {
+                    panel.spawn((
+                        CountdownText,
+                        text_bundle("3", 148.0, rgba(COUNTDOWN_GOLD, 1.0)),
+                    ));
+                });
+        });
+
+    // Bottom-right compact perf pill (F3).
+    commands
+        .spawn((
+            FeedbackHudRoot,
+            PerfPill,
+            Node {
+                position_type: PositionType::Absolute,
+                bottom: Val::Px(14.0),
+                right: Val::Px(14.0),
+                padding: UiRect::axes(Val::Px(10.0), Val::Px(5.0)),
+                border: UiRect::all(Val::Px(1.0)),
+                ..default()
+            },
+            BackgroundColor(rgba(PANEL_BG, 0.72)),
+            BorderColor::all(Color::srgba(0.6, 0.75, 0.95, 0.5)),
+            Visibility::Hidden,
+        ))
+        .with_children(|pill| {
+            pill.spawn((
+                PerfPillText,
+                text_bundle("", 12.0, Color::srgb(0.82, 0.92, 1.0)),
+            ));
+        });
+}
+
+// ---------------------------------------------------------------------------
+// Update systems (StarstrideSet::Ui)
+// ---------------------------------------------------------------------------
+
+fn update_overlay_visibility(
+    state: Option<Res<State<AppState>>>,
+    mut cache: ResMut<FeedbackHudCache>,
+    mut roots: Query<&mut Visibility, With<FeedbackHudRoot>>,
+) {
+    let visible = overlay_visible_in(state.as_deref().map(State::get));
+    if cache.overlay_visible == Some(visible) {
+        return;
+    }
+    cache.overlay_visible = Some(visible);
+    // Roots inherit when shown so per-panel visibility still applies.
+    let target = if visible {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
+    for mut vis in &mut roots {
+        vis.set_if_neq(target);
+    }
+}
+
+#[allow(clippy::type_complexity)]
+fn update_feedback_banner(
+    mut cache: ResMut<FeedbackHudCache>,
+    player: Query<&TouchdownFeedbackState, With<PlayerRacer>>,
+    mut panel: Query<(&mut Visibility, &mut BackgroundColor, &mut BorderColor), With<BannerPanel>>,
+    mut headline: Query<(&mut Text, &mut TextColor), (With<BannerHeadline>, Without<BannerDetail>)>,
+    mut detail: Query<(&mut Text, &mut TextColor), (With<BannerDetail>, Without<BannerHeadline>)>,
+) {
+    let banner = player.iter().next().and_then(|s| s.active_banner.as_ref());
+    let Ok((mut vis, mut bg, mut border)) = panel.single_mut() else {
+        return;
+    };
+
+    let Some(banner) = banner else {
+        if cache.banner_key.is_some() || cache.banner_alpha.is_none() {
+            cache.banner_key = None;
+            cache.banner_alpha = Some(0);
+            vis.set_if_neq(Visibility::Hidden);
+        }
+        return;
+    };
+
+    let content_changed = cache
+        .banner_key
+        .as_ref()
+        .is_none_or(|(h, d)| *h != banner.headline || *d != banner.detail);
+    if content_changed {
+        cache.banner_key = Some((banner.headline, banner.detail.clone()));
+        if let Ok((mut text, _)) = headline.single_mut() {
+            text.set_if_neq(Text::new(banner.headline));
+        }
+        if let Ok((mut text, _)) = detail.single_mut() {
+            text.set_if_neq(Text::new(banner.detail.as_str()));
+        }
+        vis.set_if_neq(Visibility::Inherited);
+    }
+
+    let q = quantize_alpha(banner.alpha());
+    if content_changed || cache.banner_alpha != Some(q) {
+        cache.banner_alpha = Some(q);
+        let a = f32::from(q) / ALPHA_STEPS;
+        let c = banner.color_rgb;
+        bg.set_if_neq(BackgroundColor(rgba(PANEL_BG, 0.86 * a)));
+        border.set_if_neq(BorderColor::all(rgba(c, a)));
+        if let Ok((_, mut color)) = headline.single_mut() {
+            color.set_if_neq(TextColor(rgba(c, a)));
+        }
+        if let Ok((_, mut color)) = detail.single_mut() {
+            color.set_if_neq(TextColor(Color::srgba(0.92, 0.95, 1.0, 0.9 * a)));
+        }
+    }
+}
+
+fn update_align_pill(
+    mut cache: ResMut<FeedbackHudCache>,
+    player: Query<&FlightAssistState, With<PlayerRacer>>,
+    mut pill: Query<(&mut Visibility, &mut BorderColor), With<AlignPill>>,
+    mut text: Query<(&mut Text, &mut TextColor), With<AlignPillText>>,
+) {
+    let readiness = player
+        .iter()
+        .next()
+        .map(|a| a.readiness)
+        .unwrap_or_default();
+    let content = align_pill_content(readiness);
+    let key = content.map(|(label, _)| label);
+    if cache.align_key == Some(key) {
+        return;
+    }
+    cache.align_key = Some(key);
+
+    let Ok((mut vis, mut border)) = pill.single_mut() else {
+        return;
+    };
+    match content {
+        None => {
+            vis.set_if_neq(Visibility::Hidden);
+        }
+        Some((label, rgb)) => {
+            border.set_if_neq(BorderColor::all(rgba(rgb, 0.95)));
+            if let Ok((mut t, mut color)) = text.single_mut() {
+                t.set_if_neq(Text::new(label));
+                color.set_if_neq(TextColor(rgba(rgb, 1.0)));
+            }
+            vis.set_if_neq(Visibility::Inherited);
+        }
+    }
+}
+
+fn update_position_card(
+    mut cache: ResMut<FeedbackHudCache>,
+    standings: Option<Res<LiveStandings>>,
+    stadium: Option<Res<StadiumScoreboard>>,
+    mut card: Query<&mut Visibility, With<PositionCard>>,
+    mut text: Query<&mut Text, With<PositionCardText>>,
+) {
+    let stadium_changed = stadium.as_ref().is_some_and(|s| s.is_changed());
+    let standings_changed = standings.as_ref().is_some_and(|s| s.is_changed());
+    if cache.card_visible.is_some() && !stadium_changed && !standings_changed {
+        return;
+    }
+
+    let content = match (stadium.as_deref(), standings.as_deref()) {
+        (Some(board), _) if board.active => Some(stadium_card_text(board)),
+        (_, Some(live)) => race_card_text(live),
+        _ => None,
+    };
+
+    let Ok(mut vis) = card.single_mut() else {
+        return;
+    };
+    match content {
+        None => {
+            if cache.card_visible != Some(false) {
+                cache.card_visible = Some(false);
+                vis.set_if_neq(Visibility::Hidden);
+            }
+        }
+        Some(s) => {
+            if s != cache.card_text {
+                if let Ok(mut t) = text.single_mut() {
+                    t.set_if_neq(Text::new(s.as_str()));
+                }
+                cache.card_text = s;
+            }
+            if cache.card_visible != Some(true) {
+                cache.card_visible = Some(true);
+                vis.set_if_neq(Visibility::Inherited);
+            }
+        }
+    }
+}
+
+/// `1st / 4` for the player, or `None` before standings are known.
+fn race_card_text(live: &LiveStandings) -> Option<String> {
+    let total = live.total_racers;
+    let rank = live.player_rank;
+    (total > 0 && rank > 0).then(|| format!("{} / {}", ordinal_badge(rank), total))
+}
+
+fn stadium_card_text(board: &StadiumScoreboard) -> String {
+    format!(
+        "{}\n{}  |  {}",
+        board.event_title,
+        board.formatted_player_score(),
+        format_clock(board.remaining_secs)
+    )
+}
+
+fn update_countdown(
+    mut cache: ResMut<FeedbackHudCache>,
+    state: Option<Res<State<AppState>>>,
+    timer: Option<Res<CountdownTimer>>,
+    mut panel: Query<&mut Visibility, With<CountdownPanel>>,
+    mut text: Query<(&mut Text, &mut TextColor), With<CountdownText>>,
+) {
+    let in_countdown = matches!(state.as_deref().map(State::get), Some(AppState::Countdown));
+    let key = match (in_countdown, timer.as_deref()) {
+        (true, Some(t)) => Some(t.current_cue_label()),
+        (true, None) => Some("3"),
+        _ => None,
+    };
+    if cache.countdown_key == Some(key) {
+        return;
+    }
+    cache.countdown_key = Some(key);
+
+    let Ok(mut vis) = panel.single_mut() else {
+        return;
+    };
+    match key {
+        None => {
+            vis.set_if_neq(Visibility::Hidden);
+        }
+        Some(label) => {
+            if let Ok((mut t, mut color)) = text.single_mut() {
+                t.set_if_neq(Text::new(label));
+                color.set_if_neq(TextColor(rgba(countdown_color(label), 1.0)));
+            }
+            vis.set_if_neq(Visibility::Inherited);
+        }
+    }
+}
+
+fn update_perf_pill(
+    time: Res<Time>,
+    keys: Option<Res<ButtonInput<KeyCode>>>,
+    tracker: Option<Res<FramePerfTracker>>,
+    mut cache: ResMut<FeedbackHudCache>,
+    mut pill: Query<&mut Visibility, With<PerfPill>>,
+    mut text: Query<&mut Text, With<PerfPillText>>,
+) {
+    let toggled = keys.is_some_and(|k| k.just_pressed(KeyCode::F3));
+    if toggled {
+        cache.perf_enabled = !cache.perf_enabled;
+        // Refresh immediately when turned on.
+        cache.perf_timer = PERF_REFRESH_SECS;
+        if let Ok(mut vis) = pill.single_mut() {
+            vis.set_if_neq(if cache.perf_enabled {
+                Visibility::Inherited
+            } else {
+                Visibility::Hidden
+            });
+        }
+    }
+    if !cache.perf_enabled {
+        return;
+    }
+
+    cache.perf_timer += time.delta_secs();
+    if cache.perf_timer < PERF_REFRESH_SECS {
+        return;
+    }
+    cache.perf_timer = 0.0;
+
+    let Some(tracker) = tracker else {
+        return;
+    };
+    let s = format_perf(tracker.fps, tracker.avg_frame_ms, tracker.p95_frame_ms);
+    if s != cache.perf_text {
+        if let Ok(mut t) = text.single_mut() {
+            t.set_if_neq(Text::new(s.as_str()));
+        }
+        cache.perf_text = s;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ordinal_badges_cover_common_placements() {
+        assert_eq!(ordinal_badge(1), "1st");
+        assert_eq!(ordinal_badge(2), "2nd");
+        assert_eq!(ordinal_badge(3), "3rd");
+        assert_eq!(ordinal_badge(4), "4th");
+        assert_eq!(ordinal_badge(11), "11th");
+        assert_eq!(ordinal_badge(12), "12th");
+        assert_eq!(ordinal_badge(13), "13th");
+    }
+
+    #[test]
+    fn ordinal_badge_out_of_range_is_placeholder() {
+        assert_eq!(ordinal_badge(0), "--");
+        assert_eq!(ordinal_badge(17), "--");
+        assert_eq!(ordinal_badge(usize::MAX), "--");
+    }
+
+    #[test]
+    fn align_pill_hidden_when_high() {
+        assert_eq!(
+            align_pill_content(PreTouchdownReadiness::AirborneHigh),
+            None
+        );
+        assert_eq!(align_pill_content(PreTouchdownReadiness::default()), None);
+    }
+
+    #[test]
+    fn align_pill_perfect_is_gold_emerald() {
+        let (label, rgb) = align_pill_content(PreTouchdownReadiness::PerfectAligned).unwrap();
+        assert_eq!(label, "SLOPE ALIGNED ✓ (PERFECT!)");
+        assert_eq!(rgb, GOLD_EMERALD);
+        assert!(rgb[1] > rgb[2], "green-gold, not blue");
+    }
+
+    #[test]
+    fn align_pill_adjusting_is_cyan() {
+        let (label, rgb) = align_pill_content(PreTouchdownReadiness::Adjusting).unwrap();
+        assert_eq!(label, "HOLD SPACE TO LEVEL");
+        assert!(rgb[2] > rgb[0] && rgb[1] > rgb[0]);
+    }
+
+    #[test]
+    fn align_pill_danger_is_crimson() {
+        let (label, rgb) = align_pill_content(PreTouchdownReadiness::DangerNoseBonk).unwrap();
+        assert_eq!(label, "NOSE BONK RISK!");
+        assert!(rgb[0] > 0.8 && rgb[1] < 0.3);
+    }
+
+    #[test]
+    fn align_pill_colors_are_valid_and_distinct() {
+        let all = [
+            PreTouchdownReadiness::PerfectAligned,
+            PreTouchdownReadiness::Adjusting,
+            PreTouchdownReadiness::DangerNoseBonk,
+        ]
+        .map(|r| align_pill_content(r).unwrap());
+        for (_, rgb) in all {
+            assert!(rgb.iter().all(|c| (0.0..=1.0).contains(c)));
+        }
+        assert_ne!(all[0].1, all[1].1);
+        assert_ne!(all[1].1, all[2].1);
+        assert_ne!(all[0].0, all[2].0);
+    }
+
+    #[test]
+    fn countdown_cues_match_timer_labels() {
+        let mut t = CountdownTimer::default();
+        assert_eq!(t.current_cue_label(), "3");
+        assert_eq!(countdown_color(t.current_cue_label()), COUNTDOWN_GOLD);
+        t.remaining_secs = 0.0;
+        assert_eq!(t.current_cue_label(), GO_LABEL);
+        assert_eq!(countdown_color(t.current_cue_label()), GO_GREEN);
+    }
+
+    #[test]
+    fn countdown_colors() {
+        assert_eq!(countdown_color("GO!"), GO_GREEN);
+        assert_eq!(countdown_color("2"), COUNTDOWN_GOLD);
+    }
+
+    #[test]
+    fn alpha_quantization_is_stable_and_bounded() {
+        assert_eq!(quantize_alpha(0.0), 0);
+        assert_eq!(quantize_alpha(1.0), ALPHA_STEPS as u8);
+        assert_eq!(quantize_alpha(2.0), ALPHA_STEPS as u8);
+        assert_eq!(quantize_alpha(-1.0), 0);
+        assert_eq!(quantize_alpha(f32::NAN), 0);
+        // Sub-step jitter does not change the key.
+        assert_eq!(quantize_alpha(0.5), quantize_alpha(0.5 + 0.2 / ALPHA_STEPS));
+    }
+
+    #[test]
+    fn perf_format_is_deterministic_and_finite() {
+        let a = format_perf(59.96, 16.68, 18.2);
+        assert_eq!(a, format_perf(60.01, 16.66, 18.21));
+        assert!(a.contains("60 FPS"), "{a}");
+        let bad = format_perf(f32::NAN, f32::INFINITY, -3.0);
+        assert!(!bad.contains("NaN") && !bad.contains("inf"), "{bad}");
+    }
+
+    #[test]
+    fn clock_format() {
+        assert_eq!(format_clock(0.0), "0:00");
+        assert_eq!(format_clock(59.2), "1:00");
+        assert_eq!(format_clock(125.0), "2:05");
+        assert_eq!(format_clock(-4.0), "0:00");
+        assert_eq!(format_clock(f32::NAN), "0:00");
+    }
+
+    #[test]
+    fn overlay_hidden_on_menu_and_results() {
+        assert!(!overlay_visible_in(Some(&AppState::MainMenu)));
+        assert!(!overlay_visible_in(Some(&AppState::Results)));
+        assert!(overlay_visible_in(Some(&AppState::Countdown)));
+        assert!(overlay_visible_in(None));
+    }
+}

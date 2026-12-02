@@ -1,8 +1,11 @@
+use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 
 use super::{
     model,
     racer::{MachineModelRoot, PlayerRacer, RacerControlSnapshot, RiderModelRoot},
+    schedule::StarstrideSet,
+    wasm_perf::ActiveEffectiveSpec,
 };
 use crate::animation::{
     character_profiles::{
@@ -12,7 +15,7 @@ use crate::animation::{
     flight_anim::{
         sample_dive_tuck, sample_low_lift_or_stall, sample_ramp_takeoff, sample_soar_flight,
     },
-    landing::{LandingAnimState, LandingGrade, evaluate_landing},
+    landing::{LandingAnimState, LandingGrade},
     locomotion::{sample_cruise_moving, sample_drift_carve, sample_idle_hover},
     machine_profiles::{
         MachinePartRole, classify_machine_node, compute_part_transform_delta, machine_profile,
@@ -23,7 +26,6 @@ use crate::animation::{
     stunt_anim::{sample_cannon_ballistic, sample_quick_spin, sample_rail_grind_surf},
 };
 use crate::config::GameData;
-use crate::items::{CollectedPatches, effective_machine_spec};
 use crate::mechanics::{
     anim_vfx::{AnimVfxInputs, AnimVfxState, evaluate_anim_vfx},
     combat::QuickSpinState,
@@ -46,7 +48,8 @@ impl Plugin for AnimatorPlugin {
                 step_player_animation,
                 apply_rig_and_vfx_transforms,
             )
-                .chain(),
+                .chain()
+                .in_set(StarstrideSet::Animation),
         );
     }
 }
@@ -237,6 +240,7 @@ fn ensure_vfx_children(
         commands.spawn((
             ChildOf(entity),
             slot,
+            NotShadowCaster,
             model(&server, asset, size, color),
             Transform::from_translation(offset),
             Visibility::Hidden,
@@ -311,11 +315,11 @@ fn bind_articulated_rig_nodes(
 fn step_player_animation(
     time: Res<Time>,
     game_data: Res<GameData>,
+    active_spec: Res<ActiveEffectiveSpec>,
     mut audio_queue: ResMut<AudioCueQueue>,
     mut racer_q: Query<
         (
-            &mut HoverKinematics,
-            &CollectedPatches,
+            &HoverKinematics,
             &RailGrindState,
             &QuickSpinState,
             &CannonFlightState,
@@ -331,8 +335,7 @@ fn step_player_animation(
     >,
 ) {
     let Ok((
-        mut kin,
-        patches,
+        kin,
         rail,
         spin,
         cannon,
@@ -361,7 +364,7 @@ fn step_player_animation(
     }
 
     let just_launched = runtime.prev_grounded && !kin.grounded && kin.vertical_velocity > 4.0;
-    let just_landed = !runtime.prev_grounded && kin.grounded;
+    let just_landed = ctrl.landing_event.is_some() || (!runtime.prev_grounded && kin.grounded);
 
     if !kin.grounded {
         runtime.airborne_time_before_land += dt;
@@ -371,45 +374,20 @@ fn step_player_animation(
         secondary.on_jump_impulse(kin.vertical_velocity);
     }
 
-    if just_landed {
-        let impact_down = (-runtime.prev_vertical_vel).max(0.0);
-        let grade = evaluate_landing(
-            kin.pitch,
-            kin.roll,
-            ctrl.surface_normal,
-            impact_down,
-            runtime.airborne_time_before_land,
-        );
+    if let Some((grade, impact_down)) = ctrl.landing_event {
         landing.trigger(grade, impact_down);
         secondary.on_landing_impulse(impact_down);
-        let spec = effective_machine_spec(
-            game_data.active_machine(),
-            game_data.active_character(),
-            patches,
-        );
-        kin.forward_speed =
-            (kin.forward_speed * grade.speed_multiplier()).min(spec.max_speed * 1.15);
-        match grade {
-            LandingGrade::Perfect => {
-                kin.boost_flash = kin.boost_flash.max(0.65);
-                audio_queue.push(AudioCue::PerfectLanding);
-            }
-            LandingGrade::NoseBonk => {
-                audio_queue.push(AudioCue::HardBonk);
-            }
-            LandingGrade::Clean | LandingGrade::Hard => {}
-        }
+        runtime.airborne_time_before_land = 0.0;
+    } else if just_landed {
+        let impact_down = (-runtime.prev_vertical_vel).max(0.0);
+        secondary.on_landing_impulse(impact_down);
         runtime.airborne_time_before_land = 0.0;
     }
 
     runtime.prev_grounded = kin.grounded;
     runtime.prev_vertical_vel = kin.vertical_velocity;
 
-    let spec = effective_machine_spec(
-        game_data.active_machine(),
-        game_data.active_character(),
-        patches,
-    );
+    let spec = active_spec.spec();
     let inputs = AnimInputs {
         grounded: kin.grounded,
         forward_speed: kin.forward_speed,
@@ -451,8 +429,8 @@ fn step_player_animation(
         sm.current,
         sm.state_time,
         elapsed,
-        &kin,
-        &spec,
+        kin,
+        spec,
         ctrl,
         spin,
         cannon,
@@ -956,11 +934,12 @@ fn apply_rig_and_vfx_transforms(
                 0.85 + 0.35 * vfx.stall_sparks_pulse,
             ),
         };
-        *vis = if show {
+        let desired = if show {
             Visibility::Inherited
         } else {
             Visibility::Hidden
         };
+        vis.set_if_neq(desired);
         if show {
             tf.scale = Vec3::splat(scale.clamp(0.1, 4.0));
         }

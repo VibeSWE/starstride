@@ -1,14 +1,18 @@
 # Starstride
 
-An original 3D arcade hover-racer inspired by *Kirby Air Ride*, built with **Rust**, **Bevy**, **Avian3D**, and **WebAssembly** so it runs both natively on desktop and directly in the browser.
+Starstride is an original 3D arcade hover-racer inspired by *Kirby Air Ride*. Pick from eight machines and seven riders, including Mr. Flying Jelly Bean. Machines accelerate automatically. Hold the action button to brake, drift, and charge a boost, then release it to launch.
 
-## Highlights
+## Playable modes
 
-- **One-button arcade hover feel:** Machines auto-accelerate forward; hold the action button (`Space` / `J` / Gamepad South) to brake, carve tight drifts, and charge a boost, then release to launch. Pull back while airborne to glide.
-- **Native + WebAssembly from one codebase:** Compiles cleanly to desktop and `wasm32-unknown-unknown` (WebGL2/WebGPU via Bevy + Trunk).
-- **Asset-first, human-editable pipeline:** Swap 3D `.glb` models, audio, and machine/track stats in `assets/` without touching Rust code. Missing `.glb` files automatically fall back to procedural placeholder geometry.
+- **Air Ride** — Race three AI rivals on any of four circuits. The `3-2-1-GO!` countdown sends the field off together. Track the standings during the race and see the podium at the finish.
+- **City Trial** — Explore the 1,600 m Mega Island across ten regions. Swap machines at garages, break caches for upgrades, and use cannons, Sky Boost Rings, and moving platforms to cross the island. Dynamic events change the round before you take your upgraded machine into a playable Stadium Finale. [Mega Island guide](docs/MEGA_ISLAND_GUIDE.md)
+- **Main Menu, Pause, and Results** — Choose a mode from the interactive Main Menu, pause and resume mid-round, then replay or return to the menu from Results.
 
-Choose among 8 machines, 7 riders (including Mr. Flying Jelly Bean), and 5 maps. Four Air Ride circuits lead into Sunport Trial, a City Trial arena with parked machines and breakable caches. The 23-item catalog contains 11 stat patches, 4 boxes, and 8 abilities.
+## Kirby Air Ride Feel Engine
+
+- **Drift and contact** — All eight machines use a 2D slip angle so the machine can point into a turn while its momentum carries it sideways. Graze a solid 3D wall to scrape along it, or hit it head-on to bounce. Magnetic rails let you chain rail-to-rail combos. [Drift, rails, and collisions](docs/DRIFT_RAILS_COLLISION_DESIGN.md)
+- **Flight and landing** — Flight is finite. A stall drops the nose, and holding `Space` airborne triggers a fast-drop with a Perfect Flat Landing assist. [Flight mechanics](docs/FLIGHT_AND_HUD_SPEC.md)
+- **Animation and response** — Articulated GLB rigs animate across 15 states. Seven ordered Bevy 0.20 stages run world sync, input, physics, feedback, animation, camera, and UI in sequence, so movement and its visual feedback reach the same frame. [Frame scheduling](docs/PERF_AND_FRAME_PACING.md)
 
 ## Controls
 
@@ -22,72 +26,42 @@ Choose among 8 machines, 7 riders (including Mr. Flying Jelly Bean), and 5 maps.
 | Cycle Map and Clear Loadout | `M` | — |
 | Reset to Spawn | `R` | — |
 
-## Quickstart
+## Play locally or self-host in the browser (WASM)
 
-### Prerequisites
-
-- Rust toolchain (`rustup` — `rust-toolchain.toml` pins stable + `wasm32-unknown-unknown`)
-- For browser builds: [Trunk](https://trunkrs.dev/) (`cargo install trunk`)
-
-### Run Natively
+With Rust installed, run the desktop game from the repository root:
 
 ```bash
 cargo run
 ```
 
-### Run in the Browser (WebAssembly)
+For browser play, install Trunk and start its development server, then open `http://127.0.0.1:8080`.
 
 ```bash
+cargo install trunk
 trunk serve
 ```
 
-Then open `http://127.0.0.1:8080`.
-
-### Build Optimized WebAssembly Bundle
+Build the optimized static site into `dist/` with:
 
 ```bash
 trunk build --release
 ```
 
-Static browser output is written to `dist/`.
+To serve the bundle with Docker or deploy it on Kubernetes, follow the build, deployment, and verification steps in the hosting guide. [Dockerfile](Dockerfile) · [Kubernetes template](deploy/k8s/starstride-template.yaml) · [WASM self-hosting guide](docs/SELF_HOSTING_WASM.md)
 
-### Run Tests & Checks
+[Playtest guide](docs/PLAYTEST_GUIDE.md)
+
+## Development
+
+Tune machines, riders, tracks, and items in `assets/data/`. Models and audio live under `assets/`, with procedural geometry available when a model is missing. [Asset pipeline](docs/ASSET_PIPELINE.md) · [Architecture](docs/ARCHITECTURE.md)
 
 ```bash
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
 cargo test
-cargo clippy --all-targets
 cargo check --target wasm32-unknown-unknown
 ```
 
-## Project Structure
-
-```text
-assets/
-  data/
-    machines.json     # Tunable machine stats & model references
-    characters.json   # Rider models and stat multipliers
-    items.json        # Patches, boxes, abilities, and loot rules
-    tracks.json       # Track colors, spawn, boost pads, and ramps
-  models/
-    machines/         # Drop custom .glb hover-machines here
-    tracks/           # Drop custom .glb tracks & arenas here
-  textures/           # Surface materials & UI sprites
-  audio/              # SFX & music (.ogg recommended for WASM)
-docs/
-  ARCHITECTURE.md     # ECS plugin map, physics design, and roadmap
-  ASSET_PIPELINE.md   # Blender -> glTF (.glb) & JSON tuning guide
-src/
-  config.rs           # Strongly-typed JSON asset schemas
-  physics.rs          # Deterministic hover/charge/boost/glide math + unit tests
-  game/               # Bevy plugins (world, racer, HUD)
-index.html            # WebAssembly canvas host page
-Trunk.toml            # Browser dev server & build config
-```
-
-## Modifying Assets Without Touching Code
-
-Regenerate the shipped models with the scripts in `tools/`: `generate_characters_and_machines.py`, `generate_maps.py`, `generate_items.py`, and `blender --background --python tools/generate_mr_flying_jelly_bean.py`. See [docs/ASSET_PIPELINE.md](docs/ASSET_PIPELINE.md) for Blender export rules and JSON stat definitions.
-
 ## License
 
-MIT — see [LICENSE](LICENSE).
+[MIT](LICENSE).

@@ -1,0 +1,177 @@
+{
+  "hz": 60,
+  "hairpins": {
+    "Road": {
+      "grip": 1.0,
+      "machines": {
+        "comet_star": {
+          "peak_slip_deg": 12.59,
+          "turn_radius_m": 18.01,
+          "drift_charge_s": 0.967,
+          "boost_snap_exit_kmh": 208.8
+        },
+        "zephyr_wing": {
+          "peak_slip_deg": 18.62,
+          "turn_radius_m": 14.34,
+          "drift_charge_s": 0.85,
+          "boost_snap_exit_kmh": 194.4
+        },
+        "turbo_wedge": {
+          "peak_slip_deg": 22.86,
+          "turn_radius_m": 16.94,
+          "drift_charge_s": 0.583,
+          "boost_snap_exit_kmh": 244.8
+        },
+        "anvil_cruiser": {
+          "peak_slip_deg": 24.85,
+          "turn_radius_m": 23.22,
+          "drift_charge_s": 1.267,
+          "boost_snap_exit_kmh": 223.2
+        },
+        "shadow_dart": {
+          "peak_slip_deg": 18.82,
+          "turn_radius_m": 23.59,
+          "drift_charge_s": 1.133,
+          "boost_snap_exit_kmh": 266.4
+        },
+        "jet_skimmer": {
+          "peak_slip_deg": 13.53,
+          "turn_radius_m": 19.53,
+          "drift_charge_s": 0.55,
+          "boost_snap_exit_kmh": 214.7
+        },
+        "swerve_blade": {
+          "peak_slip_deg": 8.34,
+          "turn_radius_m": 12.37,
+          "drift_charge_s": 0.75,
+          "boost_snap_exit_kmh": 198.0
+        },
+        "sky_chariot": {
+          "peak_slip_deg": 19.1,
+          "turn_radius_m": 20.1,
+          "drift_charge_s": 1.05,
+          "boost_snap_exit_kmh": 205.2
+        }
+      }
+    },
+    "Ice": {
+      "grip": 0.35,
+      "machines": {
+        "comet_star": {
+          "peak_slip_deg": 34.33,
+          "turn_radius_m": 17.73,
+          "drift_charge_s": 0.967,
+          "boost_snap_exit_kmh": 208.8
+        },
+        "zephyr_wing": {
+          "peak_slip_deg": 40.11,
+          "turn_radius_m": 13.54,
+          "drift_charge_s": 0.85,
+          "boost_snap_exit_kmh": 194.4
+        },
+        "turbo_wedge": {
+          "peak_slip_deg": 45.84,
+          "turn_radius_m": 15.61,
+          "drift_charge_s": 0.583,
+          "boost_snap_exit_kmh": 244.8
+        },
+        "anvil_cruiser": {
+          "peak_slip_deg": 48.7,
+          "turn_radius_m": 21.15,
+          "drift_charge_s": 1.267,
+          "boost_snap_exit_kmh": 223.2
+        },
+        "shadow_dart": {
+          "peak_slip_deg": 44.96,
+          "turn_radius_m": 22.39,
+          "drift_charge_s": 1.133,
+          "boost_snap_exit_kmh": 266.4
+        },
+        "jet_skimmer": {
+          "peak_slip_deg": 34.38,
+          "turn_radius_m": 18.98,
+          "drift_charge_s": 0.55,
+          "boost_snap_exit_kmh": 216.0
+        },
+        "swerve_blade": {
+          "peak_slip_deg": 24.06,
+          "turn_radius_m": 12.28,
+          "drift_charge_s": 0.75,
+          "boost_snap_exit_kmh": 198.0
+        },
+        "sky_chariot": {
+          "peak_slip_deg": 40.11,
+          "turn_radius_m": 18.95,
+          "drift_charge_s": 1.05,
+          "boost_snap_exit_kmh": 205.2
+        }
+      }
+    }
+  },
+  "walls": {
+    "zephyr_wing": [
+      {
+        "incidence_deg": 20,
+        "momentum_retained": 0.9176,
+        "speed_retained": 0.9176,
+        "max_penetration_m": 0.0
+      },
+      {
+        "incidence_deg": 85,
+        "momentum_retained": 0.3202,
+        "speed_retained": 0.3202,
+        "max_penetration_m": 0.0
+      }
+    ],
+    "anvil_cruiser": [
+      {
+        "incidence_deg": 20,
+        "momentum_retained": 0.9262,
+        "speed_retained": 0.9262,
+        "max_penetration_m": 0.0
+      },
+      {
+        "incidence_deg": 85,
+        "momentum_retained": 0.4856,
+        "speed_retained": 0.4856,
+        "max_penetration_m": 0.0
+      }
+    ]
+  },
+  "rail_chain": {
+    "captures": [
+      {
+        "rail": 1,
+        "frame": 26,
+        "multiplier": 1.0,
+        "jump_speed_mps": 67.54
+      },
+      {
+        "rail": 2,
+        "frame": 106,
+        "multiplier": 1.25,
+        "jump_speed_mps": 69.6
+      },
+      {
+        "rail": 3,
+        "frame": 162,
+        "multiplier": 1.5,
+        "jump_speed_mps": 69.6
+      }
+    ],
+    "peak_mps": 69.6,
+    "speed_cap_mps": 69.6
+  },
+  "hillside_landing": {
+    "events": {
+      "Stalled": 31,
+      "stall_pitch_deg": -24.09,
+      "RecoveryDive": 55,
+      "SpaceFastDrop": 74
+    },
+    "slope_deg": 12,
+    "landing_frame": 125,
+    "pitch_error_deg": 0.22,
+    "grade": "Perfect"
+  }
+}

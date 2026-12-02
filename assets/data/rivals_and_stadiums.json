@@ -1,0 +1,182 @@
+{
+  "rival_presets": [
+    {
+      "id": "cone_collector",
+      "name": "Cone Collector",
+      "character_id": "pip",
+      "machine_id": "comet_star",
+      "skill_tier": 1,
+      "drift_eagerness": 0.65,
+      "boost_discipline": 0.3,
+      "aggressiveness": 0.15,
+      "tagline": "That cone was already wobbling!"
+    },
+    {
+      "id": "thermal_drifter",
+      "name": "Thermal Drifter",
+      "character_id": "nimba",
+      "machine_id": "zephyr_wing",
+      "skill_tier": 2,
+      "drift_eagerness": 0.25,
+      "boost_discipline": 0.85,
+      "aggressiveness": 0.1,
+      "tagline": "Wake me when my shadow catches up."
+    },
+    {
+      "id": "spark_tail",
+      "name": "Spark Tail",
+      "character_id": "blitz",
+      "machine_id": "turbo_wedge",
+      "skill_tier": 2,
+      "drift_eagerness": 0.95,
+      "boost_discipline": 0.35,
+      "aggressiveness": 0.8,
+      "tagline": "Look for the orange sparks. That was my corner."
+    },
+    {
+      "id": "velvet_hammer",
+      "name": "Velvet Hammer",
+      "character_id": "bolder",
+      "machine_id": "anvil_cruiser",
+      "skill_tier": 2,
+      "drift_eagerness": 0.2,
+      "boost_discipline": 0.6,
+      "aggressiveness": 0.95,
+      "tagline": "One little nudge. Mind the crest."
+    },
+    {
+      "id": "last_lap_phantom",
+      "name": "Last-Lap Phantom",
+      "character_id": "vesper",
+      "machine_id": "shadow_dart",
+      "skill_tier": 3,
+      "drift_eagerness": 0.35,
+      "boost_discipline": 0.95,
+      "aggressiveness": 0.7,
+      "tagline": "Check your mirror again."
+    },
+    {
+      "id": "split_timer",
+      "name": "Split Timer",
+      "character_id": "tock",
+      "machine_id": "jet_skimmer",
+      "skill_tier": 3,
+      "drift_eagerness": 0.55,
+      "boost_discipline": 0.9,
+      "aggressiveness": 0.35,
+      "tagline": "Three ticks to the bend. Boost on four."
+    }
+  ],
+  "stadium_events": [
+    {
+      "id": "high_jump",
+      "title": "High Jump",
+      "duration_secs": 60,
+      "unit": "points",
+      "objective": "Build speed on the ramp and reach the highest peak.",
+      "archetype_affinity": {
+        "glider": 1.25,
+        "soarer": 1.2,
+        "top_speed": 0.95,
+        "handling": 1,
+        "heavy": 0.8,
+        "balanced": 1,
+        "drift_boost": 0.95,
+        "sprinter": 1.05
+      },
+      "medal_thresholds": {
+        "bronze": 100,
+        "silver": 220,
+        "gold": 320
+      }
+    },
+    {
+      "id": "target_flight",
+      "title": "Target Flight",
+      "duration_secs": 60,
+      "unit": "points",
+      "objective": "Glide for distance and hit targets along the way.",
+      "archetype_affinity": {
+        "glider": 1.25,
+        "soarer": 1.2,
+        "top_speed": 0.95,
+        "handling": 1.1,
+        "heavy": 0.8,
+        "balanced": 1,
+        "drift_boost": 0.9,
+        "sprinter": 0.95
+      },
+      "medal_thresholds": {
+        "bronze": 200,
+        "silver": 400,
+        "gold": 600
+      }
+    },
+    {
+      "id": "drag_race",
+      "title": "Drag Race",
+      "duration_secs": 60,
+      "unit": "points",
+      "objective": "Keep your average speed high and push for a new top speed.",
+      "archetype_affinity": {
+        "glider": 0.9,
+        "soarer": 0.95,
+        "top_speed": 1.25,
+        "handling": 0.9,
+        "heavy": 0.95,
+        "balanced": 1,
+        "drift_boost": 1.1,
+        "sprinter": 1.15
+      },
+      "medal_thresholds": {
+        "bronze": 200,
+        "silver": 350,
+        "gold": 500
+      }
+    },
+    {
+      "id": "rail_panic",
+      "title": "Rail Panic",
+      "duration_secs": 60,
+      "unit": "points",
+      "objective": "Stay on the rails and grind as far as you can.",
+      "archetype_affinity": {
+        "glider": 0.95,
+        "soarer": 0.9,
+        "top_speed": 1.05,
+        "handling": 1.25,
+        "heavy": 0.85,
+        "balanced": 1,
+        "drift_boost": 1.15,
+        "sprinter": 1.05
+      },
+      "medal_thresholds": {
+        "bronze": 150,
+        "silver": 350,
+        "gold": 600
+      }
+    },
+    {
+      "id": "destruction_derby",
+      "title": "Destruction Derby",
+      "duration_secs": 60,
+      "unit": "points",
+      "objective": "Score hits on rivals and build speed between collisions.",
+      "archetype_affinity": {
+        "glider": 0.8,
+        "soarer": 1.05,
+        "top_speed": 1,
+        "handling": 0.95,
+        "heavy": 1.25,
+        "balanced": 1,
+        "drift_boost": 1.1,
+        "sprinter": 0.95
+      },
+      "medal_thresholds": {
+        "bronze": 100,
+        "silver": 300,
+        "gold": 500
+      }
+    }
+  ]
+}
