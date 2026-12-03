@@ -35,6 +35,12 @@ pub const TELEMETRY_BORDER_TEAL: Color = Color::srgba(0.30, 0.92, 0.70, 0.60);
 pub const TOP_CHIP_MAX_WIDTH_PX: f32 = 340.0;
 /// Hard ceiling for any single line in the compact top-left HUD.
 pub const HUD_MAX_LINE_CHARS: usize = 64;
+/// High-contrast backdrop for the bottom-right controls hint pill.
+pub const HELP_PILL_BG: Color = Color::srgba(0.03, 0.06, 0.14, 0.82);
+/// Crisp 1px gold border for the bottom-right controls hint pill.
+pub const HELP_PILL_BORDER: Color = Color::srgba(0.95, 0.78, 0.28, 0.38);
+/// High-contrast text color for the bottom-right controls hint pill.
+pub const HELP_PILL_TEXT_COLOR: Color = Color::srgba(0.94, 0.96, 1.0, 0.92);
 /// Minimal bottom-right controls toggle pill (24 chars, printable ASCII).
 pub const HUD_HELP_PILL_TEXT: &str = "H Controls  |  ESC Pause";
 
@@ -328,7 +334,7 @@ fn setup_hud(mut commands: Commands, server: Res<AssetServer>) {
             ));
         });
 
-    // Bottom-right: tiny unobtrusive controls toggle pill
+    // Bottom-right: crisp high-contrast controls toggle pill
     commands
         .spawn((
             GameplayHudRoot,
@@ -341,8 +347,8 @@ fn setup_hud(mut commands: Commands, server: Res<AssetServer>) {
                 border: UiRect::all(Val::Px(1.0)),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.03, 0.06, 0.14, 0.50)),
-            BorderColor::all(Color::srgba(0.76, 0.84, 0.96, 0.22)),
+            BackgroundColor(HELP_PILL_BG),
+            BorderColor::all(HELP_PILL_BORDER),
         ))
         .with_children(|pill| {
             pill.spawn((
@@ -351,7 +357,7 @@ fn setup_hud(mut commands: Commands, server: Res<AssetServer>) {
                     font_size: FontSize::Px(11.0),
                     ..default()
                 },
-                TextColor(Color::srgba(0.82, 0.88, 0.98, 0.62)),
+                TextColor(HELP_PILL_TEXT_COLOR),
             ));
         });
 
@@ -1210,5 +1216,12 @@ mod tests {
         let ct = controls_help_entries(TrackMode::CityTrial);
         assert!(ct.iter().any(|(k, _)| *k == "F9"));
         assert!(!ct.iter().any(|(k, _)| *k == "TAB"));
+    }
+
+    #[test]
+    fn help_pill_has_strong_contrast() {
+        assert_eq!(HELP_PILL_BG, Color::srgba(0.03, 0.06, 0.14, 0.82));
+        assert_eq!(HELP_PILL_BORDER, Color::srgba(0.95, 0.78, 0.28, 0.38));
+        assert_eq!(HELP_PILL_TEXT_COLOR, Color::srgba(0.94, 0.96, 1.0, 0.92));
     }
 }

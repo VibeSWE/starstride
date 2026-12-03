@@ -24,8 +24,8 @@ use crate::{
         rails::RailNetwork,
         terrain::{SurfaceKind, TerrainField},
         wall_collision::{
-            GARAGE_DOOR_FORWARD_OFFSET, GARAGE_DOOR_HALF_THICKNESS, GARAGE_DOOR_HALF_WIDTH,
-            GARAGE_DOOR_HEIGHT, GARAGE_DOOR_LIFT, WorldCollisionMap,
+            GARAGE_DOOR_HALF_THICKNESS, GARAGE_DOOR_HALF_WIDTH, GARAGE_DOOR_HEIGHT,
+            GARAGE_DOOR_LIFT, WorldCollisionMap,
         },
     },
     physics::HoverKinematics,
@@ -482,9 +482,10 @@ fn spawn_mega_interactive_props(
             TrackScoped,
             GarageDoorVisual {
                 garage_index,
-                base_y: garage.position.y,
+                base_y: garage.door_position.y,
             },
-            // Same slab the solid collider uses (`garage_door_solid`).
+            // Same oriented slab the solid collider uses (`garage_door_solid`):
+            // authored doorway position, yaw and width.
             model(
                 server,
                 "models/interact/garage_door.glb",
@@ -495,9 +496,13 @@ fn spawn_mega_interactive_props(
                 ),
                 [0.24, 0.78, 0.92],
             ),
-            Transform::from_translation(
-                garage.position + Vec3::new(0.0, 0.0, GARAGE_DOOR_FORWARD_OFFSET),
-            ),
+            Transform::from_translation(garage.door_position)
+                .with_rotation(Quat::from_rotation_y(garage.door_yaw_rad))
+                .with_scale(Vec3::new(
+                    garage.door_width / (GARAGE_DOOR_HALF_WIDTH * 2.0),
+                    1.0,
+                    1.0,
+                )),
         ));
         commands.spawn((
             TrackScoped,

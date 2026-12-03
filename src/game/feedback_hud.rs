@@ -196,16 +196,37 @@ pub struct FeedbackHudCache {
     overlay_visible: Option<bool>,
     banner_key: Option<(String, String)>,
     banner_alpha: Option<u8>,
+    banner_shown: Option<bool>,
     align_key: Option<Option<&'static str>>,
     card_text: String,
     card_visible: Option<bool>,
+    card_dirty: bool,
     /// Biome count shown by the Free Run badge (`None` outside Free Run).
     card_free_run: Option<usize>,
     countdown_key: Option<Option<&'static str>>,
     /// Whether the F3 perf pill is shown.
     pub perf_enabled: bool,
+    perf_shown: Option<bool>,
     perf_timer: f32,
     perf_text: String,
+}
+
+/// Toggles both layout (`Display`) and render (`Visibility`) together so hidden
+/// panels never leave empty borders or stray rectangles on screen.
+fn set_panel_visible(node: &mut Mut<'_, Node>, vis: &mut Mut<'_, Visibility>, visible: bool) {
+    let target_display = if visible {
+        Display::Flex
+    } else {
+        Display::None
+    };
+    if node.display != target_display {
+        node.display = target_display;
+    }
+    vis.set_if_neq(if visible {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    });
 }
 
 // ---------------------------------------------------------------------------
@@ -231,6 +252,7 @@ fn spawn_feedback_hud(mut commands: Commands) {
         .spawn((
             FeedbackHudRoot,
             Node {
+                display: Display::None,
                 position_type: PositionType::Absolute,
                 top: Val::Px(BANNER_TOP_PX),
                 left: Val::Px(0.0),
@@ -238,11 +260,13 @@ fn spawn_feedback_hud(mut commands: Commands) {
                 justify_content: JustifyContent::Center,
                 ..default()
             },
+            Visibility::Hidden,
         ))
         .with_children(|row| {
             row.spawn((
                 BannerPanel,
                 Node {
+                    display: Display::None,
                     max_width: Val::Px(BANNER_MAX_WIDTH_PX),
                     padding: UiRect::axes(Val::Px(16.0), Val::Px(8.0)),
                     flex_direction: FlexDirection::Column,
@@ -264,9 +288,9 @@ fn spawn_feedback_hud(mut commands: Commands) {
     // Pre-touchdown alignment pill, sitting cleanly above the bottom-left speedometer.
     commands
         .spawn((
-            FeedbackHudRoot,
             AlignPill,
             Node {
+                display: Display::None,
                 position_type: PositionType::Absolute,
                 bottom: Val::Px(ALIGN_PILL_BOTTOM_PX),
                 left: Val::Px(ALIGN_PILL_LEFT_PX),
@@ -285,9 +309,9 @@ fn spawn_feedback_hud(mut commands: Commands) {
     // Top-right race position / stadium score card (below browser Fullscreen pill).
     commands
         .spawn((
-            FeedbackHudRoot,
             PositionCard,
             Node {
+                display: Display::None,
                 position_type: PositionType::Absolute,
                 top: Val::Px(POSITION_CARD_TOP_PX),
                 right: Val::Px(POSITION_CARD_RIGHT_PX),
@@ -313,6 +337,7 @@ fn spawn_feedback_hud(mut commands: Commands) {
         .spawn((
             FeedbackHudRoot,
             Node {
+                display: Display::None,
                 position_type: PositionType::Absolute,
                 top: Val::Px(0.0),
                 bottom: Val::Px(0.0),
@@ -322,23 +347,31 @@ fn spawn_feedback_hud(mut commands: Commands) {
                 align_items: AlignItems::Center,
                 ..default()
             },
+            Visibility::Hidden,
         ))
         .with_children(|full| {
-            full.spawn((CountdownPanel, Node::default(), Visibility::Hidden))
-                .with_children(|panel| {
-                    panel.spawn((
-                        CountdownText,
-                        text_bundle("3", 148.0, rgba(COUNTDOWN_GOLD, 1.0)),
-                    ));
-                });
+            full.spawn((
+                CountdownPanel,
+                Node {
+                    display: Display::None,
+                    ..default()
+                },
+                Visibility::Hidden,
+            ))
+            .with_children(|panel| {
+                panel.spawn((
+                    CountdownText,
+                    text_bundle("3", 148.0, rgba(COUNTDOWN_GOLD, 1.0)),
+                ));
+            });
         });
 
     // Top-right compact perf pill (F3), stacked cleanly below PositionCard.
     commands
         .spawn((
-            FeedbackHudRoot,
             PerfPill,
             Node {
+                display: Display::None,
                 position_type: PositionType::Absolute,
                 top: Val::Px(PERF_PILL_TOP_PX),
                 right: Val::Px(POSITION_CARD_RIGHT_PX),
@@ -365,21 +398,17 @@ fn spawn_feedback_hud(mut commands: Commands) {
 fn update_overlay_visibility(
     state: Option<Res<State<AppState>>>,
     mut cache: ResMut<FeedbackHudCache>,
-    mut roots: Query<&mut Visibility, With<FeedbackHudRoot>>,
+    mut roots: Query<(&mut Node, &mut Visibility), With<FeedbackHudRoot>>,
 ) {
     let visible = overlay_visible_in(state.as_deref().map(State::get));
     if cache.overlay_visible == Some(visible) {
         return;
     }
     cache.overlay_visible = Some(visible);
-    // Roots inherit when shown so per-panel visibility still applies.
-    let target = if visible {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    };
-    for mut vis in &mut roots {
-        vis.set_if_neq(target);
+    // Wrapper roots collapse cleanly when hidden and inherit when shown so
+    // child panels keep their own Display + Visibility state intact.
+    for (mut node, mut vis) in &mut roots {
+        set_panel_visible(&mut node, &mut vis, visible);
     }
 }
 
@@ -417,21 +446,41 @@ fn update_feedback_banner(
     data: Option<Res<GameData>>,
     free_run: Option<Res<FreeRunState>>,
     player: Query<&TouchdownFeedbackState, With<PlayerRacer>>,
-    mut panel: Query<(&mut Visibility, &mut BackgroundColor, &mut BorderColor), With<BannerPanel>>,
+    mut panel: Query<
+        (
+            &mut Node,
+            &mut Visibility,
+            &mut BackgroundColor,
+            &mut BorderColor,
+        ),
+        With<BannerPanel>,
+    >,
     mut headline: Query<(&mut Text, &mut TextColor), (With<BannerHeadline>, Without<BannerDetail>)>,
     mut detail: Query<(&mut Text, &mut TextColor), (With<BannerDetail>, Without<BannerHeadline>)>,
 ) {
+    let overlay_visible = cache.overlay_visible.unwrap_or(true);
     let touchdown = player.iter().next().and_then(|s| s.active_banner.as_ref());
     let free_run = free_run.as_deref().filter(|_| free_run_on(data.as_deref()));
-    let Ok((mut vis, mut bg, mut border)) = panel.single_mut() else {
+    let Ok((mut node, mut vis, mut bg, mut border)) = panel.single_mut() else {
         return;
     };
 
-    let Some((head, body, alpha, c)) = banner_content(touchdown, free_run) else {
-        if cache.banner_key.is_some() || cache.banner_alpha.is_none() {
+    let active = overlay_visible
+        .then(|| banner_content(touchdown, free_run))
+        .flatten()
+        .filter(|(head, body, alpha, _)| {
+            (!head.trim().is_empty() || !body.trim().is_empty()) && quantize_alpha(*alpha) > 0
+        });
+
+    let Some((head, body, alpha, c)) = active else {
+        if cache.banner_shown != Some(false)
+            || cache.banner_key.is_some()
+            || cache.banner_alpha != Some(0)
+        {
             cache.banner_key = None;
             cache.banner_alpha = Some(0);
-            vis.set_if_neq(Visibility::Hidden);
+            cache.banner_shown = Some(false);
+            set_panel_visible(&mut node, &mut vis, false);
         }
         return;
     };
@@ -448,7 +497,10 @@ fn update_feedback_banner(
         if let Ok((mut text, _)) = detail.single_mut() {
             text.set_if_neq(Text::new(ascii_ui(body)));
         }
-        vis.set_if_neq(Visibility::Inherited);
+    }
+    if cache.banner_shown != Some(true) {
+        cache.banner_shown = Some(true);
+        set_panel_visible(&mut node, &mut vis, true);
     }
 
     let q = quantize_alpha(alpha);
@@ -469,27 +521,31 @@ fn update_feedback_banner(
 fn update_align_pill(
     mut cache: ResMut<FeedbackHudCache>,
     player: Query<&FlightAssistState, With<PlayerRacer>>,
-    mut pill: Query<(&mut Visibility, &mut BorderColor), With<AlignPill>>,
+    mut pill: Query<(&mut Node, &mut Visibility, &mut BorderColor), With<AlignPill>>,
     mut text: Query<(&mut Text, &mut TextColor), With<AlignPillText>>,
 ) {
+    let overlay_visible = cache.overlay_visible.unwrap_or(true);
     let readiness = player
         .iter()
         .next()
         .map(|a| a.readiness)
         .unwrap_or_default();
-    let content = align_pill_content(readiness);
+    let content = overlay_visible
+        .then(|| align_pill_content(readiness))
+        .flatten()
+        .filter(|(label, _)| !label.is_empty());
     let key = content.map(|(label, _)| label);
     if cache.align_key == Some(key) {
         return;
     }
     cache.align_key = Some(key);
 
-    let Ok((mut vis, mut border)) = pill.single_mut() else {
+    let Ok((mut node, mut vis, mut border)) = pill.single_mut() else {
         return;
     };
     match content {
         None => {
-            vis.set_if_neq(Visibility::Hidden);
+            set_panel_visible(&mut node, &mut vis, false);
         }
         Some((label, rgb)) => {
             border.set_if_neq(BorderColor::all(rgba(rgb, 0.95)));
@@ -497,7 +553,7 @@ fn update_align_pill(
                 t.set_if_neq(Text::new(label));
                 color.set_if_neq(TextColor(rgba(rgb, 1.0)));
             }
-            vis.set_if_neq(Visibility::Inherited);
+            set_panel_visible(&mut node, &mut vis, true);
         }
     }
 }
@@ -509,9 +565,21 @@ fn update_position_card(
     free_run: Option<Res<FreeRunState>>,
     standings: Option<Res<LiveStandings>>,
     stadium: Option<Res<StadiumScoreboard>>,
-    mut card: Query<(&mut Visibility, &mut BorderColor), With<PositionCard>>,
+    mut card: Query<(&mut Node, &mut Visibility, &mut BorderColor), With<PositionCard>>,
     mut text: Query<&mut Text, With<PositionCardText>>,
 ) {
+    let overlay_visible = cache.overlay_visible.unwrap_or(true);
+    if !overlay_visible {
+        if cache.card_visible != Some(false) {
+            if let Ok((mut node, mut vis, _)) = card.single_mut() {
+                set_panel_visible(&mut node, &mut vis, false);
+            }
+            cache.card_visible = Some(false);
+        }
+        cache.card_dirty = true;
+        return;
+    }
+
     // Free Run: a crisp "X/9 BIOMES" badge replaces `1st / 4`.
     if free_run_on(data.as_deref()) {
         let count = free_run
@@ -521,23 +589,30 @@ fn update_position_card(
             return;
         }
         cache.card_free_run = Some(count);
+        cache.card_dirty = false;
         let s = compact_free_run_badge(count);
         if let Ok(mut t) = text.single_mut() {
             t.set_if_neq(Text::new(s.as_str()));
         }
         cache.card_text = s;
-        if let Ok((mut vis, mut border)) = card.single_mut() {
+        if let Ok((mut node, mut vis, mut border)) = card.single_mut() {
             border.set_if_neq(BorderColor::all(rgba(FREE_RUN_RGB, 0.9)));
-            vis.set_if_neq(Visibility::Inherited);
+            set_panel_visible(&mut node, &mut vis, true);
         }
         cache.card_visible = Some(true);
         return;
     }
     let left_free_run = cache.card_free_run.take().is_some();
+    let force_refresh = std::mem::take(&mut cache.card_dirty);
 
     let stadium_changed = stadium.as_ref().is_some_and(|s| s.is_changed());
     let standings_changed = standings.as_ref().is_some_and(|s| s.is_changed());
-    if cache.card_visible.is_some() && !stadium_changed && !standings_changed && !left_free_run {
+    if cache.card_visible.is_some()
+        && !stadium_changed
+        && !standings_changed
+        && !left_free_run
+        && !force_refresh
+    {
         return;
     }
 
@@ -545,9 +620,10 @@ fn update_position_card(
         (Some(board), _) if board.active => Some(stadium_card_text(board)),
         (_, Some(live)) => race_card_text(live),
         _ => None,
-    };
+    }
+    .filter(|s| !s.trim().is_empty());
 
-    let Ok((mut vis, mut border)) = card.single_mut() else {
+    let Ok((mut node, mut vis, mut border)) = card.single_mut() else {
         return;
     };
     if left_free_run {
@@ -558,7 +634,7 @@ fn update_position_card(
         None => {
             if cache.card_visible != Some(false) {
                 cache.card_visible = Some(false);
-                vis.set_if_neq(Visibility::Hidden);
+                set_panel_visible(&mut node, &mut vis, false);
             }
         }
         Some(s) => {
@@ -570,7 +646,7 @@ fn update_position_card(
             }
             if cache.card_visible != Some(true) {
                 cache.card_visible = Some(true);
-                vis.set_if_neq(Visibility::Inherited);
+                set_panel_visible(&mut node, &mut vis, true);
             }
         }
     }
@@ -596,33 +672,36 @@ fn update_countdown(
     mut cache: ResMut<FeedbackHudCache>,
     state: Option<Res<State<AppState>>>,
     timer: Option<Res<CountdownTimer>>,
-    mut panel: Query<&mut Visibility, With<CountdownPanel>>,
+    mut panel: Query<(&mut Node, &mut Visibility), With<CountdownPanel>>,
     mut text: Query<(&mut Text, &mut TextColor), With<CountdownText>>,
 ) {
-    let in_countdown = matches!(state.as_deref().map(State::get), Some(AppState::Countdown));
+    let overlay_visible = cache.overlay_visible.unwrap_or(true);
+    let in_countdown =
+        overlay_visible && matches!(state.as_deref().map(State::get), Some(AppState::Countdown));
     let key = match (in_countdown, timer.as_deref()) {
         (true, Some(t)) => Some(t.current_cue_label()),
         (true, None) => Some("3"),
         _ => None,
-    };
+    }
+    .filter(|label| !label.is_empty());
     if cache.countdown_key == Some(key) {
         return;
     }
     cache.countdown_key = Some(key);
 
-    let Ok(mut vis) = panel.single_mut() else {
+    let Ok((mut node, mut vis)) = panel.single_mut() else {
         return;
     };
     match key {
         None => {
-            vis.set_if_neq(Visibility::Hidden);
+            set_panel_visible(&mut node, &mut vis, false);
         }
         Some(label) => {
             if let Ok((mut t, mut color)) = text.single_mut() {
                 t.set_if_neq(Text::new(label));
                 color.set_if_neq(TextColor(rgba(countdown_color(label), 1.0)));
             }
-            vis.set_if_neq(Visibility::Inherited);
+            set_panel_visible(&mut node, &mut vis, true);
         }
     }
 }
@@ -632,41 +711,46 @@ fn update_perf_pill(
     keys: Option<Res<ButtonInput<KeyCode>>>,
     tracker: Option<Res<FramePerfTracker>>,
     mut cache: ResMut<FeedbackHudCache>,
-    mut pill: Query<&mut Visibility, With<PerfPill>>,
+    mut pill: Query<(&mut Node, &mut Visibility), With<PerfPill>>,
     mut text: Query<&mut Text, With<PerfPillText>>,
 ) {
+    let overlay_visible = cache.overlay_visible.unwrap_or(true);
     let toggled = keys.is_some_and(|k| k.just_pressed(KeyCode::F3));
     if toggled {
         cache.perf_enabled = !cache.perf_enabled;
         // Refresh immediately when turned on.
         cache.perf_timer = PERF_REFRESH_SECS;
-        if let Ok(mut vis) = pill.single_mut() {
-            vis.set_if_neq(if cache.perf_enabled {
-                Visibility::Inherited
-            } else {
-                Visibility::Hidden
-            });
-        }
     }
-    if !cache.perf_enabled {
+    if !overlay_visible || !cache.perf_enabled {
+        if cache.perf_shown != Some(false) {
+            if let Ok((mut node, mut vis)) = pill.single_mut() {
+                set_panel_visible(&mut node, &mut vis, false);
+            }
+            cache.perf_shown = Some(false);
+        }
         return;
     }
 
     cache.perf_timer += time.delta_secs();
-    if cache.perf_timer < PERF_REFRESH_SECS {
-        return;
-    }
-    cache.perf_timer = 0.0;
-
-    let Some(tracker) = tracker else {
-        return;
-    };
-    let s = format_perf(tracker.fps, tracker.avg_frame_ms, tracker.p95_frame_ms);
-    if s != cache.perf_text {
-        if let Ok(mut t) = text.single_mut() {
-            t.set_if_neq(Text::new(s.as_str()));
+    if cache.perf_timer >= PERF_REFRESH_SECS {
+        cache.perf_timer = 0.0;
+        if let Some(tracker) = tracker {
+            let s = format_perf(tracker.fps, tracker.avg_frame_ms, tracker.p95_frame_ms);
+            if s != cache.perf_text {
+                if let Ok(mut t) = text.single_mut() {
+                    t.set_if_neq(Text::new(s.as_str()));
+                }
+                cache.perf_text = s;
+            }
         }
-        cache.perf_text = s;
+    }
+
+    let should_show = !cache.perf_text.is_empty();
+    if cache.perf_shown != Some(should_show) {
+        if let Ok((mut node, mut vis)) = pill.single_mut() {
+            set_panel_visible(&mut node, &mut vis, should_show);
+        }
+        cache.perf_shown = Some(should_show);
     }
 }
 
@@ -860,5 +944,100 @@ mod tests {
         assert!(!overlay_visible_in(Some(&AppState::Results)));
         assert!(overlay_visible_in(Some(&AppState::Countdown)));
         assert!(overlay_visible_in(None));
+    }
+
+    #[test]
+    fn hidden_panels_stay_display_none_across_state_transitions() {
+        let mut tracker = FramePerfTracker::default();
+        tracker.fps = 60.0;
+        tracker.avg_frame_ms = 16.6;
+        tracker.p95_frame_ms = 18.0;
+        let mut app = App::new();
+        app.init_resource::<Time>()
+            .insert_resource(State::new(AppState::MainMenu))
+            .insert_resource(ButtonInput::<KeyCode>::default())
+            .insert_resource(tracker)
+            .add_plugins(FeedbackHudPlugin);
+        app.world_mut().spawn((
+            PlayerRacer,
+            FlightAssistState::default(),
+            TouchdownFeedbackState::default(),
+        ));
+
+        let panel_state = |world: &mut World| {
+            let banner = world
+                .query_filtered::<(&Node, &Visibility), With<BannerPanel>>()
+                .single(world)
+                .map(|(n, v)| (n.display, *v))
+                .unwrap();
+            let align = world
+                .query_filtered::<(&Node, &Visibility), With<AlignPill>>()
+                .single(world)
+                .map(|(n, v)| (n.display, *v))
+                .unwrap();
+            let pos = world
+                .query_filtered::<(&Node, &Visibility), With<PositionCard>>()
+                .single(world)
+                .map(|(n, v)| (n.display, *v))
+                .unwrap();
+            let countdown = world
+                .query_filtered::<(&Node, &Visibility), With<CountdownPanel>>()
+                .single(world)
+                .map(|(n, v)| (n.display, *v))
+                .unwrap();
+            let perf = world
+                .query_filtered::<(&Node, &Visibility), With<PerfPill>>()
+                .single(world)
+                .map(|(n, v)| (n.display, *v))
+                .unwrap();
+            (banner, align, pos, countdown, perf)
+        };
+
+        // Frame 1 on MainMenu: every panel starts Display::None + Visibility::Hidden.
+        app.update();
+        let (banner, align, pos, countdown, perf) = panel_state(app.world_mut());
+        for state in [banner, align, pos, countdown, perf] {
+            assert_eq!(state, (Display::None, Visibility::Hidden));
+        }
+
+        // Transition MainMenu -> Playing with no banner, AirborneHigh, F3 off:
+        // AlignPill and PerfPill must stay completely collapsed (no stray empty rects).
+        app.world_mut()
+            .insert_resource(State::new(AppState::Playing));
+        app.update();
+        let (banner, align, pos, countdown, perf) = panel_state(app.world_mut());
+        assert_eq!(banner, (Display::None, Visibility::Hidden));
+        assert_eq!(align, (Display::None, Visibility::Hidden));
+        assert_eq!(pos, (Display::None, Visibility::Hidden));
+        assert_eq!(countdown, (Display::None, Visibility::Hidden));
+        assert_eq!(perf, (Display::None, Visibility::Hidden));
+
+        // Activate AlignPill + PerfPill -> both become Display::Flex + Visibility::Inherited.
+        {
+            let mut q = app
+                .world_mut()
+                .query_filtered::<&mut FlightAssistState, With<PlayerRacer>>();
+            q.single_mut(app.world_mut()).unwrap().readiness =
+                PreTouchdownReadiness::PerfectAligned;
+        }
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::F3);
+        app.update();
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .clear_just_pressed(KeyCode::F3);
+        let (_, align, _, _, perf) = panel_state(app.world_mut());
+        assert_eq!(align, (Display::Flex, Visibility::Inherited));
+        assert_eq!(perf, (Display::Flex, Visibility::Inherited));
+
+        // Transition Playing -> Results -> both collapse back to Display::None + Visibility::Hidden.
+        app.world_mut()
+            .insert_resource(State::new(AppState::Results));
+        app.update();
+        let (banner, align, pos, countdown, perf) = panel_state(app.world_mut());
+        for state in [banner, align, pos, countdown, perf] {
+            assert_eq!(state, (Display::None, Visibility::Hidden));
+        }
     }
 }

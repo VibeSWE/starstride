@@ -462,7 +462,14 @@ def clip_tri_to_y_band(
     return poly if len(poly) >= 3 else []
 
 
-def band_for_region(region: str, x: float, z: float, tri_ymin: float, tri_ymax: float) -> tuple[float, float, float] | None:
+def band_for_region(
+    region: str,
+    x: float,
+    z: float,
+    tri_ymin: float,
+    tri_ymax: float,
+    air_ride_hill_base: bool = False,
+) -> tuple[float, float, float] | None:
     """Return (ground_y, band_lo, band_hi) if triangle intersects region's collision slab."""
     if region == "sky_citadel":
         dist_citadel = math.hypot(x, z + 90.0)
@@ -487,8 +494,12 @@ def band_for_region(region: str, x: float, z: float, tri_ymin: float, tri_ymax: 
         return None
 
     if region in ("sky_meadow", "ember_caldera", "glacier_drift", "nebula_rails"):
-        if tri_ymax >= 0.45 and tri_ymin <= 5.5:
-            return 0.0, 0.45, 5.5
+        # Sample off-track conical/domed hills and peaks down to y = 0.15 m so their
+        # full visible base skirts are solid and racers bounce off the hillside surface.
+        lo = 0.15 if air_ride_hill_base else 0.45
+        hi = 5.5
+        if tri_ymax >= lo and tri_ymin <= hi:
+            return 0.0, lo, hi
         return None
 
     th = terrain_height(x, z)
@@ -904,7 +915,10 @@ class ClearanceGuard:
                 self._add_point(f"garage:{gid}", gx, gy, gz, 13.5, seen_features)
 
             # Extra open entrance bay & turntable deck guards for Grand Central 4-story garage.
-            self._add_point("city_garage_entry_bay", 97.6, 6.5, 82.0, 11.5, seen_features)
+            # Entrance opening at (97.6, 82) is 13.5 m wide (half-width 6.75 m); 8.8 m keeps
+            # the doorway & approach 100% open while admitting the flanking structural columns
+            # at (102.09, 72.51) and (102.09, 91.49).
+            self._add_point("city_garage_entry_bay", 97.6, 6.5, 82.0, 8.8, seen_features)
             self._add_point("city_garage_repair_bay", 115.5, 4.3, 91.5, 8.5, seen_features)
             for deck_y in (4.5, 14.5, 24.5, 34.5):
                 self._add_point(f"city_garage_turntable_{int(deck_y)}", 125.0, deck_y, 82.0, 10.5, seen_features)
@@ -986,6 +1000,8 @@ class ClearanceGuard:
         is_showroom_arch_leg: bool = False,
         is_air_ride_arch_leg: bool = False,
         allow_plaza_center_landmark: bool = False,
+        is_boulevard_lamp: bool = False,
+        is_garage_column: bool = False,
     ) -> str | None:
         """Return violation reason string if `obs` encroaches on any protected feature, else None."""
         min_x, max_x, min_z, max_z, y_min, y_max = self._obs_xz_bounds(obs)
@@ -1003,8 +1019,8 @@ class ClearanceGuard:
                 if obstacle_distance_to_point(obs, px, py, pz) < ribbon_req:
                     return "air_ride_racing_ribbon"
 
-        # Showroom Plaza interior guard (r < 22 m at (0, 102) except outer arch legs at z ~ 83)
-        if self.is_mega and not is_showroom_arch_leg and y_min < 25.0:
+        # Showroom Plaza interior guard (r < 22 m at (0, 102) except outer arch legs and narrow boulevard lamps)
+        if self.is_mega and not (is_showroom_arch_leg or is_boulevard_lamp) and y_min < 25.0:
             clx = max(min_x, min(SHOWROOM_CENTER[0], max_x))
             clz = max(min_z, min(SHOWROOM_CENTER[1], max_z))
             if math.hypot(clx - SHOWROOM_CENTER[0], clz - SHOWROOM_CENTER[1]) < SHOWROOM_RADIUS:
@@ -1023,7 +1039,12 @@ class ClearanceGuard:
                     label, px, py, pz, req = self.points[pidx]
                     if allow_plaza_center_landmark and label == "checkpoint[0]":
                         continue
-                    if obstacle_distance_to_point(obs, px, py, pz) < req:
+                    req_eff = req
+                    if is_boulevard_lamp and label.startswith("showroom:"):
+                        # Pedestals have radius 2.4 m; 4.5 m surface distance to center guarantees
+                        # >= 2.55 m clearance from pedestal edge to lamp center (~0.45 m radius).
+                        req_eff = max(req - 1.5, 4.5)
+                    if obstacle_distance_to_point(obs, px, py, pz) < req_eff:
                         return label
 
         # Protected boxes (boost pads, ramps)
@@ -1035,6 +1056,10 @@ class ClearanceGuard:
                         continue
                     checked_boxes.add(bidx)
                     label, bmin, bmax, margin = self.boxes[bidx]
+                    if is_garage_column and bmin[1] >= 33.5 and y_max <= bmin[1] - 0.5:
+                        # Rooftop Deck 3 ramps sit above the solid Deck 3 concrete ceiling slab
+                        # (y = 33.10..34.05); structural columns underneath never intrude on them.
+                        continue
                     if obstacle_distance_to_aabb(obs, bmin, bmax) < margin:
                         return label
 
@@ -1188,7 +1213,7 @@ def build_obstacle_from_bounds(
     if force_cylinder or (aspect < 1.35 and max(wx, wz) <= 26.0):
         cx = 0.5 * (min_x + max_x)
         cz = 0.5 * (min_z + max_z)
-        radius = max(0.35, 0.25 * (wx + wz))
+        radius = max(0.30, 0.25 * (wx + wz))
         return {
             "id": obs_id,
             "kind": "cylinder",
@@ -1224,8 +1249,10 @@ def try_fit_with_clearance(
     is_showroom_arch_leg: bool = False,
     is_air_ride_arch_leg: bool = False,
     allow_plaza_center_landmark: bool = False,
+    is_boulevard_lamp: bool = False,
+    is_garage_column: bool = False,
     force_cylinder: bool = False,
-    min_width: float = 0.65,
+    min_width: float = 0.60,
 ) -> tuple[dict | None, str | None]:
     """Try original bounds, rooftop-rail y_max capping, and gentle XZ trim if a corner grazes clearance."""
     cx = 0.5 * (min_x + max_x)
@@ -1255,6 +1282,8 @@ def try_fit_with_clearance(
             is_showroom_arch_leg=is_showroom_arch_leg,
             is_air_ride_arch_leg=is_air_ride_arch_leg,
             allow_plaza_center_landmark=allow_plaza_center_landmark,
+            is_boulevard_lamp=is_boulevard_lamp,
+            is_garage_column=is_garage_column,
         )
         if reason is None:
             return cand, None
@@ -1280,6 +1309,8 @@ def try_fit_with_clearance(
                     is_showroom_arch_leg=is_showroom_arch_leg,
                     is_air_ride_arch_leg=is_air_ride_arch_leg,
                     allow_plaza_center_landmark=allow_plaza_center_landmark,
+                    is_boulevard_lamp=is_boulevard_lamp,
+                    is_garage_column=is_garage_column,
                 )
                 if reason2 is None:
                     return cand_capped, None
@@ -1305,6 +1336,8 @@ def try_fit_with_clearance(
                     is_showroom_arch_leg=is_showroom_arch_leg,
                     is_air_ride_arch_leg=is_air_ride_arch_leg,
                     allow_plaza_center_landmark=allow_plaza_center_landmark,
+                    is_boulevard_lamp=is_boulevard_lamp,
+                    is_garage_column=is_garage_column,
                 )
                 if r_trim is None:
                     return cand_trim, None
@@ -1329,12 +1362,227 @@ def try_fit_with_clearance(
                                 is_showroom_arch_leg=is_showroom_arch_leg,
                                 is_air_ride_arch_leg=is_air_ride_arch_leg,
                                 allow_plaza_center_landmark=allow_plaza_center_landmark,
+                                is_boulevard_lamp=is_boulevard_lamp,
+                                is_garage_column=is_garage_column,
                             )
                             is None
                         ):
                             return cand_trim2, None
         last_reason = reason
     return None, last_reason
+
+
+def extract_spire_upper_shaft(
+    tris: list[tuple[tuple[float, float, float], ...]],
+    base_ymax: float,
+    bounciness: float,
+    wall_slide_grip: float,
+    guard: ClearanceGuard,
+) -> list[tuple[float, dict]]:
+    """Extract stacked tapered shaft cylinders for Starlight Spire above its base tier.
+
+    Samples steep triangles strictly between observation deck overhangs, separates the
+    central structural shaft from orbiting decorative halo rings via XZ clustering, and
+    fits tight concentric cylinders up to the Spire's full 145.5 m crown while clearing
+    every observation-deck item spawn and rail.
+    """
+    spire_top_y = max(v[1] for tri in tris for v in tri)
+    if spire_top_y <= base_ymax + 5.0:
+        return []
+
+    bands = [
+        ("mid", base_ymax, 80.0),
+        ("upper", 80.0, 116.0),
+        ("crown", 116.0, spire_top_y),
+    ]
+    out: list[tuple[float, dict]] = []
+    for tag, b_lo, b_hi in bands:
+        if b_hi <= b_lo + 1.0:
+            continue
+        sample_lo = b_lo + 5.0 if (b_hi - b_lo) > 10.0 else b_lo + 1.0
+        sample_hi = b_hi - 3.0 if (b_hi - b_lo) > 10.0 else b_hi - 0.5
+        polys: list[list[tuple[float, float, float]]] = []
+        for a, b, c in tris:
+            ny_abs, area = tri_normal_y_abs(a, b, c)
+            if ny_abs >= 0.72 or area < 1e-4:
+                continue
+            clipped = clip_tri_to_y_band(a, b, c, sample_lo, sample_hi)
+            if clipped:
+                polys.append(clipped)
+        if not polys:
+            continue
+
+        comps = cluster_polygons_xz(polys, link_radius=0.8)
+        best_comp = None
+        best_min_r = 1e9
+        for comp in comps:
+            min_r = min(math.hypot(p[0], p[2]) for i in comp for p in polys[i])
+            if min_r < best_min_r:
+                best_min_r = min_r
+                best_comp = comp
+        if best_comp is None or best_min_r > 8.0:
+            continue
+
+        rs = sorted(math.hypot(p[0], p[2]) for i in best_comp for p in polys[i])
+        r_shaft = max(0.8, rs[len(rs) // 2])
+        obs_id = f"city_starlightspire_{tag}_01"
+        obs, _reason = try_fit_with_clearance(
+            obs_id,
+            -r_shaft,
+            r_shaft,
+            -r_shaft,
+            r_shaft,
+            b_lo,
+            b_hi,
+            b_lo,
+            bounciness,
+            wall_slide_grip,
+            guard,
+            allow_plaza_center_landmark=True,
+            force_cylinder=True,
+            min_width=0.60,
+        )
+        if obs is not None:
+            out.append((600_000.0, obs))
+    return out
+
+
+def extract_grand_central_garage_columns(
+    tris: list[tuple[tuple[float, float, float], ...]],
+    bounciness: float,
+    wall_slide_grip: float,
+    guard: ClearanceGuard,
+) -> tuple[list[tuple[float, dict]], dict[str, int]]:
+    """Extract all 8 structural perimeter columns & clear spiral ramp struts of Grand Central Garage.
+
+    Slices strictly vertical narrow faces (|ny| < 0.15, span <= 2.5 m) inside the Deck 0
+    open vertical band (y = 6.0..11.5 m) so every column detaches cleanly from the floor
+    slabs and exterior spiral ramp, leaving the west entrance bay at (97.6, 82), all 4
+    turntable decks, the repair bay, and the spiral ramp 100% unobstructed.
+    """
+    gx, gz, _ = GARAGE_ANCHORS["city_turntable_garage"]
+    height_index = NodeHeightIndex(tris, cell=4.0)
+    col_polys: list[list[tuple[float, float, float]]] = []
+    strut_polys: list[list[tuple[float, float, float]]] = []
+
+    for a, b, c in tris:
+        ny_abs, area = tri_normal_y_abs(a, b, c)
+        if ny_abs >= 0.15 or area < 1e-4:
+            continue
+        clipped = clip_tri_to_y_band(a, b, c, 6.0, 11.5)
+        if not clipped:
+            continue
+        xs = [p[0] for p in clipped]
+        zs = [p[2] for p in clipped]
+        if max(xs) - min(xs) > 2.5 or max(zs) - min(zs) > 2.5:
+            continue
+        cx = sum(xs) / len(xs)
+        cz = sum(zs) / len(zs)
+        d_ctr = math.hypot(cx - gx, cz - gz)
+        if 20.0 < d_ctr < 26.4:
+            col_polys.append(clipped)
+        elif 31.0 < d_ctr < 36.0:
+            strut_polys.append(clipped)
+
+    out: list[tuple[float, dict]] = []
+    stats: dict[str, int] = defaultdict(int)
+
+    # 1. All 8 perimeter structural columns (y = 3.20..33.10 m, spanning Decks 0..2 under Deck 3 slab).
+    col_comps = cluster_polygons_xz(col_polys, link_radius=0.5)
+    col_items = []
+    for comp in col_comps:
+        xs = [p[0] for i in comp for p in col_polys[i]]
+        zs = [p[2] for i in comp for p in col_polys[i]]
+        min_x, max_x = min(xs), max(xs)
+        min_z, max_z = min(zs), max(zs)
+        cx, cz = 0.5 * (min_x + max_x), 0.5 * (min_z + max_z)
+        ang = math.atan2(cz - gz, cx - gx)
+        if ang < 0.0:
+            ang += math.tau
+        col_items.append((ang, min_x, max_x, min_z, max_z, cx, cz))
+    col_items.sort(key=lambda item: item[0])
+
+    for idx, (_ang, min_x, max_x, min_z, max_z, cx, cz) in enumerate(col_items, start=1):
+        c_ys = []
+        for a, b, c in tris:
+            ny_abs, _ = tri_normal_y_abs(a, b, c)
+            if ny_abs >= 0.15:
+                continue
+            tcx, tcz = (a[0] + b[0] + c[0]) / 3.0, (a[2] + b[2] + c[2]) / 3.0
+            if math.hypot(tcx - cx, tcz - cz) <= 1.65:
+                c_ys.extend([a[1], b[1], c[1]])
+        y_min = min(c_ys) if c_ys else 3.20
+        # Physical columns terminate at y = 33.10 m directly beneath Deck 3's concrete slab.
+        y_max = min(max(c_ys) if c_ys else 33.10, 33.10)
+        obs_id = f"city_grandcentralturntablegarage_col_{idx:02d}"
+        obs, reason = try_fit_with_clearance(
+            obs_id,
+            min_x,
+            max_x,
+            min_z,
+            max_z,
+            y_min,
+            y_max,
+            terrain_height(cx, cz),
+            bounciness,
+            wall_slide_grip,
+            guard,
+            is_garage_column=True,
+            force_cylinder=True,
+            min_width=0.60,
+        )
+        if obs is None:
+            stats[f"rejected:{reason}"] += 1
+        else:
+            out.append((550_000.0, obs))
+            stats["accepted"] += 1
+
+    # 2. Exterior spiral ramp steel support struts that clear the entry bay and pads.
+    strut_comps = cluster_polygons_xz(strut_polys, link_radius=0.5)
+    strut_items = []
+    for comp in strut_comps:
+        xs = [p[0] for i in comp for p in strut_polys[i]]
+        zs = [p[2] for i in comp for p in strut_polys[i]]
+        min_x, max_x = min(xs), max(xs)
+        min_z, max_z = min(zs), max(zs)
+        cx, cz = 0.5 * (min_x + max_x), 0.5 * (min_z + max_z)
+        ang = math.atan2(cz - gz, cx - gx)
+        if ang < 0.0:
+            ang += math.tau
+        strut_items.append((ang, min_x, max_x, min_z, max_z, cx, cz))
+    strut_items.sort(key=lambda item: item[0])
+
+    strut_idx = 0
+    for _ang, min_x, max_x, min_z, max_z, cx, cz in strut_items:
+        th = terrain_height(cx, cz)
+        full_ymax = height_index.column_ymax(min_x, max_x, min_z, max_z, 11.5, th)
+        if full_ymax < th + 18.0:
+            stats["too_low"] += 1
+            continue
+        strut_idx += 1
+        obs_id = f"city_grandcentralturntablegarage_strut_{strut_idx:02d}"
+        obs, reason = try_fit_with_clearance(
+            obs_id,
+            min_x,
+            max_x,
+            min_z,
+            max_z,
+            th - 2.0,
+            full_ymax,
+            th,
+            bounciness,
+            wall_slide_grip,
+            guard,
+            force_cylinder=True,
+            min_width=0.60,
+        )
+        if obs is None:
+            stats[f"rejected:{reason}"] += 1
+        else:
+            out.append((250_000.0, obs))
+            stats["accepted"] += 1
+
+    return out, stats
 
 
 def extract_region_candidates(
@@ -1361,6 +1609,21 @@ def extract_region_candidates(
                 continue
 
         stats["kept_node"] += 1
+        if region == "city" and node_name == "MegaCity_GrandCentralTurntableGarage":
+            gar_cands, gar_stats = extract_grand_central_garage_columns(
+                tris, bounciness, wall_slide_grip, guard
+            )
+            candidates.extend(gar_cands)
+            for k, v in gar_stats.items():
+                stats[k] += v
+            continue
+
+        is_arch = is_air_ride and is_air_ride_arch_node(node_name)
+        is_air_ride_solid_hill = is_air_ride and any(
+            tok in node_name for tok in ("Hill_", "GlacierPeak_", "VolcanoCore", "BasaltPillar_", "Sunspire", "IceSpire", "NebulaCore")
+        )
+        is_hollow = (not is_air_ride) and (node_name in HOLLOW_INTERIOR_NODES)
+
         # Filter steep triangles (|ny| < 0.72) and CLIP them to the collision height slab!
         band_polys: list[list[tuple[float, float, float]]] = []
         band_grounds: list[float] = []
@@ -1372,7 +1635,7 @@ def extract_region_candidates(
             ymax = max(a[1], b[1], c[1])
             cx = (a[0] + b[0] + c[0]) / 3.0
             cz = (a[2] + b[2] + c[2]) / 3.0
-            band = band_for_region(region, cx, cz, ymin, ymax)
+            band = band_for_region(region, cx, cz, ymin, ymax, air_ride_hill_base=is_air_ride_solid_hill)
             if band is None:
                 continue
             g_y, y_lo, y_hi = band
@@ -1386,11 +1649,6 @@ def extract_region_candidates(
             continue
 
         height_index = NodeHeightIndex(tris, cell=4.0)
-        is_arch = is_air_ride and is_air_ride_arch_node(node_name)
-        is_air_ride_solid_hill = is_air_ride and any(
-            tok in node_name for tok in ("Hill_", "GlacierPeak_", "VolcanoCore", "BasaltPillar_", "Sunspire", "IceSpire", "NebulaCore")
-        )
-        is_hollow = (not is_air_ride) and (node_name in HOLLOW_INTERIOR_NODES)
 
         # Tighter clustering for arches, pillars, Starlight Spire, connectors, cavern, sky citadel.
         if is_arch or region in ("connectors", "cavern", "sky_citadel") or node_name == "MegaCity_StarlightSpire":
@@ -1401,7 +1659,8 @@ def extract_region_candidates(
         components = cluster_polygons_xz(band_polys, link_radius=link_r)
 
         is_decor = node_name in DECOR_SCATTER_NODES
-        min_footprint = 1.30 if (is_decor and not is_air_ride) else 0.65
+        min_footprint = 1.30 if (is_decor and not is_air_ride) else 0.60
+        max_span_limit = 105.0 if is_air_ride_solid_hill else 75.0
         node_slug = sanitize_slug(node_name)
 
         for comp in components:
@@ -1445,7 +1704,7 @@ def extract_region_candidates(
                 if max(wx, wz) < min_footprint:
                     stats["too_small"] += 1
                     continue
-                if max(wx, wz) > 75.0:
+                if max(wx, wz) > max_span_limit:
                     stats["too_large"] += 1
                     continue
 
@@ -1477,20 +1736,19 @@ def extract_region_candidates(
                     and cz < 88.0
                     and full_ymax >= ground_med + 6.0
                 )
+                is_boulevard_lamp = (
+                    region == "city"
+                    and node_name == "MegaCity_BoulevardArchesAndLamps"
+                    and max(wx, wz) <= 1.25
+                )
 
                 slug_counts[node_slug] += 1
                 obs_id = f"{region}_{node_slug}_{slug_counts[node_slug]:02d}"
 
-                # For conical hills/peaks/volcano cores on Air Ride, fit a tight solid cylinder
-                # at 82% of the outer skirt radius so the steep core is 100% solid without
-                # encroaching on the nearby racing ribbon.
+                # Preserve the full base skirt footprint down to y = 0.15 m for Air Ride
+                # hills/peaks/volcano cores; try_fit_with_clearance still trims gently if
+                # any corner ever encroaches on the road centerline or a track feature.
                 fit_min_x, fit_max_x, fit_min_z, fit_max_z = min_x, max_x, min_z, max_z
-                if is_air_ride_solid_hill and max(wx, wz) > 22.0:
-                    shrink = 0.78
-                    fit_min_x = cx - 0.5 * wx * shrink
-                    fit_max_x = cx + 0.5 * wx * shrink
-                    fit_min_z = cz - 0.5 * wz * shrink
-                    fit_max_z = cz + 0.5 * wz * shrink
 
                 is_spire = region == "city" and node_name == "MegaCity_StarlightSpire"
                 obs, reason = try_fit_with_clearance(
@@ -1508,7 +1766,8 @@ def extract_region_candidates(
                     is_showroom_arch_leg=is_showroom_leg,
                     is_air_ride_arch_leg=is_arch,
                     allow_plaza_center_landmark=is_spire,
-                    force_cylinder=is_air_ride_solid_hill or is_arch or is_showroom_leg or is_spire,
+                    is_boulevard_lamp=is_boulevard_lamp,
+                    force_cylinder=is_air_ride_solid_hill or is_arch or is_showroom_leg or is_spire or is_boulevard_lamp,
                     min_width=min_footprint,
                 )
                 if obs is None:
@@ -1522,6 +1781,8 @@ def extract_region_candidates(
                     volume_score *= 0.12
                 if is_arch or is_air_ride_solid_hill or is_showroom_leg or is_spire:
                     volume_score += 500_000.0
+                if is_boulevard_lamp:
+                    volume_score += 250_000.0
                 if node_name in (
                     "MegaCity_SkyscrapersAndSkyBridges",
                     "MegaCity_StarlightSpire",
@@ -1538,6 +1799,14 @@ def extract_region_candidates(
                 candidates.append((volume_score, obs))
                 stats["accepted"] += 1
 
+                if is_spire:
+                    base_top = obs["y_max"] if obs["kind"] != "box" else obs["max"][1]
+                    spire_upper = extract_spire_upper_shaft(
+                        tris, base_top, bounciness, wall_slide_grip, guard
+                    )
+                    candidates.extend(spire_upper)
+                    stats["accepted"] += len(spire_upper)
+
     return candidates, stats
 
 
@@ -1548,7 +1817,7 @@ def deduplicate_overlapping_obstacles(
     """Keep highest-priority solid obstacles, removing near-duplicate concentric overlaps."""
     ordered = sorted(scored_obstacles, key=lambda item: (-item[0], item[1]["id"]))
     kept: list[dict] = []
-    kept_centers: list[tuple[float, float, float, float, float]] = []
+    kept_centers: list[tuple[str, float, float, float, float, float]] = []
 
     for _score, obs in ordered:
         if len(kept) >= max_count:
@@ -1564,16 +1833,26 @@ def deduplicate_overlapping_obstacles(
             y0, y1 = lo[1], hi[1]
 
         duplicate = False
-        for kcx, kcz, krad, ky0, ky1 in kept_centers:
-            if y1 < ky0 or ky1 < y0:
+        for kkind, kcx, kcz, krad, ky0, ky1 in kept_centers:
+            if y1 <= ky0 + 0.05 or ky1 <= y0 + 0.05:
                 continue
             d = math.hypot(cx - kcx, cz - kcz)
             if d < 0.45 * min(rad, krad) and abs(rad - krad) < max(rad, krad) * 0.65:
                 duplicate = True
                 break
+            # Also drop any smaller cylinder wholly contained inside an already-kept larger cylinder.
+            if (
+                obs["kind"] == "cylinder"
+                and kkind == "cylinder"
+                and d + rad <= krad + 0.05
+                and y0 >= ky0 - 0.05
+                and y1 <= ky1 + 0.05
+            ):
+                duplicate = True
+                break
         if not duplicate:
             kept.append(obs)
-            kept_centers.append((cx, cz, rad, y0, y1))
+            kept_centers.append((obs["kind"], cx, cz, rad, y0, y1))
 
     kept.sort(key=lambda o: o["id"])
     return kept
@@ -1945,7 +2224,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=OUTPUT_JSON, help="Output catalog JSON path")
     parser.add_argument("--audit-image", type=Path, default=None, help="Optional PNG audit plot output path")
-    parser.add_argument("--mega-cap", type=int, default=520, help="Maximum Mega Island solid obstacles")
+    parser.add_argument("--mega-cap", type=int, default=535, help="Maximum Mega Island solid obstacles")
     parser.add_argument("--air-ride-cap", type=int, default=44, help="Maximum obstacles per Air Ride circuit")
     args = parser.parse_args()
 

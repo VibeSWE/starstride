@@ -27,7 +27,7 @@ use crate::mechanics::{
 };
 use crate::physics::HoverKinematics;
 use crate::world_interact::mega_terrain::{
-    CAVERN_FLOOR_Y, MegaBiome, MegaTerrainField, SKY_CITADEL_DECK_Y, mega_terrain_height,
+    MegaBiome, MegaTerrainField, SKY_CITADEL_DECK_Y, mega_terrain_height,
 };
 
 /// Number of explorable biomes (every [`MegaBiome`] except the open ocean).
@@ -83,7 +83,7 @@ pub struct BiomeWarpHub {
     pub tagline: &'static str,
     /// Arrive on the Floating Sky Citadel deck instead of the ground.
     pub is_sky_deck: bool,
-    /// Biome the hub belongs to (the Cavern hub arrives in the underpass).
+    /// Biome the hub belongs to (the Cavern hub arrives on the corridor floor).
     pub biome: MegaBiome,
 }
 
@@ -92,10 +92,12 @@ impl BiomeWarpHub {
     pub fn spawn_position(&self) -> Vec3 {
         let surface = if self.is_sky_deck {
             SKY_CITADEL_DECK_Y
-        } else if self.biome == MegaBiome::Cavern {
-            CAVERN_FLOOR_Y
         } else {
-            mega_terrain_height(self.x, self.z)
+            // Same surface the hover physics samples (terraces, plazas, Cavern floor).
+            let raw = mega_terrain_height(self.x, self.z);
+            MegaTerrainField
+                .sample(Vec3::new(self.x, raw + HUB_HOVER_CLEARANCE, self.z))
+                .height
         };
         Vec3::new(self.x, surface + HUB_HOVER_CLEARANCE, self.z)
     }
@@ -170,9 +172,11 @@ pub const BIOME_WARP_HUBS: [BiomeWarpHub; FREE_RUN_BIOME_COUNT] = [
         is_sky_deck: false,
         biome: MegaBiome::Meadows,
     },
+    // South metro portal inside the rendered Cavern corridor, facing North
+    // (`-Z`) toward the Turbo Bunker garage at (0, 9.155, -280).
     BiomeWarpHub {
         x: 0.0,
-        z: -280.0,
+        z: -260.0,
         yaw_deg: 0.0,
         name: "Crystal Cavern",
         tagline: "Underground express tunnels",
@@ -700,6 +704,35 @@ mod tests {
             );
             assert!(Vec2::new(pos.x, pos.z).length() < 760.0, "{}", hub.name);
         }
+    }
+
+    /// Key `8` lands on the real Cavern corridor floor inside `cavern.glb`
+    /// (y = 2.12 .. 38.84 m), never in the void below the island.
+    #[test]
+    fn crystal_cavern_warp_lands_inside_the_rendered_cavern() {
+        let index = warp_hub_for_key(KeyCode::Digit8).unwrap();
+        let hub = &BIOME_WARP_HUBS[index];
+        assert_eq!(hub.biome, MegaBiome::Cavern);
+        let pos = hub.spawn_position();
+        let s = MegaTerrainField.sample(pos);
+        assert_eq!(s.biome, MegaBiome::Cavern);
+        assert!(pos.y > 5.0 && pos.y < 38.84, "Cavern warp at y = {}", pos.y);
+        assert!((s.height - mega_terrain_height(pos.x, pos.z)).abs() < 1e-4);
+
+        // Faces North toward the Turbo Bunker garage.
+        let forward = Quat::from_rotation_y(hub.yaw_rad()) * Vec3::NEG_Z;
+        let to_bunker = (Vec3::new(0.0, 9.155, -280.0) - pos)
+            .with_y(0.0)
+            .normalize();
+        assert!(forward.dot(to_bunker) > 0.95, "{forward} vs {to_bunker}");
+
+        // Clear of all 37 mesh-extracted Cavern colliders.
+        let cavern: Vec<_> = build_mega_island_obstacles()
+            .into_iter()
+            .filter(|o| o.id.starts_with("cavern_"))
+            .collect();
+        assert_eq!(cavern.len(), 37);
+        assert!(point_clears_obstacles(pos, 2.5, &cavern));
     }
 
     #[test]

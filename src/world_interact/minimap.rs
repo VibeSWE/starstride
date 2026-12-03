@@ -15,8 +15,8 @@ use bevy::prelude::*;
 pub const MEGA_ISLAND_RADIUS: f32 = 800.0;
 /// Altitude of the floating Sky Citadel deck in metres.
 pub const SKY_CITADEL_ALTITUDE: f32 = 165.0;
-/// Altitude of the subterranean Cavern underpass in metres.
-pub const CAVERN_ALTITUDE: f32 = -10.0;
+/// Altitude of the Crystal Cavern / Turbo Bunker corridor in metres.
+pub const CAVERN_ALTITUDE: f32 = 9.15;
 
 /// Category of a point of interest, used for icon / colour selection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

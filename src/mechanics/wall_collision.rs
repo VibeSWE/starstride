@@ -47,10 +47,14 @@ pub const SUPPORT_STEP_TOLERANCE: f32 = 0.1;
 pub const GARAGE_DOOR_HALF_WIDTH: f32 = 7.0;
 pub const GARAGE_DOOR_HEIGHT: f32 = 8.0;
 pub const GARAGE_DOOR_HALF_THICKNESS: f32 = 0.4;
-/// Door offset from the garage origin along +Z.
+/// Default door offset from the garage origin along +Z (see
+/// `InteractiveGarage::door_position` for the authored doorway).
 pub const GARAGE_DOOR_FORWARD_OFFSET: f32 = 10.0;
 /// How far a fully open door has rolled up (m).
 pub const GARAGE_DOOR_LIFT: f32 = 7.2;
+/// Hard minimum distance a chase camera keeps from a collider surface when the
+/// pivot itself already hugs it (racer pinned against a hill / wall).
+pub const CAMERA_MIN_SURFACE_CLEARANCE: f32 = 1.0;
 /// Minimum impact speed (m/s) for a hit to count as a head-on slam.
 pub const HEAD_ON_MIN_SPEED: f32 = 12.0;
 /// Glance ratio below which a fast hit is head-on. `0.5` is exactly 45° from the wall
@@ -179,23 +183,32 @@ pub fn destructible_wall_solid(wall: &DestructibleWall) -> Option<SolidVolume> {
     Some(SolidVolume::from_aabb(min, max, 0.3, 0.5))
 }
 
-/// Solid slab of a garage door at its current roll-up height. A closed (or
-/// still opening) door blocks the doorway; once it has rolled up, riders pass
+/// Solid slab of a garage door at its current roll-up height, centered on the
+/// authored doorway (`garage.door_position`) and oriented by
+/// `garage.door_yaw_rad` (`0` spans X, `FRAC_PI_2` spans Z). A closed (or still
+/// opening) door blocks the doorway; once it has rolled up, riders pass
 /// underneath it exactly where the door model no longer hangs.
 pub fn garage_door_solid(garage: &InteractiveGarage) -> Option<SolidVolume> {
-    if !garage.position.is_finite() {
+    if !garage.door_position.is_finite() {
         return None;
     }
     let lift = finite_or(garage.door.open_fraction, 0.0).clamp(0.0, 1.0) * GARAGE_DOOR_LIFT;
-    let base = garage.position + Vec3::new(0.0, lift, GARAGE_DOOR_FORWARD_OFFSET);
-    let min = base + Vec3::new(-GARAGE_DOOR_HALF_WIDTH, 0.0, -GARAGE_DOOR_HALF_THICKNESS);
-    let max = base
-        + Vec3::new(
-            GARAGE_DOOR_HALF_WIDTH,
-            GARAGE_DOOR_HEIGHT,
-            GARAGE_DOOR_HALF_THICKNESS,
-        );
-    Some(SolidVolume::from_aabb(min, max, 0.45, 0.3))
+    let half_width = 0.5 * finite_or(garage.door_width, 2.0 * GARAGE_DOOR_HALF_WIDTH).max(0.5);
+    let span = garage.door_span_axis();
+    let half = Vec2::new(span.x, span.z) * half_width;
+    let center = Vec2::new(garage.door_position.x, garage.door_position.z);
+    let y_min = garage.door_position.y + lift;
+    Some(SolidVolume::new(
+        ObstacleShape::WallSegment {
+            a_xz: center - half,
+            b_xz: center + half,
+            half_thickness: GARAGE_DOOR_HALF_THICKNESS,
+            y_min,
+            y_max: y_min + GARAGE_DOOR_HEIGHT,
+        },
+        0.45,
+        0.3,
+    ))
 }
 
 /// Point on the move `prev -> end` best suited to test contact against the box
@@ -769,10 +782,19 @@ impl WorldCollisionMap {
             let t = if t0 > 0.0 {
                 t0
             } else {
-                // Target is within `margin` of (or inside) the obstacle: stop
-                // at the raw surface, or ignore it if the target is inside.
+                // Target is within `margin` of (or inside) the obstacle. If the
+                // ray dives into it, keep the eye a hard minimum off the surface
+                // (or at the pivot when even that is too close) instead of
+                // parking it on the face; ignore it if the target is inside or
+                // the ray leads away from it.
                 match shape.ray_interval(target, seg, 0.0) {
-                    Some((r0, _)) if r0 > 0.0 => r0,
+                    Some((r0, _)) if r0 > 0.0 => {
+                        let hard = margin.min(CAMERA_MIN_SURFACE_CLEARANCE);
+                        match shape.ray_interval(target, seg, hard) {
+                            Some((h0, _)) if h0 > 0.0 => h0.min(r0),
+                            _ => 0.0,
+                        }
+                    }
                     _ => return,
                 }
             };
@@ -1617,6 +1639,32 @@ mod tests {
     }
 
     #[test]
+    fn camera_clearance_never_parks_on_a_hugged_surface() {
+        // Racer pinned against a hill-skirt cylinder; the chase eye sits behind
+        // it inside the hill.
+        let hill = ObstacleShape::Cylinder {
+            center_xz: Vec2::new(0.0, 20.0),
+            radius: 15.0,
+            y_min: -5.0,
+            y_max: 40.0,
+        };
+        let map = WorldCollisionMap::from_obstacles(vec![obs("hill", hill)]);
+        let pivot = Vec3::new(0.0, 2.0, 3.8); // 1.2 m off the hill face (z = 5).
+        let eye = Vec3::new(0.0, 6.0, 15.0);
+        let cam = map.raycast_camera_clearance(pivot, eye, 1.4);
+        assert!(
+            !overlapping(&map, cam, CAMERA_MIN_SURFACE_CLEARANCE - 1.0e-3),
+            "cam {cam:?}"
+        );
+        assert!(cam.z < pivot.z + 0.5, "cam {cam:?}");
+
+        // Even closer pivot: the eye stays on the pivot rather than the surface.
+        let pivot = Vec3::new(0.0, 2.0, 4.4);
+        let cam = map.raycast_camera_clearance(pivot, eye, 1.4);
+        assert_eq!(cam, pivot);
+    }
+
+    #[test]
     fn camera_clearance_cylinder_and_wall() {
         let map = WorldCollisionMap::from_obstacles(vec![
             x_wall(),
@@ -2241,9 +2289,10 @@ mod tests {
             .unwrap()
             .clone();
         let map = WorldCollisionMap::default();
-        let door_z = garage.position.z + GARAGE_DOOR_FORWARD_OFFSET;
-        let y = garage.position.y + 1.0;
-        let start = Vec3::new(garage.position.x, y, door_z + 6.0);
+        let door_z = garage.door_position.z;
+        assert!((door_z - (garage.position.z + GARAGE_DOOR_FORWARD_OFFSET)).abs() < 1e-5);
+        let y = garage.door_position.y + 1.0;
+        let start = Vec3::new(garage.door_position.x, y, door_z + 6.0);
 
         garage.door.open_fraction = 0.0;
         let solids = [garage_door_solid(&garage).unwrap()];
@@ -2262,5 +2311,63 @@ mod tests {
             assert!(swept_frame(&mut k, &mut v, &map, &solids, 0.05).is_none());
         }
         assert!(k.position.z < door_z - 1.0, "rolled-up door is passable");
+    }
+
+    #[test]
+    fn rotated_west_bay_door_blocks_motion_along_x() {
+        use crate::world_interact::garages::GarageCatalog;
+        let mut garage = GarageCatalog::mega_island_defaults()
+            .get("city_turntable_garage")
+            .unwrap()
+            .clone();
+        assert!((garage.door_yaw_rad - std::f32::consts::FRAC_PI_2).abs() < 1e-6);
+        let map = WorldCollisionMap::default();
+        let door = garage.door_position;
+        let start = Vec3::new(door.x - 6.0, door.y + 1.0, door.z);
+
+        // Closed: a rider charging east into the west bay is stopped at the door plane.
+        garage.door.open_fraction = 0.0;
+        let solids = [garage_door_solid(&garage).unwrap()];
+        match solids[0].shape {
+            ObstacleShape::WallSegment { a_xz, b_xz, .. } => {
+                assert!((a_xz.x - door.x).abs() < 1e-4 && (b_xz.x - door.x).abs() < 1e-4);
+                assert!(((a_xz.y - b_xz.y).abs() - 13.5).abs() < 1e-3);
+            }
+            other => panic!("expected an oriented wall segment, got {other:?}"),
+        }
+        let mut k = kin_at(start, std::f32::consts::FRAC_PI_2, 110.0);
+        let mut hit = false;
+        for _ in 0..5 {
+            let mut v = Vec2::new(110.0, 0.0);
+            hit |= swept_frame(&mut k, &mut v, &map, &solids, 0.05).is_some();
+            assert!(
+                k.position.x <= door.x - GARAGE_DOOR_HALF_THICKNESS - PLAYER_R + 1.0e-3,
+                "tunneled through the closed bay door: {}",
+                k.position
+            );
+        }
+        assert!(hit);
+
+        // Riding north/south along the closed door's face is not blocked.
+        let mut k = kin_at(
+            Vec3::new(door.x - 3.0, door.y + 1.0, door.z - 5.0),
+            0.0,
+            40.0,
+        );
+        let mut v = Vec2::new(0.0, 40.0);
+        assert!(swept_frame(&mut k, &mut v, &map, &solids, 0.05).is_none());
+
+        // Open: the rider drives straight under the rolled-up door into the bay.
+        garage.door.open_fraction = 1.0;
+        let solids = [garage_door_solid(&garage).unwrap()];
+        let mut k = kin_at(start, std::f32::consts::FRAC_PI_2, 110.0);
+        for _ in 0..2 {
+            let mut v = Vec2::new(110.0, 0.0);
+            assert!(swept_frame(&mut k, &mut v, &map, &solids, 0.05).is_none());
+        }
+        assert!(
+            k.position.x > door.x + 1.0,
+            "rolled-up bay door is passable"
+        );
     }
 }

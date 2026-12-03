@@ -676,13 +676,13 @@ const MEGA_ISLAND_SPECS: &[ObstacleSpec] = &[
     fixed_cylinder("sky_palace_column_03", -21.37, -169.17, 2.2, 165.0, 196.0, Marble),
     fixed_cylinder("sky_palace_column_04", 21.08, -169.24, 2.2, 165.0, 196.0, Marble),
     fixed_cylinder("sky_palace_column_05", 57.88, -148.09, 2.2, 165.0, 196.0, Marble),
-    // Turbo Cavern underpass (y = -16..2): support pillars.
-    fixed_cylinder("cavern_support_pillar_01", -150.0, -335.0, 3.0, -16.0, 2.0, Steel),
-    fixed_cylinder("cavern_support_pillar_02", -90.0, -335.0, 3.0, -16.0, 2.0, Steel),
-    fixed_cylinder("cavern_support_pillar_03", 90.0, -335.0, 3.0, -16.0, 2.0, Steel),
-    fixed_cylinder("cavern_support_pillar_04", 150.0, -335.0, 3.0, -16.0, 2.0, Steel),
-    fixed_cylinder("cavern_support_pillar_05", -120.0, -225.0, 3.0, -16.0, 2.0, Steel),
-    fixed_cylinder("cavern_support_pillar_06", 120.0, -225.0, 3.0, -16.0, 2.0, Steel),
+    // Crystal Cavern corridor (at grade, y ≈ 7..9 m): support pillars.
+    ground_cylinder("cavern_support_pillar_01", -150.0, -335.0, 3.0, 14.0, Steel),
+    ground_cylinder("cavern_support_pillar_02", -90.0, -335.0, 3.0, 14.0, Steel),
+    ground_cylinder("cavern_support_pillar_03", 90.0, -335.0, 3.0, 14.0, Steel),
+    ground_cylinder("cavern_support_pillar_04", 150.0, -335.0, 3.0, 14.0, Steel),
+    ground_cylinder("cavern_support_pillar_05", -120.0, -225.0, 3.0, 14.0, Steel),
+    ground_cylinder("cavern_support_pillar_06", 120.0, -225.0, 3.0, 14.0, Steel),
 ];
 
 #[rustfmt::skip]
@@ -1227,20 +1227,15 @@ mod tests {
         }
     }
 
-    /// Every land region has colliders. The Turbo Cavern counts as covered by
-    /// any collider over its footprint (`|x| <= 180`, `|z + 280| <= 70`): the
-    /// mesh-extracted Turbo Bunker sits at its terrain-derived bunker floor
-    /// rather than inside the `y < -2` band `dominant_biome` labels as Cavern.
+    /// Every land region has colliders. The Crystal Cavern is the at-grade
+    /// corridor `dominant_biome` labels directly (`|x| <= 170`,
+    /// `-345 <= z <= -215`, below the Sky Citadel band).
     fn assert_covers_every_region(obstacles: &[WorldObstacle], label: &str) {
         let regions: std::collections::HashSet<MegaBiome> = obstacles
             .iter()
             .map(|o| {
                 let c = shape_center(&o.shape);
-                if c.x.abs() <= 180.0 && (c.z + 280.0).abs() <= 70.0 && c.y < 60.0 {
-                    MegaBiome::Cavern
-                } else {
-                    dominant_biome(c.x, c.z, c.y)
-                }
+                dominant_biome(c.x, c.z, c.y)
             })
             .collect();
         for biome in MegaBiome::ALL {
@@ -1326,20 +1321,51 @@ mod tests {
 
     #[test]
     fn sky_citadel_and_cavern_colliders_use_their_height_bands() {
-        let obstacles = builtin_mega_island_obstacles();
-        let band = |prefix: &str, lo: f32, hi: f32| {
+        // The runtime colliders come from the embedded mesh-extracted catalog.
+        let obstacles = build_obstacles_for_track(MEGA_ISLAND_TRACK_ID);
+        assert!(catalog_covers_track(MEGA_ISLAND_TRACK_ID));
+        let band = |prefix: &str| -> Vec<(f32, f32, &str)> {
             let hits: Vec<_> = obstacles
                 .iter()
                 .filter(|o| o.id.starts_with(prefix))
+                .map(|o| {
+                    let (y_min, y_max) = o.shape.y_range();
+                    (y_min, y_max, o.id.as_str())
+                })
                 .collect();
             assert!(!hits.is_empty(), "no {prefix} colliders");
-            for o in hits {
-                let (y_min, y_max) = o.shape.y_range();
-                assert!(y_min >= lo && y_max <= hi, "{} {y_min}..{y_max}", o.id);
-            }
+            hits
         };
-        band("sky_", 165.0, 210.0);
-        band("cavern_", -16.0, 2.0);
+        // Sky Citadel deck (165 m) and islets (148..158 m) float high above the island.
+        for (y_min, y_max, id) in band("sky_citadel_") {
+            assert!(
+                y_min > 140.0 && y_max > 150.0 && y_max < 220.0,
+                "{id} {y_min}..{y_max}"
+            );
+        }
+        // The Cavern corridor sits at grade (cavern.glb y = 2.12 .. 38.84 m) and
+        // every collider intersects rider height (y = 6 .. 14 m).
+        let cavern = band("cavern_");
+        assert_eq!(cavern.len(), 37);
+        for (y_min, y_max, id) in cavern {
+            assert!(y_min >= 2.0 && y_max <= 40.0, "{id} {y_min}..{y_max}");
+            assert!(y_min < 14.0 && y_max > 6.0, "{id} misses rider height");
+        }
+
+        // The hand-authored fallback uses the same bands.
+        let fallback = builtin_mega_island_obstacles();
+        for o in fallback.iter().filter(|o| o.id.starts_with("sky_")) {
+            let (y_min, y_max) = o.shape.y_range();
+            assert!(
+                y_min >= 165.0 && y_max <= 210.0,
+                "{} {y_min}..{y_max}",
+                o.id
+            );
+        }
+        for o in fallback.iter().filter(|o| o.id.starts_with("cavern_")) {
+            let (y_min, y_max) = o.shape.y_range();
+            assert!(y_min < 14.0 && y_max > 6.0, "{} {y_min}..{y_max}", o.id);
+        }
     }
 
     #[test]

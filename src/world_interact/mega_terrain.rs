@@ -32,8 +32,29 @@ pub const SKY_ISLET_RADIUS: f32 = 38.0;
 /// A rider is caught by a deck when no more than this far below its surface.
 pub const DECK_CATCH_BELOW: f32 = 4.0;
 
-/// Subterranean Cavern underpass box (`|x| <= 180`, `|z + 280| <= 70`, `y < -2`).
-pub const CAVERN_FLOOR_Y: f32 = -16.0;
+/// Crystal Cavern corridor footprint: `|x| <= CAVERN_HALF_X` and
+/// `CAVERN_Z_MIN <= z <= CAVERN_Z_MAX`. The Cavern is a sculpted canyon /
+/// bunker corridor built ON the real terrain (`assets/models/mega/cavern.glb`
+/// spans `y = 2.12 .. 38.84 m`), so riders in it sample the ordinary terrain
+/// height (≈ 6.8 .. 9.5 m) rather than a phantom underground floor.
+pub const CAVERN_HALF_X: f32 = 170.0;
+pub const CAVERN_Z_MIN: f32 = -345.0;
+pub const CAVERN_Z_MAX: f32 = -215.0;
+/// Riders at or above this height over the corridor are up on the Sky Citadel
+/// band, not inside the Cavern.
+pub const CAVERN_CEILING_Y: f32 = 155.0;
+
+/// Grand Central Starlight Spire terraces around `(0, 0)`
+/// (`tools/mega_island/region_city.py` `build_star_plaza_and_spire`).
+pub const SPIRE_DAIS_Y: f32 = 4.76;
+pub const SPIRE_CANAL_TERRACE_Y: f32 = 4.21;
+pub const SPIRE_MARBLE_TERRACE_Y: f32 = 3.66;
+pub const SPIRE_DAIS_RADIUS: f32 = 23.2;
+pub const SPIRE_CANAL_TERRACE_RADIUS: f32 = 41.2;
+pub const SPIRE_MARBLE_TERRACE_RADIUS: f32 = 54.0;
+pub const SPIRE_APRON_RADIUS: f32 = 62.0;
+/// Width of the smoothstep ramp between two terrace tiers.
+const SPIRE_TIER_RAMP: f32 = 1.8;
 
 /// The ten regions of the Mega-Island.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -360,6 +381,23 @@ fn terrain_height_f64(x: f64, z: f64) -> (f64, f64) {
     (lerp(-12.0, h, shore_t), shore_t)
 }
 
+/// `true` inside the Crystal Cavern corridor below the Sky Citadel band.
+fn in_cavern_corridor(x: f64, z: f64, y: f64) -> bool {
+    y < CAVERN_CEILING_Y as f64
+        && x.abs() <= CAVERN_HALF_X as f64
+        && (CAVERN_Z_MIN as f64..=CAVERN_Z_MAX as f64).contains(&z)
+}
+
+/// Ground biome at rider height `y`: the Cavern corridor overrides the seven
+/// weighted ground biomes.
+fn ground_biome_at(x: f64, z: f64, y: f64) -> MegaBiome {
+    if in_cavern_corridor(x, z, y) {
+        MegaBiome::Cavern
+    } else {
+        dominant_ground(x, z)
+    }
+}
+
 fn dominant_ground(x: f64, z: f64) -> MegaBiome {
     let w = biome_weights_f64(x, z);
     // Python `max(w, key=w.get)` keeps the first maximum on ties.
@@ -389,16 +427,14 @@ pub fn biome_weights(x: f32, z: f32) -> [(MegaBiome, f32); 7] {
 }
 
 /// Region classification at `(x, y, z)`; never returns [`MegaBiome::Ocean`]
-/// (matching `mega_field.dominant_biome`).
+/// (matching `mega_field.dominant_biome`, except that the Cavern is the
+/// at-grade corridor rendered by `cavern.glb`, not an underground box).
 pub fn dominant_biome(x: f32, z: f32, y: f32) -> MegaBiome {
     let (x, z, y) = (x as f64, z as f64, y as f64);
     if y >= 140.0 && x.hypot(z + 90.0) <= 155.0 {
         return MegaBiome::SkyCitadel;
     }
-    if y < -2.0 && x.abs() <= 180.0 && (z + 280.0).abs() <= 70.0 {
-        return MegaBiome::Cavern;
-    }
-    dominant_ground(x, z)
+    ground_biome_at(x, z, y)
 }
 
 /// Horizontal distance to the Whisperwood → City → Harbor river polyline.
@@ -425,7 +461,6 @@ pub struct MegaTerrainSample {
 enum Layer {
     Deck(f32),
     ConnectorBridge { height: f32, normal: Vec3 },
-    Cavern,
     Ground,
 }
 
@@ -610,16 +645,75 @@ impl MegaTerrainField {
             Layer::Deck(y)
         } else if let Some((height, normal)) = Self::connector_bridge_at(pos) {
             Layer::ConnectorBridge { height, normal }
-        } else if dominant_biome(pos.x, pos.z, pos.y) == MegaBiome::Cavern {
-            Layer::Cavern
         } else {
             Layer::Ground
         }
     }
 
+    /// Starlight Spire stepped marble terraces at `(0, 0)`: inner dais, canal
+    /// terrace, outer marble terrace and drivable aprons blending down to the
+    /// raw terrain `raw`. `None` outside the plaza.
+    fn spire_terrace_height(x: f32, z: f32, raw: f32) -> Option<f32> {
+        let r = Vec2::new(x, z).length();
+        if r > SPIRE_APRON_RADIUS {
+            return None;
+        }
+        let ramp = |edge: f32, from: f32, to: f32| {
+            let t = smoothstep(edge as f64, (edge + SPIRE_TIER_RAMP) as f64, r as f64) as f32;
+            from + (to - from) * t
+        };
+        let tier = if r <= SPIRE_CANAL_TERRACE_RADIUS {
+            ramp(SPIRE_DAIS_RADIUS, SPIRE_DAIS_Y, SPIRE_CANAL_TERRACE_Y)
+        } else if r <= SPIRE_MARBLE_TERRACE_RADIUS {
+            ramp(
+                SPIRE_CANAL_TERRACE_RADIUS,
+                SPIRE_CANAL_TERRACE_Y,
+                SPIRE_MARBLE_TERRACE_Y,
+            )
+        } else {
+            let t = smoothstep(
+                SPIRE_MARBLE_TERRACE_RADIUS as f64,
+                SPIRE_APRON_RADIUS as f64,
+                r as f64,
+            ) as f32;
+            SPIRE_MARBLE_TERRACE_Y + (raw - SPIRE_MARBLE_TERRACE_Y) * t
+        };
+        Some(tier)
+    }
+
+    /// Raised paved overlays on top of the raw terrain: the Starlight Spire
+    /// terraces and the Sunport Showroom Plaza. Returns `(height, paved)`; the
+    /// overlays only ever raise the surface.
+    fn paved_overlay(x: f32, z: f32, raw: f32) -> (f32, bool) {
+        if let Some(tier) = Self::spire_terrace_height(x, z, raw)
+            && tier > raw + 1e-4
+        {
+            return (tier, true);
+        }
+
+        // Raised Sunport Grand Machine Showroom Plaza terrace + smooth apron ramp.
+        let plaza_d = Vec2::new(x, z).distance(SHOWROOM_PLAZA_CENTER);
+        if plaza_d <= SHOWROOM_PLAZA_APRON_RADIUS {
+            let apron = if plaza_d <= SHOWROOM_PLAZA_RADIUS {
+                1.0
+            } else {
+                let t = ((SHOWROOM_PLAZA_APRON_RADIUS - plaza_d)
+                    / (SHOWROOM_PLAZA_APRON_RADIUS - SHOWROOM_PLAZA_RADIUS))
+                    .clamp(0.0, 1.0);
+                t * t * (3.0 - 2.0 * t)
+            };
+            let terrace_h = raw + (SHOWROOM_PLAZA_DECK_Y - raw) * apron;
+            if terrace_h > raw {
+                return (terrace_h, true);
+            }
+        }
+        (raw, false)
+    }
+
     /// Ground height, normal, biome and surface under `pos`, including the
-    /// floating Sky Citadel decks, the Showroom Plaza terrace, the 4 elevated
-    /// inter-biome connector bridges, and the Cavern underpass.
+    /// floating Sky Citadel decks, the Starlight Spire terraces, the Showroom
+    /// Plaza terrace, the 4 elevated inter-biome connector bridges, and the
+    /// at-grade Crystal Cavern corridor.
     pub fn sample(&self, pos: Vec3) -> MegaTerrainSample {
         let (height, normal, biome, surface) = match Self::layer(pos) {
             Layer::Deck(y) => (
@@ -629,54 +723,33 @@ impl MegaTerrainField {
                 MegaBiome::SkyCitadel.surface_kind(),
             ),
             Layer::ConnectorBridge { height, normal } => {
-                let biome = dominant_ground(pos.x as f64, pos.z as f64);
+                let biome = ground_biome_at(pos.x as f64, pos.z as f64, pos.y as f64);
                 (height, normal, biome, SurfaceKind::Road)
             }
-            Layer::Cavern => (
-                CAVERN_FLOOR_Y,
-                Vec3::Y,
-                MegaBiome::Cavern,
-                MegaBiome::Cavern.surface_kind(),
-            ),
             Layer::Ground => {
-                let (x, z) = (pos.x as f64, pos.z as f64);
-                let (h, shore_t) = terrain_height_f64(x, z);
-                let e = Self::NORMAL_EPS;
-                let dhdx =
-                    (terrain_height_f64(x + e, z).0 - terrain_height_f64(x - e, z).0) / (2.0 * e);
-                let dhdz =
-                    (terrain_height_f64(x, z + e).0 - terrain_height_f64(x, z - e).0) / (2.0 * e);
-                let mut normal = Vec3::new(-dhdx as f32, 1.0, -dhdz as f32)
+                let (x, z) = (pos.x, pos.z);
+                let (raw, shore_t) = terrain_height_f64(x as f64, z as f64);
+                let (height, paved) = Self::paved_overlay(x, z, raw as f32);
+                let e = Self::NORMAL_EPS as f32;
+                let h_at = |dx: f32, dz: f32| {
+                    let (xx, zz) = (x + dx, z + dz);
+                    Self::paved_overlay(xx, zz, mega_terrain_height(xx, zz)).0
+                };
+                let dhdx = (h_at(e, 0.0) - h_at(-e, 0.0)) / (2.0 * e);
+                let dhdz = (h_at(0.0, e) - h_at(0.0, -e)) / (2.0 * e);
+                let normal = Vec3::new(-dhdx, 1.0, -dhdz)
                     .try_normalize()
                     .unwrap_or(Vec3::Y);
-                let mut height = h as f32;
                 let biome = if shore_t <= 0.001 {
                     MegaBiome::Ocean
                 } else {
-                    dominant_ground(x, z)
+                    ground_biome_at(x as f64, z as f64, pos.y as f64)
                 };
-                let mut surface = biome.surface_kind();
-
-                // Raised Sunport Grand Machine Showroom Plaza terrace + smooth apron ramp.
-                let plaza_d = Vec2::new(pos.x, pos.z).distance(SHOWROOM_PLAZA_CENTER);
-                if plaza_d <= SHOWROOM_PLAZA_APRON_RADIUS {
-                    let apron = if plaza_d <= SHOWROOM_PLAZA_RADIUS {
-                        1.0
-                    } else {
-                        let t = ((SHOWROOM_PLAZA_APRON_RADIUS - plaza_d)
-                            / (SHOWROOM_PLAZA_APRON_RADIUS - SHOWROOM_PLAZA_RADIUS))
-                            .clamp(0.0, 1.0);
-                        t * t * (3.0 - 2.0 * t)
-                    };
-                    let terrace_h = height + (SHOWROOM_PLAZA_DECK_Y - height) * apron;
-                    if terrace_h > height {
-                        height = terrace_h;
-                        if plaza_d <= SHOWROOM_PLAZA_RADIUS {
-                            normal = Vec3::Y;
-                        }
-                        surface = SurfaceKind::Road;
-                    }
-                }
+                let surface = if paved {
+                    SurfaceKind::Road
+                } else {
+                    biome.surface_kind()
+                };
                 (height, normal, biome, surface)
             }
         };
@@ -716,7 +789,9 @@ mod tests {
             (-420.0, -340.0, 41.35576105624544, MegaBiome::Forest),
             (300.0, 200.0, 1.601876711869064, MegaBiome::Harbor),
             (-200.0, -150.0, -3.5701518901463594, MegaBiome::City),
-            (0.0, -280.0, 6.776597602016835, MegaBiome::City),
+            // Python height reference kept; the at-grade Cavern corridor now
+            // overrides Python's weighted `city` biome here.
+            (0.0, -280.0, 6.776597602016835, MegaBiome::Cavern),
             (700.0, 100.0, 4.296659184734764, MegaBiome::Harbor),
             (-130.0, -80.0, -3.0649937485227206, MegaBiome::City),
             (250.0, -600.0, 37.19403333253431, MegaBiome::Volcano),
@@ -841,13 +916,79 @@ mod tests {
     }
 
     #[test]
-    fn cavern_underpass_classification() {
-        assert_eq!(dominant_biome(0.0, -280.0, -8.0), MegaBiome::Cavern);
-        assert_eq!(dominant_biome(0.0, -280.0, 10.0), MegaBiome::City);
-        let s = MegaTerrainField.sample(Vec3::new(0.0, -8.0, -280.0));
-        assert_eq!(s.biome, MegaBiome::Cavern);
-        assert_eq!(s.height, CAVERN_FLOOR_Y);
+    fn cavern_corridor_sits_on_real_rendered_ground() {
+        // cavern.glb renders at y = 2.12 .. 38.84 m; the bunker garage is at
+        // (0, 9.155, -280) and the west boost lane at (-148, 9.074, -280).
+        let f = MegaTerrainField;
+        for (x, z) in [
+            (0.0, -280.0),
+            (-148.0, -280.0),
+            (0.0, -260.0),
+            (148.0, -280.0),
+        ] {
+            assert_eq!(dominant_biome(x, z, 10.0), MegaBiome::Cavern, "({x},{z})");
+            let ground = mega_terrain_height(x, z);
+            let s = f.sample(Vec3::new(x, ground + 2.0, z));
+            assert_eq!(s.biome, MegaBiome::Cavern, "({x},{z})");
+            assert_eq!(s.surface, SurfaceKind::Road);
+            assert_eq!(s.height, ground, "Cavern floor is the real terrain");
+            assert!((5.0..12.0).contains(&s.height), "({x},{z}): {}", s.height);
+            assert!(s.normal.y > 0.7);
+        }
+        // Bunker and boost lane hover just above the sampled floor.
+        assert!((9.155 - mega_terrain_height(0.0, -280.0)).abs() < 3.0);
+        assert!((9.074 - mega_terrain_height(-148.0, -280.0)).abs() < 3.0);
+
+        // Edges of the corridor footprint and the Sky Citadel band above it.
+        assert_eq!(dominant_biome(0.0, -214.0, 10.0), MegaBiome::City);
+        assert_ne!(dominant_biome(171.0, -280.0, 10.0), MegaBiome::Cavern);
+        assert_ne!(dominant_biome(0.0, -346.0, 10.0), MegaBiome::Cavern);
+        assert_ne!(dominant_biome(150.0, -330.0, 160.0), MegaBiome::Cavern);
         assert_eq!(dominant_biome(0.0, -90.0, 150.0), MegaBiome::SkyCitadel);
+        assert_eq!(dominant_biome(0.0, -215.0, 150.0), MegaBiome::SkyCitadel);
+    }
+
+    #[test]
+    fn starlight_spire_stepped_terraces() {
+        let f = MegaTerrainField;
+        let dais = f.sample(Vec3::new(0.0, 6.0, 18.0));
+        assert!((dais.height - SPIRE_DAIS_Y).abs() < 0.01, "{}", dais.height);
+        assert_eq!(dais.surface, SurfaceKind::Road);
+        assert!(dais.normal.y > 0.999);
+        let canal = f.sample(Vec3::new(0.0, 6.0, 35.0));
+        assert!(
+            (canal.height - SPIRE_CANAL_TERRACE_Y).abs() < 0.01,
+            "{}",
+            canal.height
+        );
+        let marble = f.sample(Vec3::new(48.0, 6.0, 0.0));
+        assert!(
+            (marble.height - SPIRE_MARBLE_TERRACE_Y).abs() < 0.01,
+            "{}",
+            marble.height
+        );
+        assert_eq!(marble.surface, SurfaceKind::Road);
+
+        // Ramps between tiers are smooth and monotonic going outward.
+        let mut prev = f32::MAX;
+        for i in 0..=140 {
+            let r = 20.0 + i as f32 * 0.25;
+            let h = f.sample(Vec3::new(r * 0.6, 6.0, r * 0.8)).height;
+            assert!(h <= prev + 1e-4, "terrace rises at r = {r}: {h} > {prev}");
+            assert!(prev == f32::MAX || prev - h < 0.15, "step at r = {r}");
+            prev = h;
+        }
+
+        // Aprons blend back down to the raw terrain past r = 62 m.
+        let (x, z) = (0.0, 63.0);
+        let outside = f.sample(Vec3::new(x, 6.0, z));
+        assert_eq!(outside.height, mega_terrain_height(x, z));
+        // The Python height reference stays untouched underneath the dais.
+        assert!(close(
+            mega_terrain_height(0.0, 0.0),
+            3.0986253284521226,
+            1e-3
+        ));
     }
 
     #[test]

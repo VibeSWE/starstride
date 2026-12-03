@@ -4,7 +4,7 @@
 //! on native and `wasm32-unknown-unknown` and is fully covered by `cargo test`.
 //! Garage anchors mirror `GARAGE_ANCHORS` in `tools/mega_island/mega_field.py`.
 
-use std::f32::consts::TAU;
+use std::f32::consts::{FRAC_PI_2, TAU};
 
 use bevy::prelude::*;
 
@@ -16,6 +16,13 @@ pub const BAY_PAD_RADIUS: f32 = 3.0;
 pub const BAY_SWAP_COOLDOWN: f32 = 2.5;
 /// Door open fraction at which the doorway is considered passable.
 pub const DOOR_PASSABLE_FRACTION: f32 = 0.8;
+/// Default doorway width (m), matching `models/interact/garage_door.glb`.
+pub const DEFAULT_DOOR_WIDTH: f32 = 14.0;
+/// Default door offset from the garage origin along `+Z` (unauthored garages).
+pub const DEFAULT_DOOR_FORWARD_OFFSET: f32 = 10.0;
+/// Riders within this distance of the doorway also open the door, so garages
+/// whose authored entrance sits far from their origin still open on approach.
+pub const DOOR_APPROACH_RADIUS: f32 = 14.0;
 
 /// Visual/mechanical style of a garage door.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -94,6 +101,13 @@ pub struct InteractiveGarage {
     pub name: String,
     pub biome: String,
     pub position: Vec3,
+    /// Bottom-center of the doorway (world space).
+    pub door_position: Vec3,
+    /// Door yaw (radians about `+Y`): `0` spans the door along X (facing `±Z`),
+    /// `FRAC_PI_2` spans it along Z (facing `±X`).
+    pub door_yaw_rad: f32,
+    /// Doorway width (m) along the door plane.
+    pub door_width: f32,
     pub trigger_radius: f32,
     pub door_style: GarageDoorStyle,
     pub door: GarageDoorState,
@@ -107,6 +121,24 @@ impl InteractiveGarage {
     /// World-space position of a bay pad.
     pub fn bay_world_position(&self, bay: &TurntableBay) -> Vec3 {
         self.position + bay.offset
+    }
+
+    /// Unit vector along the door plane (the doorway's width axis).
+    pub fn door_span_axis(&self) -> Vec3 {
+        let yaw = if self.door_yaw_rad.is_finite() {
+            self.door_yaw_rad
+        } else {
+            0.0
+        };
+        Quat::from_rotation_y(yaw) * Vec3::X
+    }
+
+    /// Place the doorway at an authored position / orientation / width.
+    pub fn with_door(mut self, door_position: Vec3, door_yaw_rad: f32, door_width: f32) -> Self {
+        self.door_position = door_position;
+        self.door_yaw_rad = door_yaw_rad;
+        self.door_width = door_width;
+        self
     }
 }
 
@@ -152,7 +184,8 @@ pub fn step_garage(
     let mut out = GarageStepOutcome::default();
     let dt = dt.max(0.0);
     let dist = rider_pos.distance(garage.position);
-    let in_trigger = dist <= garage.trigger_radius;
+    let in_trigger = dist <= garage.trigger_radius
+        || rider_pos.distance(garage.door_position) <= DOOR_APPROACH_RADIUS;
 
     // Door.
     let door = &mut garage.door;
@@ -261,6 +294,9 @@ fn garage(
         name: name.to_string(),
         biome: biome.to_string(),
         position,
+        door_position: position + Vec3::new(0.0, 0.0, DEFAULT_DOOR_FORWARD_OFFSET),
+        door_yaw_rad: 0.0,
+        door_width: DEFAULT_DOOR_WIDTH,
         trigger_radius: 22.0,
         door_style,
         door: GarageDoorState::closed(door_style, locked),
@@ -273,7 +309,8 @@ fn garage(
 
 impl GarageCatalog {
     /// The nine themed garages of the Sunport Grand Island (`mega_field.py`).
-    /// Heights are sampled from `terrain_height`; sky/cavern use their layer heights.
+    /// Heights come from the Blender manifests (`city.json`, `cavern.json`) or
+    /// `terrain_height`; the sky hangar sits on the citadel deck.
     pub fn mega_island_defaults() -> Self {
         use GarageDoorStyle::*;
         let garages = vec![
@@ -281,13 +318,15 @@ impl GarageCatalog {
                 "city_turntable_garage",
                 "Sunport Turntable Garage",
                 "city",
-                Vec3::new(125.0, 2.9, 82.0),
+                Vec3::new(125.0, 4.046, 82.0),
                 RollingShutter,
                 false,
                 &["comet_star", "turbo_wedge", "swerve_blade"],
                 25.0,
                 true,
-            ),
+            )
+            // `tools/mega_island/city.json` `entry_bay`: west-facing 13.5 m bay.
+            .with_door(Vec3::new(97.6, 4.046, 82.0), FRAC_PI_2, 13.5),
             garage(
                 "forest_root_vault",
                 "Root Vault",
@@ -358,7 +397,8 @@ impl GarageCatalog {
                 "cavern_turbo_bunker",
                 "Turbo Bunker",
                 "cavern",
-                Vec3::new(0.0, -4.0, -280.0),
+                // `tools/mega_island/cavern.json` bunker anchor.
+                Vec3::new(0.0, 9.155, -280.0),
                 BlastDoor,
                 true,
                 &["shadow_dart", "turbo_wedge"],
@@ -577,6 +617,42 @@ mod tests {
             assert_eq!(bay_ids.len(), g.bays.len());
         }
         assert!(cat.get("sky_vault_hangar").unwrap().position.y > 100.0);
+    }
+
+    #[test]
+    fn authored_garage_doors_match_blender_manifests() {
+        let cat = GarageCatalog::mega_island_defaults();
+        let city = cat.get("city_turntable_garage").unwrap();
+        assert_eq!(city.position, Vec3::new(125.0, 4.046, 82.0));
+        assert_eq!(city.door_position, Vec3::new(97.6, 4.046, 82.0));
+        assert!((city.door_yaw_rad - FRAC_PI_2).abs() < 1e-6);
+        assert!((city.door_width - 13.5).abs() < 1e-6);
+        // West-facing bay: the door plane runs along Z.
+        let span = city.door_span_axis();
+        assert!(span.x.abs() < 1e-5 && (span.z.abs() - 1.0).abs() < 1e-5);
+
+        let bunker = cat.get("cavern_turbo_bunker").unwrap();
+        assert_eq!(bunker.position, Vec3::new(0.0, 9.155, -280.0));
+
+        for g in cat
+            .garages
+            .iter()
+            .filter(|g| g.id != "city_turntable_garage")
+        {
+            assert_eq!(g.door_position, g.position + Vec3::new(0.0, 0.0, 10.0));
+            assert_eq!(g.door_yaw_rad, 0.0);
+            assert_eq!(g.door_width, DEFAULT_DOOR_WIDTH);
+        }
+    }
+
+    #[test]
+    fn approaching_the_authored_doorway_opens_the_door() {
+        let mut g = city();
+        // 8 m west of the west bay: 35 m from the garage origin.
+        let outside_bay = g.door_position - Vec3::X * 8.0;
+        assert!(outside_bay.distance(g.position) > g.trigger_radius);
+        run(&mut g, outside_bay, false, 2.0);
+        assert!(g.door.is_passable());
     }
 
     #[test]

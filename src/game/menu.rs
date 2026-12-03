@@ -75,12 +75,31 @@ pub const MENU_FOOTER_LEGEND: &str =
     "ENTER Start  |  F Free Run  |  Arrows Select  |  [ / ] Machine";
 /// Results screen keyboard hint.
 pub const RESULTS_HINT: &str = "ENTER Play Again  |  ESC Main Menu";
-/// Compact driving controls summary inside the Pause modal.
-pub const PAUSE_CONTROLS_LINE_1: &str = "A/D Steer  |  SPACE Boost & Level  |  W/S Glide";
-/// Compact action/toggle controls summary inside the Pause modal.
-pub const PAUSE_CONTROLS_LINE_2: &str = "E Spin  |  SHIFT Signature  |  H Controls  |  V Mute";
-/// Pause overlay hint shown in Free Run.
-pub const PAUSE_FREE_RUN_HINT: &str = "TAB Swap Machine  |  1-9 Biome Warp  |  R Respawn";
+/// Active Pause-screen keyboard shortcuts in Air Ride and City Trial.
+pub const PAUSE_KEYS_HINT: &str = "ESC Resume  |  R Restart  |  M Main Menu";
+/// Active Pause-screen keyboard shortcuts in Free Run.
+pub const PAUSE_FREE_RUN_KEYS_HINT: &str =
+    "ESC Resume  |  R Restart Session  |  TAB Next Machine  |  M Main Menu";
+/// Note pointing players to the in-play driving controls overlay.
+pub const PAUSE_PLAY_CONTROLS_NOTE: &str = "Press H during play for driving controls";
+
+/// Active Pause-screen keyboard shortcut legend for the current mode.
+pub fn pause_keys_hint(free_run: bool) -> &'static str {
+    if free_run {
+        PAUSE_FREE_RUN_KEYS_HINT
+    } else {
+        PAUSE_KEYS_HINT
+    }
+}
+
+/// Restart button label on the Pause screen.
+pub fn pause_restart_label(free_run: bool) -> &'static str {
+    if free_run {
+        "RESTART SESSION  (R)"
+    } else {
+        "RESTART  (R)"
+    }
+}
 
 /// Highest rating shown on a stat bar.
 pub const MAX_STAT_RATING: u8 = 5;
@@ -764,7 +783,7 @@ fn spawn_pause_overlay(mut commands: Commands, data: Option<Res<GameData>>) {
         .with_children(|root| {
             root.spawn((
                 Node {
-                    width: Val::Px(368.0),
+                    width: Val::Px(460.0),
                     max_width: Val::Percent(94.0),
                     padding: UiRect::all(Val::Px(22.0)),
                     flex_direction: FlexDirection::Column,
@@ -795,7 +814,13 @@ fn spawn_pause_overlay(mut commands: Commands, data: Option<Res<GameData>>) {
                         Val::Auto,
                     );
                 }
-                spawn_button(card, "RESTART  (R)", MenuAction::Restart, false, Val::Auto);
+                spawn_button(
+                    card,
+                    pause_restart_label(free_run),
+                    MenuAction::Restart,
+                    false,
+                    Val::Auto,
+                );
                 spawn_button(
                     card,
                     "MAIN MENU  (M)",
@@ -803,14 +828,14 @@ fn spawn_pause_overlay(mut commands: Commands, data: Option<Res<GameData>>) {
                     false,
                     Val::Auto,
                 );
-                // Compact controls summary inside the pause modal
+                // Active pause-only shortcut legend (no inactive in-play bindings)
                 card.spawn((
                     Node {
                         margin: UiRect::top(Val::Px(6.0)),
                         padding: UiRect::axes(Val::Px(10.0), Val::Px(8.0)),
                         flex_direction: FlexDirection::Column,
                         align_items: AlignItems::Center,
-                        row_gap: Val::Px(3.0),
+                        row_gap: Val::Px(4.0),
                         border: UiRect::all(Val::Px(1.0)),
                         ..default()
                     },
@@ -818,12 +843,19 @@ fn spawn_pause_overlay(mut commands: Commands, data: Option<Res<GameData>>) {
                     BorderColor::all(Color::srgba(0.95, 0.78, 0.28, 0.30)),
                 ))
                 .with_children(|box_node| {
-                    box_node.spawn(text("CONTROLS", 10.5, GOLD_SOFT));
-                    box_node.spawn(text(PAUSE_CONTROLS_LINE_1, 11.0, TEXT_DIM));
-                    box_node.spawn(text(PAUSE_CONTROLS_LINE_2, 11.0, TEXT_DIM));
-                    if free_run {
-                        box_node.spawn(text(PAUSE_FREE_RUN_HINT, 11.0, FREE_RUN_TEXT));
-                    }
+                    box_node.spawn(text("PAUSE KEYS", 10.5, GOLD_SOFT));
+                    box_node.spawn((
+                        text(
+                            pause_keys_hint(free_run),
+                            11.0,
+                            if free_run { FREE_RUN_TEXT } else { TEXT_MAIN },
+                        ),
+                        TextLayout::justify(Justify::Center),
+                    ));
+                    box_node.spawn((
+                        text(PAUSE_PLAY_CONTROLS_NOTE, 10.5, TEXT_DIM),
+                        TextLayout::justify(Justify::Center),
+                    ));
                 });
             });
         });
@@ -1351,15 +1383,16 @@ mod tests {
             MENU_SUBTITLE,
             MENU_FOOTER_LEGEND,
             RESULTS_HINT,
-            PAUSE_CONTROLS_LINE_1,
-            PAUSE_CONTROLS_LINE_2,
-            PAUSE_FREE_RUN_HINT,
-            "CONTROLS",
+            PAUSE_KEYS_HINT,
+            PAUSE_FREE_RUN_KEYS_HINT,
+            PAUSE_PLAY_CONTROLS_NOTE,
+            pause_restart_label(false),
+            pause_restart_label(true),
+            "PAUSE KEYS",
             "STARSTRIDE",
             "FREE RUN ISLAND",
             "NEXT MACHINE  [TAB]",
             "RESUME  (Esc)",
-            "RESTART  (R)",
             "MAIN MENU  (M)",
             "< PREV",
             "NEXT >",
@@ -1378,7 +1411,6 @@ mod tests {
         );
         assert!(!MENU_FOOTER_LEGEND.contains('\n'));
         assert!(MENU_FOOTER_LEGEND.chars().count() <= 64);
-        assert!(PAUSE_FREE_RUN_HINT.contains("TAB Swap Machine  |  1-9 Biome Warp  |  R Respawn"));
         for mode in [TrackMode::AirRide, TrackMode::CityTrial, TrackMode::FreeRun] {
             labels.push(mode_badge(mode).into());
             labels.push(start_label(mode).into());
@@ -1476,6 +1508,45 @@ mod tests {
         assert_eq!(get("Perfect Landings"), "4");
         assert_eq!(get("Max Rail Chain"), "7");
         assert_eq!(get("Peak km/h"), "212");
+    }
+
+    #[test]
+    fn pause_hints_match_active_pause_bindings_only() {
+        let free_run = pause_keys_hint(true);
+        let standard = pause_keys_hint(false);
+
+        for line in [
+            free_run,
+            standard,
+            PAUSE_PLAY_CONTROLS_NOTE,
+            pause_restart_label(true),
+            pause_restart_label(false),
+        ] {
+            assert!(is_printable_ascii(line), "non-ASCII pause text: {line:?}");
+            assert!(line.is_ascii(), "{line:?}");
+            let lower = line.to_ascii_lowercase();
+            assert!(
+                !lower.contains("respawn"),
+                "Pause screen must not label R as Respawn: {line:?}"
+            );
+            assert!(
+                !line.contains("1-9"),
+                "Pause screen must not advertise inactive 1-9 warp keys: {line:?}"
+            );
+        }
+
+        assert_eq!(
+            free_run,
+            "ESC Resume  |  R Restart Session  |  TAB Next Machine  |  M Main Menu"
+        );
+        assert_eq!(standard, "ESC Resume  |  R Restart  |  M Main Menu");
+        assert!(!standard.contains("TAB"));
+        assert_eq!(pause_restart_label(true), "RESTART SESSION  (R)");
+        assert_eq!(pause_restart_label(false), "RESTART  (R)");
+        assert_eq!(
+            PAUSE_PLAY_CONTROLS_NOTE,
+            "Press H during play for driving controls"
+        );
     }
 
     #[test]

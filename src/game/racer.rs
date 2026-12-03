@@ -1197,12 +1197,21 @@ fn drive_player_racer(
     };
 }
 
+/// World geometry the chase camera keeps clear of (colliders + terrain).
+#[derive(SystemParam)]
+struct CameraWorldParams<'w> {
+    collision_map: Res<'w, WorldCollisionMap>,
+    game_data: Res<'w, GameData>,
+    terrain: Res<'w, TerrainField>,
+    mega_terrain: Res<'w, MegaTerrainField>,
+}
+
 #[allow(clippy::type_complexity)]
 fn update_follow_camera(
     time: Res<Time>,
     state: Res<State<AppState>>,
     active_spec: Res<ActiveEffectiveSpec>,
-    collision_map: Res<WorldCollisionMap>,
+    world: CameraWorldParams,
     mut racer_q: Query<
         (
             &HoverKinematics,
@@ -1250,11 +1259,24 @@ fn update_follow_camera(
         alignment_quality: flight_assist.alignment_quality,
         extra_shake_trauma: extra_shake,
     };
-    let out = cam_state.step(
+    // Keep the chase eye above the terrain / hill skirt under it.
+    let is_open_world = world.game_data.active_track().mode.is_open_world();
+    let ground_under_eye = |eye: Vec3| -> f32 {
+        if is_open_world {
+            world.mega_terrain.sample(eye).height
+        } else {
+            world
+                .terrain
+                .sample_for_altitude(eye.x, eye.y, eye.z)
+                .height
+        }
+    };
+    let out = cam_state.step_in_world(
         kin,
         active_spec.spec(),
         inputs,
-        Some(&collision_map),
+        Some(&world.collision_map),
+        Some(&ground_under_eye),
         time.delta_secs(),
     );
     *cam_tf = out.transform();

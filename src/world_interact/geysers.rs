@@ -292,12 +292,12 @@ impl AirCurrentField {
                 80.0,
                 20.0,
             ),
-            // Cavern bunker elevator: -16 m → +34 m out of the underpass.
+            // Cavern bunker elevator: grounded at cavern.json's elevator shaft [14.5, 8.8, -269.5].
             AirCurrentZone::new(
                 "cavern_turbo_bunker_elevator",
                 "cavern",
                 ElevatorShaft,
-                Vec3::new(0.0, -16.0, -280.0),
+                Vec3::new(14.5, 8.8, -269.5),
                 Vec3::Y,
                 10.0,
                 50.0,

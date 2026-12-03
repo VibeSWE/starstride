@@ -1,5 +1,5 @@
 //! Upgraded chase-camera solver: drift-aware framing, rail-chain/boost rush,
-//! pre-touchdown landing preview and wall-clearance pull-in.
+//! pre-touchdown landing preview, wall-clearance pull-in and terrain clearance.
 //!
 //! Pure, deterministic math over [`HoverKinematics`] + [`MachineSpec`] that
 //! produces the same [`CameraRigOutput`] as the basic rig in
@@ -10,7 +10,7 @@ use bevy::prelude::*;
 
 use crate::config::MachineSpec;
 use crate::mechanics::juice::{BASE_FOV_DEG, CameraRigOutput, MAX_FOV_DEG};
-use crate::mechanics::wall_collision::WorldCollisionMap;
+use crate::mechanics::wall_collision::{CAMERA_MIN_SURFACE_CLEARANCE, WorldCollisionMap};
 use crate::physics::HoverKinematics;
 
 // ---------------------------------------------------------------------------
@@ -50,8 +50,14 @@ const GRIND_RUSH: f32 = 0.6;
 /// Rail-chain count at which the chain bonus reaches ~63 %.
 const RAIL_CHAIN_SCALE: f32 = 4.0;
 
-/// Clearance margin kept between the eye and world geometry.
-pub const WALL_CLEARANCE_MARGIN: f32 = 0.75;
+/// Clearance margin (camera sphere radius) kept between the eye and world
+/// colliders along the whole pivot → eye ray.
+pub const WALL_CLEARANCE_MARGIN: f32 = 1.4;
+/// Hard minimum distance between the final (smoothed) eye and any collider:
+/// enforced instantly, even while the smoothed pull-in is still catching up.
+pub const CAMERA_HARD_CLEARANCE: f32 = CAMERA_MIN_SURFACE_CLEARANCE;
+/// The eye never dips below `ground(eye) + CAMERA_GROUND_CLEARANCE`.
+pub const CAMERA_GROUND_CLEARANCE: f32 = 1.6;
 /// Exponential rate of pulling the camera in toward the machine on a wall hit.
 pub const WALL_PULL_IN_RATE: f32 = 18.0;
 /// Exponential rate of easing back out once the line of sight clears.
@@ -245,14 +251,36 @@ impl EnhancedCameraState {
         collision_map: Option<&WorldCollisionMap>,
         dt: f32,
     ) -> CameraRigOutput {
+        self.step_in_world(kin, spec, inputs, collision_map, None, dt)
+    }
+
+    /// [`Self::step`] plus terrain clearance: `ground_height(eye)` returns the
+    /// surface height under the eye (altitude-aware samplers may use `eye.y`),
+    /// and the eye is kept at least [`CAMERA_GROUND_CLEARANCE`] above it.
+    pub fn step_in_world(
+        &mut self,
+        kin: &HoverKinematics,
+        spec: &MachineSpec,
+        inputs: CameraFeelInputs,
+        collision_map: Option<&WorldCollisionMap>,
+        ground_height: Option<&dyn Fn(Vec3) -> f32>,
+        dt: f32,
+    ) -> CameraRigOutput {
         match collision_map {
             Some(map) => {
                 let clearance = |target: Vec3, desired: Vec3, margin: f32| {
                     map.raycast_camera_clearance(target, desired, margin)
                 };
-                self.step_with_clearance(kin, spec, inputs, Some(&clearance), dt)
+                self.step_with_clearance_and_ground(
+                    kin,
+                    spec,
+                    inputs,
+                    Some(&clearance),
+                    ground_height,
+                    dt,
+                )
             }
-            None => self.step_with_clearance(kin, spec, inputs, None, dt),
+            None => self.step_with_clearance_and_ground(kin, spec, inputs, None, ground_height, dt),
         }
     }
 
@@ -265,6 +293,20 @@ impl EnhancedCameraState {
         spec: &MachineSpec,
         inputs: CameraFeelInputs,
         clearance: Option<&dyn Fn(Vec3, Vec3, f32) -> Vec3>,
+        dt: f32,
+    ) -> CameraRigOutput {
+        self.step_with_clearance_and_ground(kin, spec, inputs, clearance, None, dt)
+    }
+
+    /// Core solver: [`Self::step_with_clearance`] plus an optional terrain
+    /// sampler (see [`Self::step_in_world`]).
+    pub fn step_with_clearance_and_ground(
+        &mut self,
+        kin: &HoverKinematics,
+        spec: &MachineSpec,
+        inputs: CameraFeelInputs,
+        clearance: Option<&dyn Fn(Vec3, Vec3, f32) -> Vec3>,
+        ground_height: Option<&dyn Fn(Vec3) -> f32>,
         dt: f32,
     ) -> CameraRigOutput {
         let dt = finite_or(dt, 0.0).clamp(0.0, MAX_DT);
@@ -391,7 +433,35 @@ impl EnhancedCameraState {
             self.wall_pull_alpha = target_alpha;
         }
         self.wall_pull_alpha = finite_or(self.wall_pull_alpha, 0.0).clamp(0.0, 1.0);
-        self.eye = self.follow_eye.lerp(pivot, self.wall_pull_alpha);
+        let mut eye = self.follow_eye.lerp(pivot, self.wall_pull_alpha);
+
+        // --- Hard guarantees on the final eye: above the terrain / hill skirt
+        // under it, and never inside (or within CAMERA_HARD_CLEARANCE of) a
+        // collider — even while the smoothed pull-in above is still lagging.
+        let lift_above_ground = |p: Vec3| -> Vec3 {
+            match ground_height {
+                Some(g) => {
+                    let floor = finite_or(g(p), f32::NEG_INFINITY) + CAMERA_GROUND_CLEARANCE;
+                    if p.y < floor { p.with_y(floor) } else { p }
+                }
+                None => p,
+            }
+        };
+        eye = lift_above_ground(eye);
+        if let Some(f) = clearance {
+            let safe = finite_vec3_or(f(pivot, eye, CAMERA_HARD_CLEARANCE), eye);
+            if (safe - pivot).length_squared() + 1e-6 < (eye - pivot).length_squared() {
+                // Snap in to the hard limit and let the smoothed alpha ease back
+                // out from there (no pop on the way out).
+                let full = (self.follow_eye - pivot).length();
+                if full > 1e-4 {
+                    let hard_alpha = (1.0 - (safe - pivot).length() / full).clamp(0.0, 1.0);
+                    self.wall_pull_alpha = self.wall_pull_alpha.max(hard_alpha);
+                }
+                eye = lift_above_ground(safe);
+            }
+        }
+        self.eye = eye;
 
         // --- Screen shake (deterministic, trauma² falloff).
         let amp = self.shake_trauma * self.shake_trauma * MAX_SHAKE_AMPLITUDE;
@@ -656,6 +726,80 @@ mod tests {
             out.eye
         );
         assert!(cam.wall_pull_alpha > 0.0);
+    }
+
+    /// Racer boosted straight into a solid hill-skirt cylinder with the chase
+    /// camera behind it: the eye must sit in front of the hill, clear of it.
+    #[test]
+    fn camera_pulls_in_front_of_a_hugged_hill_collider() {
+        use crate::mechanics::wall_collision::{ObstacleShape, WorldObstacle};
+        let (spec, mut kin) = setup();
+        // Hill behind the racer (the racer faces -Z, so the chase eye is at +Z).
+        let hill_center = Vec2::new(0.0, 22.0);
+        let hill_radius = 20.0;
+        let hill = ObstacleShape::Cylinder {
+            center_xz: hill_center,
+            radius: hill_radius,
+            y_min: -10.0,
+            y_max: 60.0,
+        };
+        let map = WorldCollisionMap::from_obstacles(vec![WorldObstacle {
+            id: "hill_skirt".into(),
+            shape: hill,
+            bounciness: 0.3,
+            wall_slide_grip: 0.3,
+        }]);
+        // Pushed right up against the hill (racer collision radius ≈ 1.35 m).
+        kin.position = Vec3::new(0.0, spec.hover_height, 2.0 - 1.35);
+        kin.forward_speed = 65.0;
+        let distance_to_hill = |p: Vec3| {
+            let dxz = (Vec2::new(p.x, p.z).distance(hill_center) - hill_radius).max(0.0);
+            let dy = (-10.0 - p.y).max(p.y - 60.0).max(0.0);
+            dxz.hypot(dy)
+        };
+        let mut inputs = cruise_inputs(&kin);
+        inputs.velocity_xz = Vec2::new(0.0, -65.0);
+        let mut cam = EnhancedCameraState::new();
+        for frame in 0..90 {
+            let out = cam.step(&kin, &spec, inputs, Some(&map), DT);
+            let d = distance_to_hill(out.eye - out.shake_offset);
+            assert!(
+                d >= 1.0 - 1e-3,
+                "frame {frame}: eye {d} m from hill {:?}",
+                out.eye
+            );
+            assert!(out.eye.z < 2.0, "eye inside the hill: {:?}", out.eye);
+        }
+    }
+
+    /// The chase eye never dips under sloped terrain / a hill skirt.
+    #[test]
+    fn camera_stays_above_sloped_ground() {
+        let (spec, mut kin) = setup();
+        kin.position = Vec3::new(0.0, spec.hover_height, 0.0);
+        // Steep hillside rising behind the racer (+Z): 1.2 m per metre.
+        let ground = |p: Vec3| (p.z * 1.2).max(0.0);
+        let mut cam = EnhancedCameraState::new();
+        for _ in 0..90 {
+            let out = cam.step_in_world(&kin, &spec, cruise_inputs(&kin), None, Some(&ground), DT);
+            let eye = out.eye - out.shake_offset;
+            assert!(
+                eye.y >= ground(eye) + CAMERA_GROUND_CLEARANCE - 1e-3,
+                "eye {eye:?} below ground {}",
+                ground(eye)
+            );
+        }
+        // NaN ground samples are ignored safely.
+        let nan_ground = |_: Vec3| f32::NAN;
+        let out = cam.step_in_world(
+            &kin,
+            &spec,
+            cruise_inputs(&kin),
+            None,
+            Some(&nan_ground),
+            DT,
+        );
+        assert!(out.eye.is_finite());
     }
 
     #[test]
