@@ -2,7 +2,7 @@ use bevy::prelude::*;
 
 use super::{
     app_state::AppState,
-    free_run::{FreeRunState, free_run_hud_status},
+    free_run::{FreeRunState, biome_label},
     racer::PlayerRacer,
     schedule::StarstrideSet,
     ui_text::ascii_ui,
@@ -22,89 +22,171 @@ use crate::mechanics::{
 use crate::physics::HoverKinematics;
 use crate::world_interact::{
     cannons::{CannonFlightState, CannonPhase},
-    minimap::{CompassReading, NavigationRadar},
-    sky_rings::SkyComboState,
+    mega_terrain::MegaBiome,
 };
 
-/// Top-left controls hint for circuits and City Trial.
-pub const HUD_CONTROLS_HINT: &str = "A/D Steer | SPACE Charge/Boost & Level | W/S Glide | E Spin | SHIFT Sig | ESC Pause | F3 Perf | F9 Stadium | V Mute";
-/// Top-left controls hint for Free Run (no Stadium; swap/warp/respawn keys).
-pub const HUD_FREE_RUN_CONTROLS_HINT: &str = "A/D Steer | SPACE Charge/Boost & Level | W/S Glide | E Spin | SHIFT Sig | TAB Swap | 1-9 Warp | R Respawn | ESC Pause";
-/// Top-left telemetry card backdrop (dark, translucent: readable on bright
-/// sky and snow).
-pub const TELEMETRY_PANEL_BG: Color = Color::srgba(0.03, 0.06, 0.14, 0.72);
-/// Placeholder for an empty slot (ASCII; the default font has no em dash).
-pub const EMPTY_SLOT: &str = "-";
+/// Top-left compact chip backdrop (dark translucent navy, crisp on bright sky and snow).
+pub const TELEMETRY_PANEL_BG: Color = Color::srgba(0.03, 0.06, 0.14, 0.76);
+/// Subtle gold border for Air Ride and City Trial chips.
+pub const TELEMETRY_BORDER_GOLD: Color = Color::srgba(0.95, 0.78, 0.28, 0.55);
+/// Subtle teal border for Free Run chips.
+pub const TELEMETRY_BORDER_TEAL: Color = Color::srgba(0.30, 0.92, 0.70, 0.60);
+/// Maximum width of the compact top-left HUD chip (never reaches center banners).
+pub const TOP_CHIP_MAX_WIDTH_PX: f32 = 340.0;
+/// Hard ceiling for any single line in the compact top-left HUD.
+pub const HUD_MAX_LINE_CHARS: usize = 64;
+/// Minimal bottom-right controls toggle pill (24 chars, printable ASCII).
+pub const HUD_HELP_PILL_TEXT: &str = "H Controls  |  ESC Pause";
 
-/// Controls hint for a track mode.
-pub fn controls_hint(mode: TrackMode) -> &'static str {
-    if mode.is_free_run() {
-        HUD_FREE_RUN_CONTROLS_HINT
-    } else {
-        HUD_CONTROLS_HINT
+/// Core gameplay controls shown inside the toggleable `H` Controls Card.
+const CORE_CONTROLS: [(&str, &str); 7] = [
+    ("A / D", "Steer"),
+    ("SPACE", "Charge / Boost & Level"),
+    ("W / S", "Glide Pitch"),
+    ("E", "Quick Spin"),
+    ("SHIFT", "Signature Move"),
+    ("V / F3", "Mute / Perf"),
+    ("ESC", "Pause"),
+];
+
+/// Extra controls shown in the `H` Controls Card during Free Run.
+const FREE_RUN_CONTROLS: [(&str, &str); 3] = [
+    ("TAB", "Swap Machine"),
+    ("1 - 9", "Biome Warp"),
+    ("R", "Respawn"),
+];
+
+/// Extra control shown in the `H` Controls Card during City Trial.
+const CITY_TRIAL_CONTROLS: [(&str, &str); 1] = [("F9", "Jump to Stadium")];
+
+/// Compact 1-or-2-line content for the top-left arcade HUD chip.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CompactHudLines {
+    pub primary: String,
+    pub secondary: Option<String>,
+}
+
+impl CompactHudLines {
+    /// Number of visible lines (`1` or `2`).
+    pub fn line_count(&self) -> usize {
+        if self.secondary.is_some() { 2 } else { 1 }
     }
 }
 
-/// Second HUD line on open-world tracks: compass, nearest garage & cannon,
-/// and the live sky-ring combo.
-pub fn format_nav_line(compass: &CompassReading, sky_combo: u32) -> String {
-    let slot = |v: &Option<(String, f32)>| {
-        v.as_ref()
-            .map_or_else(|| EMPTY_SLOT.to_string(), |(n, d)| format!("{n} ({d:.0}m)"))
-    };
-    let combo = if sky_combo > 0 {
-        format!("  |  SKY COMBO x{sky_combo}")
-    } else {
-        String::new()
-    };
-    ascii_ui(&format!(
-        "Compass {} ({:>3.0} deg)  |  Garage: {}  |  Cannon: {}{}",
-        compass.cardinal,
-        compass.heading_deg,
-        slot(&compass.nearest_garage),
-        slot(&compass.nearest_cannon),
-        combo
-    ))
+/// Formats an Air Ride lap timer as `M:SS.t` (e.g. `0:24.1`).
+pub fn format_lap_clock(secs: f32) -> String {
+    if !secs.is_finite() || secs < 0.0 {
+        return "0:00.0".to_string();
+    }
+    let total_tenths = (f64::from(secs) * 10.0).floor() as u64;
+    let minutes = total_tenths / 600;
+    let seconds = (total_tenths / 10) % 60;
+    let tenths = total_tenths % 10;
+    format!("{minutes}:{seconds:02}.{tenths}")
 }
 
-/// Full top-left telemetry text (always printable ASCII).
+/// Builds the ultra-clean 1-or-2-line top-left HUD chip for the active mode.
+/// All output is guaranteed printable ASCII and concise.
 #[allow(clippy::too_many_arguments)]
-pub fn format_top_telemetry(
-    track_name: &str,
-    mode_status: &str,
-    rider: &str,
-    machine: &str,
-    archetype: &str,
+pub fn format_compact_hud(
+    mode: TrackMode,
+    current_lap: u32,
+    total_laps: u32,
+    elapsed_secs: f32,
+    city_clock: &str,
+    zone_label: &str,
+    active_event_title: Option<&str>,
+    machine_name: &str,
     patches: u32,
-    ability: Option<&str>,
-    signature: &str,
-    nav_line: Option<&str>,
-) -> String {
-    let mut s = format!(
-        "{track_name}  -  {mode_status}\n{rider} on {machine} ({archetype})  |  Patches {patches}  |  Ability {}  |  Sig {signature}",
-        ability.unwrap_or(EMPTY_SLOT)
-    );
-    if let Some(nav) = nav_line {
-        s.push('\n');
-        s.push_str(nav);
+) -> CompactHudLines {
+    match mode {
+        TrackMode::AirRide => CompactHudLines {
+            primary: ascii_ui(&format!(
+                "LAP {}/{}   {}",
+                current_lap,
+                total_laps.max(1),
+                format_lap_clock(elapsed_secs)
+            )),
+            secondary: None,
+        },
+        TrackMode::CityTrial => {
+            let zone = zone_label.trim().to_uppercase();
+            let primary = ascii_ui(&format!("{city_clock}   {zone}"));
+            let event_part = active_event_title
+                .map(|t| t.trim().trim_end_matches('!').to_uppercase())
+                .filter(|t| !t.is_empty())
+                .map(|t| format!("EVENT: {t}"));
+            let patch_part = (patches > 0).then(|| format!("PATCHES {patches}"));
+            let secondary = match (event_part, patch_part) {
+                (Some(ev), Some(p)) => Some(ascii_ui(&format!("{ev}  |  {p}"))),
+                (Some(ev), None) => Some(ascii_ui(&ev)),
+                (None, Some(p)) => Some(ascii_ui(&p)),
+                (None, None) => None,
+            };
+            CompactHudLines { primary, secondary }
+        }
+        TrackMode::FreeRun => {
+            let primary = ascii_ui(&zone_label.trim().to_uppercase());
+            let machine = machine_name.trim().to_uppercase();
+            let secondary = if patches > 0 {
+                format!("{machine}  |  PATCHES {patches}")
+            } else {
+                machine
+            };
+            CompactHudLines {
+                primary,
+                secondary: Some(ascii_ui(&secondary)),
+            }
+        }
     }
-    ascii_ui(&s)
+}
+
+/// Returns the `(key, action)` rows displayed in the toggleable `H` Controls Card.
+pub fn controls_help_entries(mode: TrackMode) -> Vec<(&'static str, &'static str)> {
+    let mut rows = CORE_CONTROLS.to_vec();
+    match mode {
+        TrackMode::FreeRun => rows.extend_from_slice(&FREE_RUN_CONTROLS),
+        TrackMode::CityTrial => rows.extend_from_slice(&CITY_TRIAL_CONTROLS),
+        TrackMode::AirRide => {}
+    }
+    rows
+}
+
+/// Visibility state of the toggleable `H` Controls Help Overlay (starts hidden).
+#[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct ControlsHelpState {
+    pub visible: bool,
+}
+
+impl ControlsHelpState {
+    /// Flips the Controls Help Overlay between hidden and visible.
+    pub fn toggle(&mut self) {
+        self.visible = !self.visible;
+    }
+
+    /// Forces the Controls Help Overlay closed.
+    pub fn hide(&mut self) {
+        self.visible = false;
+    }
 }
 
 pub struct HudPlugin;
 
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, setup_hud).add_systems(
-            Update,
-            (
-                sync_hud_visibility,
-                update_top_telemetry,
-                update_bottom_left_speedometer,
-            )
-                .chain()
-                .in_set(StarstrideSet::Ui),
-        );
+        app.init_resource::<ControlsHelpState>()
+            .add_systems(Startup, setup_hud)
+            .add_systems(
+                Update,
+                (
+                    sync_hud_visibility,
+                    update_top_telemetry,
+                    update_controls_help_overlay,
+                    update_bottom_left_speedometer,
+                )
+                    .chain()
+                    .in_set(StarstrideSet::Ui),
+            );
     }
 }
 
@@ -130,10 +212,22 @@ fn sync_hud_visibility(
 }
 
 #[derive(Component)]
-struct TelemetryText;
+struct TelemetryPanel;
 
 #[derive(Component)]
-struct ControlsHintText;
+struct TelemetryPrimaryText;
+
+#[derive(Component)]
+struct TelemetrySubText;
+
+#[derive(Component)]
+struct ControlsHelpCard;
+
+#[derive(Component)]
+struct ControlsFreeRunSection;
+
+#[derive(Component)]
+struct ControlsCityTrialSection;
 
 #[derive(Component)]
 struct SpeedDigitsText;
@@ -156,44 +250,192 @@ struct GlideStatusText;
 #[derive(Component)]
 struct AltitudeReadoutText;
 
+fn spawn_control_row(parent: &mut ChildSpawnerCommands, key: &str, action: &str, accent: Color) {
+    parent
+        .spawn(Node {
+            flex_direction: FlexDirection::Row,
+            align_items: AlignItems::Center,
+            column_gap: Val::Px(10.0),
+            ..default()
+        })
+        .with_children(|row| {
+            row.spawn((
+                Node {
+                    width: Val::Px(60.0),
+                    ..default()
+                },
+                Text::new(key),
+                TextFont {
+                    font_size: FontSize::Px(12.0),
+                    ..default()
+                },
+                TextColor(accent),
+            ));
+            row.spawn((
+                Text::new(action),
+                TextFont {
+                    font_size: FontSize::Px(12.0),
+                    ..default()
+                },
+                TextColor(Color::srgb(0.92, 0.95, 1.0)),
+            ));
+        });
+}
+
 fn setup_hud(mut commands: Commands, server: Res<AssetServer>) {
-    // Top-left: compact mode, zone, compass & controls banner
+    // Top-left: ultra-clean 1-or-2-line arcade HUD chip
+    commands
+        .spawn((
+            GameplayHudRoot,
+            TelemetryPanel,
+            Visibility::Hidden,
+            Node {
+                position_type: PositionType::Absolute,
+                top: Val::Px(14.0),
+                left: Val::Px(14.0),
+                max_width: Val::Px(TOP_CHIP_MAX_WIDTH_PX),
+                padding: UiRect::axes(Val::Px(12.0), Val::Px(7.0)),
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(2.0),
+                border: UiRect::all(Val::Px(1.0)),
+                ..default()
+            },
+            BackgroundColor(TELEMETRY_PANEL_BG),
+            BorderColor::all(TELEMETRY_BORDER_GOLD),
+        ))
+        .with_children(|panel| {
+            panel.spawn((
+                TelemetryPrimaryText,
+                Text::new("LAP 1/3   0:00.0"),
+                TextFont {
+                    font_size: FontSize::Px(15.0),
+                    ..default()
+                },
+                TextColor(Color::srgb(0.96, 0.98, 1.0)),
+            ));
+            panel.spawn((
+                TelemetrySubText,
+                Node {
+                    display: Display::None,
+                    ..default()
+                },
+                Text::new(""),
+                TextFont {
+                    font_size: FontSize::Px(12.0),
+                    ..default()
+                },
+                TextColor(Color::srgba(0.76, 0.85, 0.96, 0.82)),
+            ));
+        });
+
+    // Bottom-right: tiny unobtrusive controls toggle pill
     commands
         .spawn((
             GameplayHudRoot,
             Visibility::Hidden,
             Node {
                 position_type: PositionType::Absolute,
-                top: Val::Px(14.0),
-                left: Val::Px(14.0),
-                // Never reach the top-right badges / Fullscreen button.
-                max_width: Val::Percent(64.0),
-                padding: UiRect::axes(Val::Px(12.0), Val::Px(8.0)),
-                flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(5.0),
+                bottom: Val::Px(12.0),
+                right: Val::Px(14.0),
+                padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)),
+                border: UiRect::all(Val::Px(1.0)),
                 ..default()
             },
-            BackgroundColor(TELEMETRY_PANEL_BG),
+            BackgroundColor(Color::srgba(0.03, 0.06, 0.14, 0.50)),
+            BorderColor::all(Color::srgba(0.76, 0.84, 0.96, 0.22)),
         ))
-        .with_children(|panel| {
-            panel.spawn((
-                TelemetryText,
-                Text::new("Starstride"),
-                TextFont {
-                    font_size: FontSize::Px(14.0),
-                    ..default()
-                },
-                TextColor(Color::srgb(0.95, 0.97, 1.0)),
-            ));
-            panel.spawn((
-                ControlsHintText,
-                Text::new(HUD_CONTROLS_HINT),
+        .with_children(|pill| {
+            pill.spawn((
+                Text::new(HUD_HELP_PILL_TEXT),
                 TextFont {
                     font_size: FontSize::Px(11.0),
                     ..default()
                 },
-                TextColor(Color::srgba(0.80, 0.87, 0.98, 0.85)),
+                TextColor(Color::srgba(0.82, 0.88, 0.98, 0.62)),
             ));
+        });
+
+    // Bottom-right: toggleable Controls Help Card (hidden by default, toggled with H)
+    let gold_key = Color::srgb(0.98, 0.80, 0.26);
+    let teal_key = Color::srgb(0.48, 0.96, 0.78);
+    commands
+        .spawn((
+            ControlsHelpCard,
+            Visibility::Hidden,
+            Node {
+                position_type: PositionType::Absolute,
+                right: Val::Px(14.0),
+                bottom: Val::Px(44.0),
+                width: Val::Px(248.0),
+                padding: UiRect::axes(Val::Px(12.0), Val::Px(10.0)),
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(4.0),
+                border: UiRect::all(Val::Px(1.0)),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.04, 0.07, 0.16, 0.90)),
+            BorderColor::all(Color::srgba(0.95, 0.78, 0.28, 0.65)),
+        ))
+        .with_children(|card| {
+            card.spawn((
+                Text::new("CONTROLS  [H Hide]"),
+                TextFont {
+                    font_size: FontSize::Px(11.0),
+                    ..default()
+                },
+                TextColor(Color::srgba(0.95, 0.82, 0.42, 0.90)),
+                Node {
+                    margin: UiRect::bottom(Val::Px(3.0)),
+                    ..default()
+                },
+            ));
+            for (key, action) in CORE_CONTROLS {
+                spawn_control_row(card, key, action, gold_key);
+            }
+            card.spawn((
+                ControlsFreeRunSection,
+                Node {
+                    display: Display::None,
+                    flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(4.0),
+                    margin: UiRect::top(Val::Px(5.0)),
+                    padding: UiRect::top(Val::Px(5.0)),
+                    border: UiRect::top(Val::Px(1.0)),
+                    ..default()
+                },
+                BorderColor::all(Color::srgba(0.30, 0.92, 0.70, 0.35)),
+            ))
+            .with_children(|section| {
+                section.spawn((
+                    Text::new("FREE RUN"),
+                    TextFont {
+                        font_size: FontSize::Px(10.5),
+                        ..default()
+                    },
+                    TextColor(teal_key),
+                ));
+                for (key, action) in FREE_RUN_CONTROLS {
+                    spawn_control_row(section, key, action, teal_key);
+                }
+            });
+            card.spawn((
+                ControlsCityTrialSection,
+                Node {
+                    display: Display::None,
+                    flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(4.0),
+                    margin: UiRect::top(Val::Px(5.0)),
+                    padding: UiRect::top(Val::Px(5.0)),
+                    border: UiRect::top(Val::Px(1.0)),
+                    ..default()
+                },
+                BorderColor::all(Color::srgba(0.95, 0.78, 0.28, 0.35)),
+            ))
+            .with_children(|section| {
+                for (key, action) in CITY_TRIAL_CONTROLS {
+                    spawn_control_row(section, key, action, gold_key);
+                }
+            });
         });
 
     // Bottom-left: Kirby Air Ride-inspired Speedometer, Boost Charge & Finite Glide Endurance Cluster
@@ -417,89 +659,153 @@ fn update_top_telemetry(
     game_data: Res<GameData>,
     city_trial: Res<CityTrialMatch>,
     free_run: Option<Res<FreeRunState>>,
-    radar: Res<NavigationRadar>,
     mut throttle: ResMut<HudUpdateThrottle>,
-    racer_query: Query<
-        (
-            &HoverKinematics,
-            &CollectedPatches,
-            &RaceProgress,
-            &SkyComboState,
-        ),
-        With<PlayerRacer>,
+    racer_query: Query<(&CollectedPatches, &RaceProgress), With<PlayerRacer>>,
+    mut panel_query: Query<&mut BorderColor, With<TelemetryPanel>>,
+    mut primary_query: Query<&mut Text, (With<TelemetryPrimaryText>, Without<TelemetrySubText>)>,
+    mut sub_query: Query<
+        (&mut Text, &mut Node),
+        (With<TelemetrySubText>, Without<TelemetryPrimaryText>),
     >,
-    mut text_query: Query<&mut Text, (With<TelemetryText>, Without<ControlsHintText>)>,
-    mut hint_query: Query<&mut Text, (With<ControlsHintText>, Without<TelemetryText>)>,
-    mut last_hint_mode: Local<Option<TrackMode>>,
+    mut last_mode: Local<Option<TrackMode>>,
+    mut last_lines: Local<Option<CompactHudLines>>,
 ) {
     if matches!(state.get(), AppState::MainMenu | AppState::Results) {
         return;
     }
     let track = game_data.active_track();
-    if *last_hint_mode != Some(track.mode) {
-        *last_hint_mode = Some(track.mode);
-        if let Ok(mut hint) = hint_query.single_mut() {
-            **hint = controls_hint(track.mode).to_string();
+    let mode_changed = *last_mode != Some(track.mode);
+    if mode_changed {
+        *last_mode = Some(track.mode);
+        if let Ok(mut border) = panel_query.single_mut() {
+            let color = if track.mode.is_free_run() {
+                TELEMETRY_BORDER_TEAL
+            } else {
+                TELEMETRY_BORDER_GOLD
+            };
+            border.set_if_neq(BorderColor::all(color));
         }
     }
-    if !throttle.should_refresh_top_hud(time.delta_secs(), false) {
+    if !throttle.should_refresh_top_hud(time.delta_secs(), mode_changed) {
         return;
     }
-    let Ok((kin, patches, race, sky_combo)) = racer_query.single() else {
+    let Ok((patches, race)) = racer_query.single() else {
         return;
     };
     let machine = game_data.active_machine();
 
-    let mode_status = match track.mode {
-        TrackMode::CityTrial => {
-            let mut s = format!(
-                "CITY TRIAL {}  |  Zone: {}",
-                city_trial.formatted_clock(),
-                city_trial.current_biome_label
-            );
-            if let Some(ev) = &city_trial.active_event {
-                s.push_str(&format!("  |  EVENT: {}", ev.kind.title()));
-            }
-            s
-        }
+    let zone_label = match track.mode {
         TrackMode::FreeRun => {
-            let (biome, discovered) = free_run.as_deref().map_or(
-                (crate::world_interact::mega_terrain::MegaBiome::City, 0),
-                |f| (f.current_biome, f.discovered_count()),
-            );
-            free_run_hud_status(biome, discovered)
-        }
-        TrackMode::AirRide => format!(
-            "AIR RIDE  |  Lap {}/{}  |  {:>4.1}s",
-            race.current_lap,
-            race.total_laps.max(1),
-            race.elapsed_secs
-        ),
-    };
-
-    let nav_line = track.mode.is_open_world().then(|| {
-        format_nav_line(
-            &radar.compass_reading(kin.position, kin.yaw),
-            sky_combo.chain_count,
-        )
-    });
-
-    if let Ok(mut text) = text_query.single_mut() {
-        **text = format_top_telemetry(
-            &track.name,
-            &mode_status,
-            &game_data.active_character().name,
-            &machine.name,
-            &machine.archetype,
-            patches.count,
-            patches
-                .ability
+            let biome = free_run
                 .as_deref()
-                .and_then(|id| game_data.ability_by_id(id))
-                .map(|ability| ability.name.as_str()),
-            &game_data.active_character().signature_ability,
-            nav_line.as_deref(),
-        );
+                .map_or(MegaBiome::City, |f| f.current_biome);
+            biome_label(biome)
+        }
+        TrackMode::CityTrial => city_trial.current_biome_label.clone(),
+        TrackMode::AirRide => String::new(),
+    };
+    let city_clock = city_trial.formatted_clock();
+    let active_event_title = city_trial.active_event.as_ref().map(|ev| ev.kind.title());
+
+    let lines = format_compact_hud(
+        track.mode,
+        race.current_lap,
+        race.total_laps,
+        race.elapsed_secs,
+        &city_clock,
+        &zone_label,
+        active_event_title,
+        &machine.name,
+        patches.count,
+    );
+    if last_lines.as_ref() == Some(&lines) {
+        return;
+    }
+
+    if let Ok(mut primary) = primary_query.single_mut() {
+        primary.set_if_neq(Text::new(lines.primary.as_str()));
+    }
+    if let Ok((mut sub, mut node)) = sub_query.single_mut() {
+        match &lines.secondary {
+            Some(text) => {
+                if node.display != Display::Flex {
+                    node.display = Display::Flex;
+                }
+                sub.set_if_neq(Text::new(text.as_str()));
+            }
+            None => {
+                if node.display != Display::None {
+                    node.display = Display::None;
+                }
+                sub.set_if_neq(Text::new(""));
+            }
+        }
+    }
+    *last_lines = Some(lines);
+}
+
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+fn update_controls_help_overlay(
+    state: Res<State<AppState>>,
+    keys: Option<Res<ButtonInput<KeyCode>>>,
+    game_data: Res<GameData>,
+    mut help: ResMut<ControlsHelpState>,
+    mut card_query: Query<&mut Visibility, With<ControlsHelpCard>>,
+    mut free_run_section_q: Query<
+        &mut Node,
+        (
+            With<ControlsFreeRunSection>,
+            Without<ControlsCityTrialSection>,
+        ),
+    >,
+    mut city_trial_section_q: Query<
+        &mut Node,
+        (
+            With<ControlsCityTrialSection>,
+            Without<ControlsFreeRunSection>,
+        ),
+    >,
+    mut last_mode: Local<Option<TrackMode>>,
+) {
+    let app_state = *state.get();
+    if matches!(app_state, AppState::MainMenu | AppState::Results) {
+        help.hide();
+    } else if app_state == AppState::Playing
+        && keys
+            .as_deref()
+            .is_some_and(|k| k.just_pressed(KeyCode::KeyH))
+    {
+        help.toggle();
+    }
+
+    let desired = if app_state == AppState::Playing && help.visible {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
+    if let Ok(mut vis) = card_query.single_mut() {
+        vis.set_if_neq(desired);
+    }
+
+    let mode = game_data.active_track().mode;
+    if *last_mode != Some(mode) {
+        *last_mode = Some(mode);
+        let free_run_display = if mode.is_free_run() {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if let Ok(mut node) = free_run_section_q.single_mut() {
+            node.display = free_run_display;
+        }
+        let city_trial_display = if mode == TrackMode::CityTrial {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if let Ok(mut node) = city_trial_section_q.single_mut() {
+            node.display = city_trial_display;
+        }
     }
 }
 
@@ -699,67 +1005,210 @@ fn update_bottom_left_speedometer(
 mod tests {
     use super::*;
     use crate::game::ui_text::is_printable_ascii;
-    use crate::world_interact::mega_terrain::MegaBiome;
 
     #[test]
-    fn hud_text_helpers_are_printable_ascii() {
-        let compass = CompassReading {
-            heading_deg: 123.4,
-            cardinal: "SE",
-            nearest_garage: Some(("Showroom Garage".into(), 42.0)),
-            nearest_cannon: None,
-            altitude_m: 12.0,
-        };
-        let nav = format_nav_line(&compass, 3);
-        assert_eq!(
-            nav,
-            "Compass SE (123 deg)  |  Garage: Showroom Garage (42m)  |  Cannon: -  |  SKY COMBO x3"
-        );
-        let data = GameData::load_embedded();
-        let mut labels = vec![
-            nav,
-            HUD_CONTROLS_HINT.to_string(),
-            HUD_FREE_RUN_CONTROLS_HINT.to_string(),
-            controls_hint(TrackMode::FreeRun).to_string(),
-            free_run_hud_status(MegaBiome::Cavern, 4),
-        ];
-        for track in &data.tracks {
-            for machine in &data.machines {
-                labels.push(format_top_telemetry(
-                    &track.name,
-                    "AIR RIDE  |  Lap 1/3  |   2.0s",
-                    &data.characters[0].name,
-                    &machine.name,
-                    &machine.archetype,
-                    2,
-                    None,
-                    &data.characters[0].signature_ability,
-                    Some("Compass N (  0 deg)"),
-                ));
-            }
-        }
-        labels.push(format_top_telemetry(
-            "Sky \u{2014} Meadow",
-            "x",
-            "Caf\u{00E9}",
-            "Comet \u{2605}",
-            "a",
-            0,
-            Some("Spin \u{00D7}2"),
-            "sig",
-            None,
-        ));
-        for label in labels {
-            assert!(is_printable_ascii(&label), "{label:?}");
-        }
-        assert!(HUD_FREE_RUN_CONTROLS_HINT.contains("TAB Swap | 1-9 Warp"));
-        assert!(!HUD_FREE_RUN_CONTROLS_HINT.contains("F9 Stadium"));
+    fn lap_clock_formats_cleanly() {
+        assert_eq!(format_lap_clock(0.0), "0:00.0");
+        assert_eq!(format_lap_clock(24.14), "0:24.1");
+        assert_eq!(format_lap_clock(83.99), "1:23.9");
+        assert_eq!(format_lap_clock(-5.0), "0:00.0");
+        assert_eq!(format_lap_clock(f32::NAN), "0:00.0");
     }
 
     #[test]
-    fn telemetry_lists_empty_ability_with_ascii_dash() {
-        let s = format_top_telemetry("T", "M", "R", "Mc", "glider", 0, None, "s", None);
-        assert!(s.contains("Ability -  |"), "{s}");
-        assert!(s.starts_with("T  -  M\n"), "{s}");
+    fn compact_hud_formats_each_mode_cleanly() {
+        // Air Ride: single clean line
+        let air = format_compact_hud(
+            TrackMode::AirRide,
+            1,
+            3,
+            24.15,
+            "05:00",
+            "",
+            None,
+            "Comet Star",
+            0,
+        );
+        assert_eq!(air.primary, "LAP 1/3   0:24.1");
+        assert_eq!(air.secondary, None);
+        assert_eq!(air.line_count(), 1);
+
+        // City Trial: single line when no patches or event
+        let ct_plain = format_compact_hud(
+            TrackMode::CityTrial,
+            1,
+            1,
+            0.0,
+            "04:32",
+            "City Downtown",
+            None,
+            "Comet Star",
+            0,
+        );
+        assert_eq!(ct_plain.primary, "04:32   CITY DOWNTOWN");
+        assert_eq!(ct_plain.secondary, None);
+        assert_eq!(ct_plain.line_count(), 1);
+
+        // City Trial: 2nd line appears only for patches or events
+        let ct_patches = format_compact_hud(
+            TrackMode::CityTrial,
+            1,
+            1,
+            0.0,
+            "04:32",
+            "City Downtown",
+            None,
+            "Comet Star",
+            4,
+        );
+        assert_eq!(ct_patches.secondary.as_deref(), Some("PATCHES 4"));
+
+        let ct_event = format_compact_hud(
+            TrackMode::CityTrial,
+            1,
+            1,
+            0.0,
+            "02:15",
+            "City Downtown",
+            Some("Meteor Shower!"),
+            "Comet Star",
+            0,
+        );
+        assert_eq!(ct_event.secondary.as_deref(), Some("EVENT: METEOR SHOWER"));
+
+        // Free Run: biome + machine name (and patches only if > 0)
+        let fr_plain = format_compact_hud(
+            TrackMode::FreeRun,
+            1,
+            1,
+            0.0,
+            "05:00",
+            "City Downtown",
+            None,
+            "Comet Star",
+            0,
+        );
+        assert_eq!(fr_plain.primary, "CITY DOWNTOWN");
+        assert_eq!(fr_plain.secondary.as_deref(), Some("COMET STAR"));
+        assert!(!fr_plain.primary.contains("FREE RUN"));
+
+        let fr_patches = format_compact_hud(
+            TrackMode::FreeRun,
+            1,
+            1,
+            0.0,
+            "05:00",
+            "City Downtown",
+            None,
+            "Comet Star",
+            3,
+        );
+        assert_eq!(
+            fr_patches.secondary.as_deref(),
+            Some("COMET STAR  |  PATCHES 3")
+        );
+    }
+
+    #[test]
+    fn compact_top_hud_stays_short_and_printable_ascii() {
+        let data = GameData::load_embedded();
+        let events = [
+            None,
+            Some("Meteor Shower!"),
+            Some("Sky Garden Jackpot!"),
+            Some("Volcano Eruption!"),
+        ];
+        for mode in [TrackMode::AirRide, TrackMode::CityTrial, TrackMode::FreeRun] {
+            for biome in MegaBiome::ALL {
+                let zone = biome_label(biome);
+                for machine in &data.machines {
+                    for ev in events {
+                        for patches in [0, 3, 25] {
+                            let hud = format_compact_hud(
+                                mode,
+                                2,
+                                3,
+                                124.7,
+                                "04:32",
+                                &zone,
+                                ev,
+                                &machine.name,
+                                patches,
+                            );
+                            assert!(hud.line_count() <= 2);
+                            assert!(
+                                hud.primary.chars().count() <= HUD_MAX_LINE_CHARS,
+                                "primary too long: {:?}",
+                                hud.primary
+                            );
+                            assert!(is_printable_ascii(&hud.primary), "{:?}", hud.primary);
+                            assert!(hud.primary.is_ascii());
+                            if let Some(sec) = &hud.secondary {
+                                assert!(
+                                    sec.chars().count() <= HUD_MAX_LINE_CHARS,
+                                    "secondary too long: {sec:?}"
+                                );
+                                assert!(is_printable_ascii(sec), "{sec:?}");
+                                assert!(sec.is_ascii());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Non-ASCII inputs are sanitized to printable ASCII.
+        let dirty = format_compact_hud(
+            TrackMode::FreeRun,
+            1,
+            1,
+            0.0,
+            "05:00",
+            "Sky \u{2014} Meadow",
+            None,
+            "Comet \u{2605}",
+            1,
+        );
+        assert!(is_printable_ascii(&dirty.primary));
+        assert!(is_printable_ascii(dirty.secondary.as_deref().unwrap()));
+    }
+
+    #[test]
+    fn controls_help_starts_hidden_and_toggles_cleanly() {
+        let mut help = ControlsHelpState::default();
+        assert!(!help.visible, "controls help must start hidden by default");
+        help.toggle();
+        assert!(help.visible);
+        help.toggle();
+        assert!(!help.visible);
+        help.toggle();
+        help.hide();
+        assert!(!help.visible);
+    }
+
+    #[test]
+    fn controls_help_entries_are_ascii_and_mode_aware() {
+        assert_eq!(HUD_HELP_PILL_TEXT, "H Controls  |  ESC Pause");
+        assert_eq!(HUD_HELP_PILL_TEXT.len(), 24);
+        assert!(is_printable_ascii(HUD_HELP_PILL_TEXT));
+
+        for mode in [TrackMode::AirRide, TrackMode::CityTrial, TrackMode::FreeRun] {
+            let entries = controls_help_entries(mode);
+            assert!(!entries.is_empty());
+            for (k, v) in &entries {
+                assert!(is_printable_ascii(k), "key {k:?}");
+                assert!(is_printable_ascii(v), "action {v:?}");
+                assert!(k.is_ascii() && v.is_ascii());
+            }
+        }
+
+        let fr = controls_help_entries(TrackMode::FreeRun);
+        assert!(fr.iter().any(|(k, _)| *k == "TAB"));
+        assert!(fr.iter().any(|(k, _)| *k == "1 - 9"));
+        assert!(fr.iter().any(|(k, _)| *k == "R"));
+        assert!(!fr.iter().any(|(k, _)| *k == "F9"));
+
+        let ct = controls_help_entries(TrackMode::CityTrial);
+        assert!(ct.iter().any(|(k, _)| *k == "F9"));
+        assert!(!ct.iter().any(|(k, _)| *k == "TAB"));
     }
 }

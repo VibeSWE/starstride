@@ -23,7 +23,10 @@ use crate::{
         rail_feel::RailSpatialIndex,
         rails::RailNetwork,
         terrain::{SurfaceKind, TerrainField},
-        wall_collision::WorldCollisionMap,
+        wall_collision::{
+            GARAGE_DOOR_FORWARD_OFFSET, GARAGE_DOOR_HALF_THICKNESS, GARAGE_DOOR_HALF_WIDTH,
+            GARAGE_DOOR_HEIGHT, GARAGE_DOOR_LIFT, WorldCollisionMap,
+        },
     },
     physics::HoverKinematics,
     world_interact::{
@@ -199,6 +202,11 @@ pub(super) fn switch_map(
     } else {
         build_collision_map_for_track(&track.id)
     };
+    info!(
+        "{}: {} solid colliders loaded",
+        track.id,
+        caches.collision_map.len()
+    );
     *caches.rail_spatial = RailSpatialIndex::from_network(&rails);
     caches.terrain_cache.clear();
     caches.hud_throttle.reset();
@@ -476,13 +484,20 @@ fn spawn_mega_interactive_props(
                 garage_index,
                 base_y: garage.position.y,
             },
+            // Same slab the solid collider uses (`garage_door_solid`).
             model(
                 server,
                 "models/interact/garage_door.glb",
-                Vec3::new(14.0, 8.0, 0.8),
+                Vec3::new(
+                    GARAGE_DOOR_HALF_WIDTH * 2.0,
+                    GARAGE_DOOR_HEIGHT,
+                    GARAGE_DOOR_HALF_THICKNESS * 2.0,
+                ),
                 [0.24, 0.78, 0.92],
             ),
-            Transform::from_translation(garage.position + Vec3::new(0.0, 0.0, 10.0)),
+            Transform::from_translation(
+                garage.position + Vec3::new(0.0, 0.0, GARAGE_DOOR_FORWARD_OFFSET),
+            ),
         ));
         commands.spawn((
             TrackScoped,
@@ -617,7 +632,7 @@ fn sync_interactive_visuals(
 ) {
     for (door_vis, mut tf) in &mut doors {
         if let Some(garage) = garages.garages.get(door_vis.garage_index) {
-            let target_y = door_vis.base_y + garage.door.open_fraction * 7.2;
+            let target_y = door_vis.base_y + garage.door.open_fraction * GARAGE_DOOR_LIFT;
             if (tf.translation.y - target_y).abs() > 1e-4 {
                 tf.translation.y = target_y;
             }

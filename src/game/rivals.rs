@@ -13,7 +13,7 @@ use bevy::prelude::*;
 
 use super::app_state::{AppState, PendingSessionReset};
 use super::model;
-use super::racer::PlayerRacer;
+use super::racer::{PLAYER_COLLISION_RADIUS, PlayerRacer};
 use super::schedule::StarstrideSet;
 use crate::config::GameData;
 use crate::mechanics::{
@@ -24,7 +24,10 @@ use crate::mechanics::{
     juice::{AudioCue, AudioCueQueue},
     racing::{AiRivalBrain, RaceProgress, compute_standings, wrap_angle, yaw_toward},
     terrain::TerrainField,
-    wall_collision::{WorldCollisionMap, resolve_wall_collisions},
+    wall_collision::{
+        DynamicSolidVolumes, SUPPORT_STEP_TOLERANCE, WorldCollisionMap, depenetrate_swept,
+        resolve_wall_collisions_swept_with,
+    },
 };
 use crate::physics::{HoverKinematics, RiderInput};
 use crate::world_interact::mega_terrain::{ISLAND_RADIUS, MegaTerrainField};
@@ -370,6 +373,7 @@ fn step_rivals(
     terrain: Res<TerrainField>,
     mega: Res<MegaTerrainField>,
     walls: Option<Res<WorldCollisionMap>>,
+    dynamic_solids: Option<Res<DynamicSolidVolumes>>,
     mut audio: ResMut<AudioCueQueue>,
     mut rivals: Query<RivalItems, (With<AiRival>, Without<PlayerRacer>)>,
     mut player: Query<PlayerItems, (With<PlayerRacer>, Without<AiRival>)>,
@@ -382,6 +386,9 @@ fn step_rivals(
     let checkpoints = &track.checkpoints;
     let city_trial = track.mode.is_open_world();
     let walls = walls.as_deref();
+    let solids: &[_] = dynamic_solids
+        .as_deref()
+        .map_or(&[], |d| d.volumes.as_slice());
 
     // Rubber-band reference: best progress score on the course (player included).
     let mut leader_score = f32::NEG_INFINITY;
@@ -400,13 +407,20 @@ fn step_rivals(
         };
         let skill = RIVAL_SKILL[rival.slot % RIVAL_COUNT];
 
-        let (ground_y, grip) = if city_trial {
+        let prev_pos = kin.position;
+        let (mut ground_y, grip) = if city_trial {
             let s = mega.sample(kin.position);
             (s.height, s.surface.properties().grip_mult)
         } else {
             let s = terrain.sample(kin.position);
             (s.height, s.properties().grip_mult)
         };
+        // Rooftops a rival has landed on act as ground.
+        if let Some(roof_y) =
+            walls.and_then(|map| map.support_height(kin.position, SUPPORT_STEP_TOLERANCE))
+        {
+            ground_y = ground_y.max(roof_y);
+        }
 
         let mut input = if city_trial || checkpoints.is_empty() {
             roam_input(&mut rival, &kin, skill, dt)
@@ -424,11 +438,23 @@ fn step_rivals(
         kin.step(input, spec, ground_y, dt);
         step_air_ride_drift(&mut kin, &mut drift, input, spec, grip, dt);
 
+        // Bump knockback (horizontal), decaying smoothly. Applied before the wall
+        // sweep so a knock can never shove a rival into a building.
+        if motion.knockback.length_squared() > 1e-4 {
+            let push = Vec3::new(motion.knockback.x, 0.0, motion.knockback.z);
+            kin.position += push * dt;
+            motion.knockback *= (-KNOCKBACK_DAMPING * dt).exp();
+        } else {
+            motion.knockback = Vec3::ZERO;
+        }
+
         if let Some(map) = walls
-            && let Some(hit) = resolve_wall_collisions(
+            && let Some(hit) = resolve_wall_collisions_swept_with(
                 &mut kin,
                 &mut drift.velocity_xz,
+                prev_pos,
                 map,
+                solids,
                 RIVAL_WALL_RADIUS,
                 spec.weight,
                 dt,
@@ -442,15 +468,6 @@ fn step_rivals(
                 -1.0
             };
             motion.avoid_timer = if hit.is_head_on { 0.6 } else { 0.25 };
-        }
-
-        // Bump knockback (horizontal), decaying smoothly.
-        if motion.knockback.length_squared() > 1e-4 {
-            let push = Vec3::new(motion.knockback.x, 0.0, motion.knockback.z);
-            kin.position += push * dt;
-            motion.knockback *= (-KNOCKBACK_DAMPING * dt).exp();
-        } else {
-            motion.knockback = Vec3::ZERO;
         }
         motion.bump_cooldown = (motion.bump_cooldown - dt).max(0.0);
 
@@ -504,8 +521,26 @@ fn step_rivals(
         let overlap = (BUMP_RADIUS - dist).max(0.0);
         if overlap > 0.0 {
             let total = (player_weight + rival_weight).max(0.1);
+            let (rival_before, player_before) = (kin.position, pkin.position);
             kin.position += normal * overlap * (player_weight / total);
             pkin.position -= normal * overlap * (rival_weight / total);
+            // Never separate either machine into a solid.
+            if let Some(map) = walls {
+                depenetrate_swept(
+                    &mut kin.position,
+                    rival_before,
+                    map,
+                    solids,
+                    RIVAL_WALL_RADIUS,
+                );
+                depenetrate_swept(
+                    &mut pkin.position,
+                    player_before,
+                    map,
+                    solids,
+                    PLAYER_COLLISION_RADIUS,
+                );
+            }
         }
 
         if motion.bump_cooldown <= 0.0 {

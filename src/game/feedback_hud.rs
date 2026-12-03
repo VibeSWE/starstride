@@ -10,7 +10,7 @@
 use bevy::prelude::*;
 
 use super::app_state::{AppState, CountdownTimer};
-use super::free_run::{FreeRunState, free_run_badge_text};
+use super::free_run::{FREE_RUN_BIOME_COUNT, FreeRunState};
 use super::racer::PlayerRacer;
 use super::rivals::LiveStandings;
 use super::schedule::{FramePerfTracker, StarstrideSet};
@@ -38,6 +38,19 @@ const PANEL_BG: [f32; 3] = [0.04, 0.07, 0.16];
 const FREE_RUN_RGB: [f32; 3] = [0.30, 0.92, 0.70];
 /// Pre-touchdown pill label for a perfectly aligned landing (ASCII only).
 pub const PERFECT_ALIGN_LABEL: &str = "SLOPE ALIGNED [PERFECT!]";
+/// Top-right PositionCard vertical offset (sits cleanly below the HTML Fullscreen pill).
+pub const POSITION_CARD_TOP_PX: f32 = 54.0;
+/// Right margin for top-right overlay cards.
+pub const POSITION_CARD_RIGHT_PX: f32 = 14.0;
+/// Center-top BannerPanel vertical offset (floats below the compact top-left chip).
+pub const BANNER_TOP_PX: f32 = 64.0;
+/// Maximum width of the center-top BannerPanel so it never collides with corner HUDs.
+pub const BANNER_MAX_WIDTH_PX: f32 = 420.0;
+/// Pre-touchdown AlignPill position (cleanly above the bottom-left speedometer).
+pub const ALIGN_PILL_BOTTOM_PX: f32 = 184.0;
+pub const ALIGN_PILL_LEFT_PX: f32 = 20.0;
+/// F3 PerfPill vertical offset (stacked below PositionCard, clear of bottom-right controls pill).
+pub const PERF_PILL_TOP_PX: f32 = 126.0;
 
 pub struct FeedbackHudPlugin;
 
@@ -133,6 +146,11 @@ pub fn format_clock(secs: f32) -> String {
     format!("{}:{:02}", s / 60, s % 60)
 }
 
+/// Compact Free Run top-right badge (`"1/9 BIOMES"`).
+pub fn compact_free_run_badge(discovered: usize) -> String {
+    format!("{discovered}/{FREE_RUN_BIOME_COUNT} BIOMES")
+}
+
 fn rgba(rgb: [f32; 3], a: f32) -> Color {
     Color::srgba(rgb[0], rgb[1], rgb[2], a)
 }
@@ -208,13 +226,13 @@ fn text_bundle(text: &str, size: f32, color: Color) -> (Text, TextFont, TextColo
 fn spawn_feedback_hud(mut commands: Commands) {
     let bg = rgba(PANEL_BG, 0.86);
 
-    // Center-top feedback banner (full-width row, centered pill).
+    // Center-top feedback banner (full-width row, centered compact pill).
     commands
         .spawn((
             FeedbackHudRoot,
             Node {
                 position_type: PositionType::Absolute,
-                top: Val::Px(64.0),
+                top: Val::Px(BANNER_TOP_PX),
                 left: Val::Px(0.0),
                 right: Val::Px(0.0),
                 justify_content: JustifyContent::Center,
@@ -225,11 +243,12 @@ fn spawn_feedback_hud(mut commands: Commands) {
             row.spawn((
                 BannerPanel,
                 Node {
-                    padding: UiRect::axes(Val::Px(22.0), Val::Px(10.0)),
+                    max_width: Val::Px(BANNER_MAX_WIDTH_PX),
+                    padding: UiRect::axes(Val::Px(16.0), Val::Px(8.0)),
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
                     row_gap: Val::Px(2.0),
-                    border: UiRect::all(Val::Px(3.0)),
+                    border: UiRect::all(Val::Px(2.0)),
                     ..default()
                 },
                 BackgroundColor(rgba(PANEL_BG, 0.0)),
@@ -237,21 +256,21 @@ fn spawn_feedback_hud(mut commands: Commands) {
                 Visibility::Hidden,
             ))
             .with_children(|panel| {
-                panel.spawn((BannerHeadline, text_bundle("", 30.0, Color::NONE)));
-                panel.spawn((BannerDetail, text_bundle("", 14.0, Color::NONE)));
+                panel.spawn((BannerHeadline, text_bundle("", 20.0, Color::NONE)));
+                panel.spawn((BannerDetail, text_bundle("", 12.0, Color::NONE)));
             });
         });
 
-    // Pre-touchdown alignment pill, sitting above the bottom-left speedometer.
+    // Pre-touchdown alignment pill, sitting cleanly above the bottom-left speedometer.
     commands
         .spawn((
             FeedbackHudRoot,
             AlignPill,
             Node {
                 position_type: PositionType::Absolute,
-                bottom: Val::Px(216.0),
-                left: Val::Px(18.0),
-                padding: UiRect::axes(Val::Px(14.0), Val::Px(7.0)),
+                bottom: Val::Px(ALIGN_PILL_BOTTOM_PX),
+                left: Val::Px(ALIGN_PILL_LEFT_PX),
+                padding: UiRect::axes(Val::Px(12.0), Val::Px(6.0)),
                 border: UiRect::all(Val::Px(2.0)),
                 ..default()
             },
@@ -260,19 +279,19 @@ fn spawn_feedback_hud(mut commands: Commands) {
             Visibility::Hidden,
         ))
         .with_children(|pill| {
-            pill.spawn((AlignPillText, text_bundle("", 16.0, rgba(HOLD_CYAN, 1.0))));
+            pill.spawn((AlignPillText, text_bundle("", 14.0, rgba(HOLD_CYAN, 1.0))));
         });
 
-    // Top-right race position / stadium score card.
+    // Top-right race position / stadium score card (below browser Fullscreen pill).
     commands
         .spawn((
             FeedbackHudRoot,
             PositionCard,
             Node {
                 position_type: PositionType::Absolute,
-                top: Val::Px(14.0),
-                right: Val::Px(14.0),
-                padding: UiRect::axes(Val::Px(16.0), Val::Px(10.0)),
+                top: Val::Px(POSITION_CARD_TOP_PX),
+                right: Val::Px(POSITION_CARD_RIGHT_PX),
+                padding: UiRect::axes(Val::Px(14.0), Val::Px(7.0)),
                 border: UiRect::all(Val::Px(2.0)),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::FlexEnd,
@@ -285,7 +304,7 @@ fn spawn_feedback_hud(mut commands: Commands) {
         .with_children(|card| {
             card.spawn((
                 PositionCardText,
-                text_bundle("", 22.0, Color::srgb(0.98, 0.95, 0.85)),
+                text_bundle("", 18.0, Color::srgb(0.98, 0.95, 0.85)),
             ));
         });
 
@@ -314,15 +333,15 @@ fn spawn_feedback_hud(mut commands: Commands) {
                 });
         });
 
-    // Bottom-right compact perf pill (F3).
+    // Top-right compact perf pill (F3), stacked cleanly below PositionCard.
     commands
         .spawn((
             FeedbackHudRoot,
             PerfPill,
             Node {
                 position_type: PositionType::Absolute,
-                bottom: Val::Px(14.0),
-                right: Val::Px(14.0),
+                top: Val::Px(PERF_PILL_TOP_PX),
+                right: Val::Px(POSITION_CARD_RIGHT_PX),
                 padding: UiRect::axes(Val::Px(10.0), Val::Px(5.0)),
                 border: UiRect::all(Val::Px(1.0)),
                 ..default()
@@ -493,7 +512,7 @@ fn update_position_card(
     mut card: Query<(&mut Visibility, &mut BorderColor), With<PositionCard>>,
     mut text: Query<&mut Text, With<PositionCardText>>,
 ) {
-    // Free Run: a crisp "FREE RUN | X/9 BIOMES" badge replaces `1st / 4`.
+    // Free Run: a crisp "X/9 BIOMES" badge replaces `1st / 4`.
     if free_run_on(data.as_deref()) {
         let count = free_run
             .as_deref()
@@ -502,7 +521,7 @@ fn update_position_card(
             return;
         }
         cache.card_free_run = Some(count);
-        let s = free_run_badge_text(count);
+        let s = compact_free_run_badge(count);
         if let Ok(mut t) = text.single_mut() {
             t.set_if_neq(Text::new(s.as_str()));
         }
@@ -781,7 +800,8 @@ mod tests {
         labels.push(format_perf(60.0, 16.6, 18.0));
         labels.push(format_clock(125.0));
         labels.push(GO_LABEL.to_string());
-        labels.push(free_run_badge_text(9));
+        labels.push(compact_free_run_badge(1));
+        labels.push(compact_free_run_badge(9));
         let live = LiveStandings {
             player_rank: 2,
             total_racers: 4,
@@ -790,8 +810,24 @@ mod tests {
         labels.extend(race_card_text(&live));
         for label in labels {
             assert!(is_printable_ascii(&label), "{label:?}");
+            assert!(label.is_ascii(), "{label:?}");
         }
         assert_eq!(PERFECT_ALIGN_LABEL, "SLOPE ALIGNED [PERFECT!]");
+        assert_eq!(compact_free_run_badge(1), "1/9 BIOMES");
+    }
+
+    #[test]
+    fn overlay_layout_avoids_fullscreen_and_hud_overlaps() {
+        // PositionCard sits cleanly below the browser Fullscreen pill (~44px bottom).
+        const { assert!(POSITION_CARD_TOP_PX >= 54.0) };
+        // Banner floats cleanly below the compact top-left chip and stays narrow.
+        const { assert!(BANNER_TOP_PX >= 64.0) };
+        const { assert!(BANNER_MAX_WIDTH_PX <= 420.0) };
+        // AlignPill sits cleanly above the bottom-left speedometer.
+        assert_eq!(ALIGN_PILL_BOTTOM_PX, 184.0);
+        assert_eq!(ALIGN_PILL_LEFT_PX, 20.0);
+        // PerfPill stacks below PositionCard rather than colliding with bottom-right controls pill.
+        const { assert!(PERF_PILL_TOP_PX > POSITION_CARD_TOP_PX + 60.0) };
     }
 
     #[test]

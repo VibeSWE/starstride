@@ -4,17 +4,53 @@
 //! axis-aligned boxes, thick wall segments) with explicit `[y_min, y_max]`
 //! bounds, so racers can fly over rooftops or under overpasses. Lookups go
 //! through a uniform XZ spatial hash grid and allocate nothing per frame.
+//!
+//! [`resolve_wall_collisions_swept`] is the anti-tunneling entry point used by
+//! the player and rivals: it sub-steps the frame's motion from the previous
+//! position so even a 115 m/s boost on a 20 fps browser frame (5.75 m/frame)
+//! cannot skip over a thin wall, and it lands racers on rooftops instead of
+//! popping them sideways out of a building they glide down onto.
 
 use std::collections::HashMap;
 
 use bevy::prelude::*;
 
 use crate::physics::HoverKinematics;
+use crate::world_interact::destructibles::DestructibleWall;
+use crate::world_interact::garages::InteractiveGarage;
 
-/// Default uniform cell size (meters) of the collision spatial hash.
-pub const DEFAULT_COLLISION_CELL_SIZE: f32 = 48.0;
+/// Default uniform cell size (meters) of the collision spatial hash. 32 m keeps
+/// the per-cell buckets short for 400–800+ mesh-extracted colliders while a
+/// racer query (a few metres wide) still touches at most four cells.
+pub const DEFAULT_COLLISION_CELL_SIZE: f32 = 32.0;
 /// Maximum solver passes per call (resolves corner wedges cleanly).
 pub const MAX_SOLVER_ITERATIONS: usize = 3;
+/// Depenetration passes per sub-step of the swept solver (2-wall corners).
+pub const MAX_SWEPT_SOLVER_ITERATIONS: usize = 4;
+/// Largest horizontal sub-step of the swept solver, as a fraction of the racer radius.
+/// Any obstacle is at least `2 * radius` wide once inflated, so a sub-step this short
+/// can never carry the racer's center across one.
+pub const SWEEP_STEP_RADIUS_FRACTION: f32 = 0.55;
+/// Cap on swept sub-steps per call; longer moves are first clipped by a ray sweep.
+pub const MAX_SWEEP_SUBSTEPS: usize = 12;
+/// A racer whose sub-step starts at or above `top - ROOF_APPROACH_BAND` is arriving
+/// from above: it lands on the top face instead of being pushed out sideways.
+pub const ROOF_APPROACH_BAND: f32 = 1.1;
+/// Height above a top face a landing racer is placed at.
+pub const ROOF_LANDING_SKIN: f32 = 0.05;
+/// Racers arriving from below still hit the side wall up to this far above its top.
+pub const SIDE_WALL_TOP_SLACK: f32 = 0.35;
+/// A top face counts as walkable support while it is at most this far above the racer.
+pub const SUPPORT_STEP_TOLERANCE: f32 = 0.1;
+
+/// Garage door slab (matches `models/interact/garage_door.glb`: 14 x 8 x 0.8 m).
+pub const GARAGE_DOOR_HALF_WIDTH: f32 = 7.0;
+pub const GARAGE_DOOR_HEIGHT: f32 = 8.0;
+pub const GARAGE_DOOR_HALF_THICKNESS: f32 = 0.4;
+/// Door offset from the garage origin along +Z.
+pub const GARAGE_DOOR_FORWARD_OFFSET: f32 = 10.0;
+/// How far a fully open door has rolled up (m).
+pub const GARAGE_DOOR_LIFT: f32 = 7.2;
 /// Minimum impact speed (m/s) for a hit to count as a head-on slam.
 pub const HEAD_ON_MIN_SPEED: f32 = 12.0;
 /// Glance ratio below which a fast hit is head-on. `0.5` is exactly 45° from the wall
@@ -42,6 +78,10 @@ const SCRAPE_FULL_IMPACT_RATIO: f32 = 0.5;
 const MAX_QUERY_CELLS: i64 = 1024;
 /// Cell coordinates are clamped to this range to avoid integer overflow.
 const MAX_CELL_COORD: f32 = 1.0e6;
+/// Static candidates cached per swept call (fixed size: no heap allocation).
+const SWEEP_CANDIDATE_CAP: usize = 64;
+/// Extra slack around the swept query rectangle so small push-outs stay covered.
+const SWEEP_QUERY_PAD: f32 = 2.0;
 
 /// Collision volume of a world obstacle.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -76,6 +116,118 @@ pub struct WorldObstacle {
     pub wall_slide_grip: f32,
 }
 
+/// A solid volume without an id: dynamic barriers (unbroken destructible walls,
+/// closed garage doors) rebuilt every frame without allocating strings.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SolidVolume {
+    pub shape: ObstacleShape,
+    pub bounciness: f32,
+    pub wall_slide_grip: f32,
+}
+
+impl SolidVolume {
+    /// Sanitized volume (finite geometry, coefficients clamped to `[0, 1]`).
+    pub fn new(shape: ObstacleShape, bounciness: f32, wall_slide_grip: f32) -> Self {
+        Self {
+            shape: sanitize_shape(shape),
+            bounciness: finite_or(bounciness, 0.5).clamp(0.0, 1.0),
+            wall_slide_grip: finite_or(wall_slide_grip, 0.3).clamp(0.0, 1.0),
+        }
+    }
+
+    /// Axis-aligned box volume.
+    pub fn from_aabb(min: Vec3, max: Vec3, bounciness: f32, wall_slide_grip: f32) -> Self {
+        Self::new(
+            ObstacleShape::BoxAabb { min, max },
+            bounciness,
+            wall_slide_grip,
+        )
+    }
+
+    fn of(obstacle: &WorldObstacle) -> Self {
+        Self {
+            shape: obstacle.shape,
+            bounciness: obstacle.bounciness,
+            wall_slide_grip: obstacle.wall_slide_grip,
+        }
+    }
+}
+
+/// Dynamic solid barriers for the current frame (written by the player system,
+/// read by rivals). Reused every frame, so it stops allocating after warm-up.
+#[derive(Resource, Debug, Clone, Default)]
+pub struct DynamicSolidVolumes {
+    pub volumes: Vec<SolidVolume>,
+}
+
+/// Solid volume of an unbroken destructible wall (`None` once shattered).
+///
+/// Covers the wall's logical box and the bottom-anchored wall model drawn at
+/// `wall.position`, so the rider can neither clip the visible mesh nor the
+/// gameplay box.
+pub fn destructible_wall_solid(wall: &DestructibleWall) -> Option<SolidVolume> {
+    if wall.broken || !wall.position.is_finite() || !wall.half_extents.is_finite() {
+        return None;
+    }
+    let h = wall.half_extents.abs();
+    let min = wall.position - h;
+    let max = Vec3::new(
+        wall.position.x + h.x,
+        wall.position.y + 2.0 * h.y,
+        wall.position.z + h.z,
+    );
+    Some(SolidVolume::from_aabb(min, max, 0.3, 0.5))
+}
+
+/// Solid slab of a garage door at its current roll-up height. A closed (or
+/// still opening) door blocks the doorway; once it has rolled up, riders pass
+/// underneath it exactly where the door model no longer hangs.
+pub fn garage_door_solid(garage: &InteractiveGarage) -> Option<SolidVolume> {
+    if !garage.position.is_finite() {
+        return None;
+    }
+    let lift = finite_or(garage.door.open_fraction, 0.0).clamp(0.0, 1.0) * GARAGE_DOOR_LIFT;
+    let base = garage.position + Vec3::new(0.0, lift, GARAGE_DOOR_FORWARD_OFFSET);
+    let min = base + Vec3::new(-GARAGE_DOOR_HALF_WIDTH, 0.0, -GARAGE_DOOR_HALF_THICKNESS);
+    let max = base
+        + Vec3::new(
+            GARAGE_DOOR_HALF_WIDTH,
+            GARAGE_DOOR_HEIGHT,
+            GARAGE_DOOR_HALF_THICKNESS,
+        );
+    Some(SolidVolume::from_aabb(min, max, 0.45, 0.3))
+}
+
+/// Point on the move `prev -> end` best suited to test contact against the box
+/// `[min, max]` inflated by `margin`: the middle of the stretch the move spends
+/// inside it, or `end` if the move never comes within `margin`.
+///
+/// Lets per-frame trigger checks (e.g. destructible wall strikes) see a racer
+/// that crossed the box between two frames.
+pub fn closest_sweep_point_to_box(
+    prev: Vec3,
+    end: Vec3,
+    min: Vec3,
+    max: Vec3,
+    margin: f32,
+) -> Vec3 {
+    if !prev.is_finite() || !end.is_finite() {
+        return end;
+    }
+    let shape = sanitize_shape(ObstacleShape::BoxAabb { min, max });
+    let seg = end - prev;
+    if seg.length_squared() < 1.0e-12 {
+        return end;
+    }
+    match shape.ray_interval(prev, seg, finite_or(margin, 0.0).max(0.0)) {
+        Some((t0, t1)) if t1 >= 0.0 && t0 <= 1.0 => {
+            let t = 0.5 * (t0.max(0.0) + t1.min(1.0));
+            prev + seg * t
+        }
+        _ => end,
+    }
+}
+
 /// Feedback describing the most significant wall contact of a solver call.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct WallHitEvent {
@@ -92,6 +244,9 @@ pub struct WallHitEvent {
     /// Camera shake trauma in `[0, 1]`.
     pub shake_trauma: f32,
 }
+
+/// Result of a swept collision call (same payload as a single-point hit).
+pub type WallCollisionResult = WallHitEvent;
 
 /// Spatially hashed collection of solid world obstacles.
 #[derive(Resource, Debug, Clone, Default)]
@@ -236,7 +391,38 @@ impl ObstacleShape {
         if pos.y < y_min - r || pos.y > y_max {
             return None;
         }
-        let p = xz(pos);
+        self.penetration_xz(xz(pos), r, fallback)
+    }
+
+    /// `true` when the XZ point `p` lies on this obstacle's footprint (top face).
+    pub fn footprint_contains(&self, p: Vec2) -> bool {
+        match *self {
+            ObstacleShape::Cylinder {
+                center_xz, radius, ..
+            } => p.distance_squared(center_xz) <= radius * radius,
+            ObstacleShape::BoxAabb { min, max } => {
+                p.x >= min.x && p.x <= max.x && p.y >= min.z && p.y <= max.z
+            }
+            ObstacleShape::WallSegment {
+                a_xz,
+                b_xz,
+                half_thickness,
+                ..
+            } => {
+                let ab = b_xz - a_xz;
+                let len2 = ab.length_squared();
+                let t = if len2 > 1.0e-8 {
+                    ((p - a_xz).dot(ab) / len2).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                p.distance(a_xz + ab * t) <= half_thickness
+            }
+        }
+    }
+
+    /// Horizontal-only push-out (no vertical gating).
+    fn penetration_xz(&self, p: Vec2, r: f32, fallback: Vec2) -> Option<(Vec2, f32)> {
         match *self {
             ObstacleShape::Cylinder {
                 center_xz, radius, ..
@@ -307,6 +493,17 @@ impl ObstacleShape {
     /// Entry/exit parameters of the segment `origin + seg * t` against this
     /// shape inflated by `margin` (3D, including vertical caps).
     fn ray_interval(&self, origin: Vec3, seg: Vec3, margin: f32) -> Option<(f32, f32)> {
+        self.ray_interval_ext(origin, seg, margin, margin)
+    }
+
+    /// [`Self::ray_interval`] with a separate inflation of the top cap.
+    fn ray_interval_ext(
+        &self,
+        origin: Vec3,
+        seg: Vec3,
+        margin: f32,
+        top_margin: f32,
+    ) -> Option<(f32, f32)> {
         let mut t0 = f32::NEG_INFINITY;
         let mut t1 = f32::INFINITY;
         let (y_min, y_max) = self.y_range();
@@ -314,7 +511,7 @@ impl ObstacleShape {
             origin.y,
             seg.y,
             y_min - margin,
-            y_max + margin,
+            y_max + top_margin,
             &mut t0,
             &mut t1,
         ) {
@@ -519,6 +716,26 @@ impl WorldCollisionMap {
         }
     }
 
+    /// Highest obstacle top face directly under `pos` (footprint contains its XZ)
+    /// that is at most `tolerance` above it: the rooftop a racer stands on.
+    /// Feed it into the hover ground height so rooftops behave like ground.
+    pub fn support_height(&self, pos: Vec3, tolerance: f32) -> Option<f32> {
+        if !pos.is_finite() {
+            return None;
+        }
+        let p = xz(pos);
+        let limit = pos.y + finite_or(tolerance, 0.0).max(0.0);
+        let mut best: Option<f32> = None;
+        self.for_each_candidate_xz(p, p, |i| {
+            let shape = &self.obstacles[i].shape;
+            let (_, top) = shape.y_range();
+            if top <= limit && shape.footprint_contains(p) {
+                best = Some(best.map_or(top, |b| b.max(top)));
+            }
+        });
+        best
+    }
+
     /// Pull a chase-camera eye in from `desired_eye` toward `target` so the
     /// segment between them stays at least `margin` away from every obstacle.
     /// Obstacles containing `target` itself are ignored.
@@ -565,6 +782,344 @@ impl WorldCollisionMap {
     }
 }
 
+/// How a racer touches an obstacle in the swept solver.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum SweptContact {
+    /// Horizontal push-out `(outward_normal, depth)`.
+    Push(Vec2, f32),
+    /// Land on the top face: place the racer at this height.
+    Roof(f32),
+}
+
+/// Contact test of the swept solver for a racer at `pos` that started the
+/// frame at height `from_y`.
+///
+/// - Arriving from above (`from_y >= top - ROOF_APPROACH_BAND`): a center over
+///   the footprint lands on the roof; a center off the footprint but below the
+///   roof is pushed out sideways (slides off the edge); above the roof is clear.
+/// - Arriving from below: side walls reject the racer up to
+///   [`SIDE_WALL_TOP_SLACK`] above the top, so a hop can't clip a roof corner.
+fn swept_contact(
+    shape: &ObstacleShape,
+    pos: Vec3,
+    r: f32,
+    fallback: Vec2,
+    from_y: f32,
+) -> Option<SweptContact> {
+    let (y_min, y_max) = shape.y_range();
+    if pos.y < y_min - r {
+        return None;
+    }
+    let p = xz(pos);
+    if from_y >= y_max - ROOF_APPROACH_BAND {
+        if pos.y > y_max {
+            return None;
+        }
+        if shape.footprint_contains(p) {
+            return Some(SweptContact::Roof(y_max + ROOF_LANDING_SKIN));
+        }
+    } else if pos.y > y_max + SIDE_WALL_TOP_SLACK {
+        return None;
+    }
+    shape
+        .penetration_xz(p, r, fallback)
+        .map(|(n, d)| SweptContact::Push(n, d))
+}
+
+/// Fixed-size cache of nearby static obstacles plus the dynamic extras.
+/// Candidate ids `< map.len()` are static; the rest index `extra`.
+struct CandidateSet<'a> {
+    map: &'a WorldCollisionMap,
+    extra: &'a [SolidVolume],
+    ids: [u32; SWEEP_CANDIDATE_CAP],
+    len: usize,
+    overflow: bool,
+    rect: (Vec2, Vec2),
+    valid: bool,
+}
+
+impl<'a> CandidateSet<'a> {
+    fn new(map: &'a WorldCollisionMap, extra: &'a [SolidVolume]) -> Self {
+        Self {
+            map,
+            extra,
+            ids: [0; SWEEP_CANDIDATE_CAP],
+            len: 0,
+            overflow: false,
+            rect: (Vec2::ZERO, Vec2::ZERO),
+            valid: false,
+        }
+    }
+
+    /// Cache every static obstacle overlapping `[min, max]`.
+    fn gather(&mut self, min: Vec2, max: Vec2) {
+        let (ids, len, overflow) = (&mut self.ids, &mut self.len, &mut self.overflow);
+        *len = 0;
+        *overflow = false;
+        self.map.for_each_candidate_xz(min, max, |i| {
+            if *len < SWEEP_CANDIDATE_CAP {
+                ids[*len] = i as u32;
+                *len += 1;
+            } else {
+                *overflow = true;
+            }
+        });
+        self.rect = (min, max);
+        self.valid = true;
+    }
+
+    /// Make sure the cache covers the square `p ± reach`.
+    fn ensure_covers(&mut self, p: Vec2, reach: f32) {
+        let (lo, hi) = (p - Vec2::splat(reach), p + Vec2::splat(reach));
+        let covered = self.valid
+            && lo.x >= self.rect.0.x
+            && lo.y >= self.rect.0.y
+            && hi.x <= self.rect.1.x
+            && hi.y <= self.rect.1.y;
+        if !covered {
+            let pad = Vec2::splat(SWEEP_QUERY_PAD);
+            self.gather(lo - pad, hi + pad);
+        }
+    }
+
+    /// Visit every cached candidate (static ones overlapping `[min, max]` on overflow).
+    fn for_each(&self, min: Vec2, max: Vec2, mut f: impl FnMut(usize)) {
+        if self.overflow {
+            self.map.for_each_candidate_xz(min, max, &mut f);
+        } else {
+            for &id in &self.ids[..self.len] {
+                f(id as usize);
+            }
+        }
+        let base = self.map.obstacles.len();
+        for j in 0..self.extra.len() {
+            f(base + j);
+        }
+    }
+
+    fn volume(&self, idx: usize) -> SolidVolume {
+        let base = self.map.obstacles.len();
+        if idx < base {
+            SolidVolume::of(&self.map.obstacles[idx])
+        } else {
+            let v = self.extra[idx - base];
+            SolidVolume::new(v.shape, v.bounciness, v.wall_slide_grip)
+        }
+    }
+}
+
+/// Mutable solver state shared by the single-point and swept resolvers.
+struct ContactSolver {
+    pos: Vec3,
+    vel: Vec2,
+    event: Option<WallHitEvent>,
+    best_approach: f32,
+    scrape_normal: Option<Vec2>,
+    touched: bool,
+    landed: bool,
+}
+
+impl ContactSolver {
+    fn new(pos: Vec3, vel: Vec2) -> Self {
+        Self {
+            pos,
+            vel,
+            event: None,
+            best_approach: f32::NEG_INFINITY,
+            scrape_normal: None,
+            touched: false,
+            landed: false,
+        }
+    }
+
+    /// Up to `passes` Gauss-Seidel depenetration passes at the current position.
+    /// `from_y` selects the swept contact model (rooftops + side slack); `None`
+    /// keeps the classic single-point behaviour.
+    #[allow(clippy::too_many_arguments)]
+    fn run_passes(
+        &mut self,
+        kin: &mut HoverKinematics,
+        set: &mut CandidateSet<'_>,
+        r: f32,
+        weight: f32,
+        dt: f32,
+        passes: usize,
+        from_y: Option<f32>,
+    ) {
+        for _ in 0..passes {
+            let fallback = if self.vel.length_squared() > 1.0e-6 {
+                -self.vel.normalize()
+            } else {
+                Vec2::X
+            };
+            let p = xz(self.pos);
+            if from_y.is_some() {
+                set.ensure_covers(p, r);
+            } else {
+                set.gather(p - Vec2::splat(r), p + Vec2::splat(r));
+            }
+            let contact = |shape: &ObstacleShape, pos: Vec3| match from_y {
+                Some(fy) => swept_contact(shape, pos, r, fallback, fy),
+                None => shape
+                    .penetration(pos, r, fallback)
+                    .map(|(n, d)| SweptContact::Push(n, d)),
+            };
+
+            let mut contacts = [0usize; MAX_CONTACTS_PER_PASS];
+            let mut count = 0;
+            let pos = self.pos;
+            set.for_each(p - Vec2::splat(r), p + Vec2::splat(r), |i| {
+                if count < MAX_CONTACTS_PER_PASS && contact(&set.volume(i).shape, pos).is_some() {
+                    contacts[count] = i;
+                    count += 1;
+                }
+            });
+            if count == 0 {
+                break;
+            }
+
+            for &i in &contacts[..count] {
+                let vol = set.volume(i);
+                // Re-evaluate against the already-corrected position (Gauss-Seidel).
+                match contact(&vol.shape, self.pos) {
+                    None => {}
+                    Some(SweptContact::Roof(y)) => {
+                        self.pos.y = y;
+                        self.landed = true;
+                        self.touched = true;
+                    }
+                    Some(SweptContact::Push(n, depth)) => {
+                        self.pos.x += n.x * (depth + SKIN);
+                        self.pos.z += n.y * (depth + SKIN);
+                        self.touched = true;
+                        self.respond(kin, n, &vol, r, weight, dt);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Arcade velocity response to a push along outward normal `n`.
+    fn respond(
+        &mut self,
+        kin: &mut HoverKinematics,
+        n: Vec2,
+        obstacle: &SolidVolume,
+        r: f32,
+        weight: f32,
+        dt: f32,
+    ) {
+        let vel = self.vel;
+        let speed = vel.length();
+        let vn = vel.dot(n);
+        let approach = -vn;
+        let tangent = vel - n * vn;
+        let glance = if speed > 1.0e-4 {
+            ((approach / speed).clamp(-1.0, 1.0).acos() / std::f32::consts::FRAC_PI_2)
+                .clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        let is_head_on = speed >= HEAD_ON_MIN_SPEED && glance < HEAD_ON_GLANCE_THRESHOLD;
+        let mut shake = 0.0;
+
+        if approach > IMPACT_APPROACH_EPS {
+            if glance >= HEAD_ON_GLANCE_THRESHOLD {
+                // Glancing scrape: redirect along the wall, keep most speed.
+                let g = ((glance - HEAD_ON_GLANCE_THRESHOLD) / (1.0 - HEAD_ON_GLANCE_THRESHOLD))
+                    .clamp(0.0, 1.0);
+                let retain = scrape_retain(g, approach, speed, obstacle.wall_slide_grip, dt);
+                self.vel = tangent.normalize_or_zero() * speed * retain;
+                kin.forward_speed *= retain;
+                self.scrape_normal = Some(n);
+            } else if is_head_on {
+                // Head-on slam: damped bounce; heavy machines shrug it off.
+                let e = (obstacle.bounciness * 0.9 / weight.sqrt()).clamp(0.08, 0.95);
+                let retain = (0.2 + 0.18 * weight).clamp(0.2, 0.75);
+                self.vel = tangent * 0.5 + n * approach * e;
+                kin.forward_speed *= retain;
+                // A slam interrupts an active charge.
+                kin.charge = finite_or(kin.charge, 0.0).clamp(0.0, 1.0) * HEAD_ON_CHARGE_RETAIN;
+                let s = ((speed - HEAD_ON_MIN_SPEED) / 38.0).clamp(0.0, 1.0);
+                let light = (1.15 - 0.15 * weight).clamp(0.7, 1.1);
+                shake = ((0.25 + 0.40 * s) * light).clamp(0.25, 0.65);
+            } else {
+                // Slow steep bump: cancel the normal component with a tiny bounce.
+                self.vel = tangent + n * approach * obstacle.bounciness * 0.3;
+                kin.forward_speed *= 0.85;
+                shake = (0.1 * speed / HEAD_ON_MIN_SPEED).clamp(0.0, 0.1);
+            }
+        } else {
+            // Resting slide along the wall: strip inward motion, light friction.
+            // Same smooth loss model as a scrape, so slow/high-fps contacts match.
+            if approach > 0.0 {
+                self.vel = tangent.normalize_or_zero() * speed;
+            }
+            let friction = scrape_retain(1.0, approach, speed, obstacle.wall_slide_grip, dt);
+            self.vel *= friction;
+            kin.forward_speed *= friction;
+            if speed > 1.0 {
+                self.scrape_normal = Some(n);
+            }
+        }
+
+        let scrape = if is_head_on {
+            (speed / 30.0).clamp(0.0, 1.0) * 0.25
+        } else {
+            (speed / 30.0).clamp(0.0, 1.0) * (0.45 + 0.55 * (1.0 - glance))
+        };
+        if !is_head_on && shake == 0.0 {
+            shake = 0.08 * scrape;
+        }
+        if approach > self.best_approach {
+            self.best_approach = approach;
+            let pos = self.pos;
+            self.event = Some(WallHitEvent {
+                normal: Vec3::new(n.x, 0.0, n.y),
+                contact_point: Vec3::new(pos.x - n.x * r, pos.y, pos.z - n.y * r),
+                impact_speed: speed,
+                glance_ratio: glance,
+                is_head_on,
+                scrape_intensity: scrape.clamp(0.0, 1.0),
+                shake_trauma: shake.clamp(0.0, 1.0),
+            });
+        }
+    }
+
+    /// Nudge the nose toward the wall tangent while scraping, but only while the nose still
+    /// points into the wall: steering away (peeling off a curved wall) is never pulled back.
+    fn align_yaw(&self, kin: &mut HoverKinematics, dt: f32) {
+        let nose = xz(kin.forward_xz());
+        let vel = self.vel;
+        if let Some(n) = self.scrape_normal
+            && vel.length_squared() > 1.0
+            && dt > 0.0
+            && nose.dot(n) < 0.0
+        {
+            let along = vel - n * vel.dot(n);
+            let dir = if kin.forward_speed < 0.0 {
+                -along
+            } else {
+                along
+            };
+            if dir.length_squared() > 1.0e-6 {
+                let target = yaw_for_direction(dir);
+                let alpha = 1.0 - (-YAW_ALIGN_RATE * dt).exp();
+                kin.yaw = wrap_angle(kin.yaw + wrap_angle(target - kin.yaw) * alpha);
+            }
+        }
+    }
+}
+
+/// Sanitized solver parameters `(radius, weight, dt)`.
+fn solver_params(racer_radius: f32, machine_weight: f32, dt: f32) -> (f32, f32, f32) {
+    (
+        finite_or(racer_radius, 1.0).clamp(0.05, 50.0),
+        finite_or(machine_weight, 1.0).clamp(0.3, 4.0),
+        finite_or(dt, 0.0).clamp(0.0, 0.1),
+    )
+}
+
 /// Resolve racer-vs-world collisions with an arcade Air Ride style response.
 ///
 /// Pushes `kin.position` out of every overlapped obstacle (up to
@@ -575,6 +1130,9 @@ impl WorldCollisionMap {
 ///   steer the nose toward the tangent;
 /// - head-on slam: damped outward bounce, momentum loss and shake that both
 ///   shrink with `machine_weight`.
+///
+/// This only checks the final position; moving racers should use
+/// [`resolve_wall_collisions_swept`], which cannot tunnel.
 ///
 /// Returns the most significant contact, or `None` if nothing was touched.
 pub fn resolve_wall_collisions(
@@ -591,150 +1149,175 @@ pub fn resolve_wall_collisions(
     if !kin.position.is_finite() || map.is_empty() {
         return None;
     }
-    let r = finite_or(racer_radius, 1.0).clamp(0.05, 50.0);
-    let weight = finite_or(machine_weight, 1.0).clamp(0.3, 4.0);
-    let dt = finite_or(dt, 0.0).clamp(0.0, 0.1);
+    let (r, weight, dt) = solver_params(racer_radius, machine_weight, dt);
 
-    let mut pos = kin.position;
-    let mut vel = *velocity_xz;
-    let mut event: Option<WallHitEvent> = None;
-    let mut best_approach = f32::NEG_INFINITY;
-    let mut scrape_normal: Option<Vec2> = None;
+    let mut set = CandidateSet::new(map, &[]);
+    let mut solver = ContactSolver::new(kin.position, *velocity_xz);
+    solver.run_passes(kin, &mut set, r, weight, dt, MAX_SOLVER_ITERATIONS, None);
+    solver.align_yaw(kin, dt);
 
-    for _ in 0..MAX_SOLVER_ITERATIONS {
-        let mut contacts = [(0usize, Vec2::ZERO, 0.0f32); MAX_CONTACTS_PER_PASS];
-        let mut count = 0;
-        let fallback = if vel.length_squared() > 1.0e-6 {
-            -vel.normalize()
-        } else {
-            Vec2::X
-        };
-        let p = xz(pos);
-        map.for_each_candidate_xz(p - Vec2::splat(r), p + Vec2::splat(r), |i| {
-            if count < MAX_CONTACTS_PER_PASS
-                && let Some((n, depth)) = map.obstacles[i].shape.penetration(pos, r, fallback)
-            {
-                contacts[count] = (i, n, depth);
-                count += 1;
-            }
-        });
-        if count == 0 {
-            break;
-        }
-
-        for &(i, _, _) in &contacts[..count] {
-            // Re-evaluate against the already-corrected position (Gauss-Seidel).
-            let Some((n, depth)) = map.obstacles[i].shape.penetration(pos, r, fallback) else {
-                continue;
-            };
-            pos.x += n.x * (depth + SKIN);
-            pos.z += n.y * (depth + SKIN);
-
-            let obstacle = &map.obstacles[i];
-            let speed = vel.length();
-            let vn = vel.dot(n);
-            let approach = -vn;
-            let tangent = vel - n * vn;
-            let glance = if speed > 1.0e-4 {
-                ((approach / speed).clamp(-1.0, 1.0).acos() / std::f32::consts::FRAC_PI_2)
-                    .clamp(0.0, 1.0)
-            } else {
-                1.0
-            };
-            let is_head_on = speed >= HEAD_ON_MIN_SPEED && glance < HEAD_ON_GLANCE_THRESHOLD;
-            let mut shake = 0.0;
-
-            if approach > IMPACT_APPROACH_EPS {
-                if glance >= HEAD_ON_GLANCE_THRESHOLD {
-                    // Glancing scrape: redirect along the wall, keep most speed.
-                    let g = ((glance - HEAD_ON_GLANCE_THRESHOLD)
-                        / (1.0 - HEAD_ON_GLANCE_THRESHOLD))
-                        .clamp(0.0, 1.0);
-                    let retain = scrape_retain(g, approach, speed, obstacle.wall_slide_grip, dt);
-                    vel = tangent.normalize_or_zero() * speed * retain;
-                    kin.forward_speed *= retain;
-                    scrape_normal = Some(n);
-                } else if is_head_on {
-                    // Head-on slam: damped bounce; heavy machines shrug it off.
-                    let e = (obstacle.bounciness * 0.9 / weight.sqrt()).clamp(0.08, 0.95);
-                    let retain = (0.2 + 0.18 * weight).clamp(0.2, 0.75);
-                    vel = tangent * 0.5 + n * approach * e;
-                    kin.forward_speed *= retain;
-                    // A slam interrupts an active charge.
-                    kin.charge = finite_or(kin.charge, 0.0).clamp(0.0, 1.0) * HEAD_ON_CHARGE_RETAIN;
-                    let s = ((speed - HEAD_ON_MIN_SPEED) / 38.0).clamp(0.0, 1.0);
-                    let light = (1.15 - 0.15 * weight).clamp(0.7, 1.1);
-                    shake = ((0.25 + 0.40 * s) * light).clamp(0.25, 0.65);
-                } else {
-                    // Slow steep bump: cancel the normal component with a tiny bounce.
-                    vel = tangent + n * approach * obstacle.bounciness * 0.3;
-                    kin.forward_speed *= 0.85;
-                    shake = (0.1 * speed / HEAD_ON_MIN_SPEED).clamp(0.0, 0.1);
-                }
-            } else {
-                // Resting slide along the wall: strip inward motion, light friction.
-                // Same smooth loss model as a scrape, so slow/high-fps contacts match.
-                if approach > 0.0 {
-                    vel = tangent.normalize_or_zero() * speed;
-                }
-                let friction = scrape_retain(1.0, approach, speed, obstacle.wall_slide_grip, dt);
-                vel *= friction;
-                kin.forward_speed *= friction;
-                if speed > 1.0 {
-                    scrape_normal = Some(n);
-                }
-            }
-
-            let scrape = if is_head_on {
-                (speed / 30.0).clamp(0.0, 1.0) * 0.25
-            } else {
-                (speed / 30.0).clamp(0.0, 1.0) * (0.45 + 0.55 * (1.0 - glance))
-            };
-            if !is_head_on && shake == 0.0 {
-                shake = 0.08 * scrape;
-            }
-            if approach > best_approach {
-                best_approach = approach;
-                event = Some(WallHitEvent {
-                    normal: Vec3::new(n.x, 0.0, n.y),
-                    contact_point: Vec3::new(pos.x - n.x * r, pos.y, pos.z - n.y * r),
-                    impact_speed: speed,
-                    glance_ratio: glance,
-                    is_head_on,
-                    scrape_intensity: scrape.clamp(0.0, 1.0),
-                    shake_trauma: shake.clamp(0.0, 1.0),
-                });
-            }
-        }
-    }
-
-    // Nudge the nose toward the wall tangent while scraping, but only while the nose still
-    // points into the wall: steering away (peeling off a curved wall) is never pulled back.
-    let nose = xz(kin.forward_xz());
-    if let Some(n) = scrape_normal
-        && vel.length_squared() > 1.0
-        && dt > 0.0
-        && nose.dot(n) < 0.0
-    {
-        let along = vel - n * vel.dot(n);
-        let dir = if kin.forward_speed < 0.0 {
-            -along
-        } else {
-            along
-        };
-        if dir.length_squared() > 1.0e-6 {
-            let target = yaw_for_direction(dir);
-            let alpha = 1.0 - (-YAW_ALIGN_RATE * dt).exp();
-            kin.yaw = wrap_angle(kin.yaw + wrap_angle(target - kin.yaw) * alpha);
-        }
-    }
-
-    if event.is_some() {
-        kin.position = pos;
-        *velocity_xz = finite_vec2(vel);
+    if solver.event.is_some() {
+        kin.position = solver.pos;
+        *velocity_xz = finite_vec2(solver.vel);
         kin.forward_speed = finite_or(kin.forward_speed, 0.0);
     }
-    event
+    solver.event
+}
+
+/// Anti-tunneling collision for a racer that moved from `prev_pos` to
+/// `kin.position` this frame, against the static map only.
+///
+/// See [`resolve_wall_collisions_swept_with`].
+pub fn resolve_wall_collisions_swept(
+    kin: &mut HoverKinematics,
+    velocity_xz: &mut Vec2,
+    prev_pos: Vec3,
+    map: &WorldCollisionMap,
+    radius: f32,
+    weight: f32,
+    dt: f32,
+) -> Option<WallCollisionResult> {
+    resolve_wall_collisions_swept_with(kin, velocity_xz, prev_pos, map, &[], radius, weight, dt)
+}
+
+/// Anti-tunneling collision for a racer that moved from `prev_pos` to
+/// `kin.position` this frame, against the static map plus `extra` dynamic
+/// solids (unbroken destructible walls, closed garage doors).
+///
+/// - The motion is replayed in `ceil(dist / (0.55 r))` sub-steps (1..=12),
+///   with height interpolated proportionally, and every sub-step runs up to
+///   [`MAX_SWEPT_SOLVER_ITERATIONS`] depenetration passes, so the racer's
+///   center never skips across a solid and 2-wall corners resolve cleanly.
+///   Moves so long that a capped sub-step would exceed the racer radius are
+///   first clipped at the earliest ray-swept contact, so tunneling stays
+///   impossible at any speed.
+/// - Descending onto a top face (`prev_pos.y` within [`ROOF_APPROACH_BAND`]
+///   of the top or above it) lands the racer at `top + 0.05` with
+///   `vertical_velocity >= 0` instead of popping it out sideways; arriving from
+///   below, side walls stay solid up to [`SIDE_WALL_TOP_SLACK`] above the top.
+/// - Velocity response is the same arcade scrape/slam as
+///   [`resolve_wall_collisions`], applied with `dt / steps` per sub-step so it
+///   never compounds.
+///
+/// Allocation-free. Returns the strongest wall impact, or `None` (a pure
+/// rooftop landing is not a wall hit, but still moves the racer).
+#[allow(clippy::too_many_arguments)]
+pub fn resolve_wall_collisions_swept_with(
+    kin: &mut HoverKinematics,
+    velocity_xz: &mut Vec2,
+    prev_pos: Vec3,
+    map: &WorldCollisionMap,
+    extra: &[SolidVolume],
+    radius: f32,
+    weight: f32,
+    dt: f32,
+) -> Option<WallCollisionResult> {
+    *velocity_xz = finite_vec2(*velocity_xz);
+    kin.forward_speed = finite_or(kin.forward_speed, 0.0);
+    kin.yaw = wrap_angle(finite_or(kin.yaw, 0.0));
+    if !kin.position.is_finite() || (map.is_empty() && extra.is_empty()) {
+        return None;
+    }
+    let (r, weight, dt) = solver_params(radius, weight, dt);
+    let start = if prev_pos.is_finite() {
+        prev_pos
+    } else {
+        kin.position
+    };
+    let end = kin.position;
+    let max_step = r * SWEEP_STEP_RADIUS_FRACTION;
+    let dist = xz(end - start).length();
+    let steps = if dist > max_step {
+        (dist / max_step)
+            .ceil()
+            .clamp(1.0, MAX_SWEEP_SUBSTEPS as f32) as usize
+    } else {
+        1
+    };
+
+    let mut set = CandidateSet::new(map, extra);
+    let (a, b) = (xz(start), xz(end));
+    let reach = Vec2::splat(r + SWEEP_QUERY_PAD);
+    set.gather(a.min(b) - reach, a.max(b) + reach);
+
+    let mut solver = ContactSolver::new(start, *velocity_xz);
+    let mut target = end;
+    // Sub-steps up to one racer radius long can't carry the center past the
+    // midline of any solid, so only longer ones need the ray-swept clip.
+    if dist > r * MAX_SWEEP_SUBSTEPS as f32
+        && let Some(t) = earliest_sweep_hit(&set, start, end - start, r)
+    {
+        // Stop just inside the contact so the sub-steps register the impact.
+        let t = (t + 0.5 * max_step / dist).min(1.0);
+        target = start + (end - start) * t;
+        solver.touched = true;
+    }
+
+    let step_delta = (target - start) / steps as f32;
+    let sub_dt = dt / steps as f32;
+    // Top-face vs side-wall is decided by where the racer started the frame.
+    let from_y = start.y;
+    for _ in 0..steps {
+        solver.pos += step_delta;
+        solver.run_passes(
+            kin,
+            &mut set,
+            r,
+            weight,
+            sub_dt,
+            MAX_SWEPT_SOLVER_ITERATIONS,
+            Some(from_y),
+        );
+    }
+    solver.align_yaw(kin, dt);
+
+    if solver.touched && solver.pos.is_finite() {
+        kin.position = solver.pos;
+    }
+    if solver.landed {
+        kin.vertical_velocity = finite_or(kin.vertical_velocity, 0.0).max(0.0);
+    }
+    if solver.event.is_some() {
+        *velocity_xz = finite_vec2(solver.vel);
+        kin.forward_speed = finite_or(kin.forward_speed, 0.0);
+    }
+    solver.event
+}
+
+/// Earliest parameter `t` in `(0, 1]` at which the segment `origin + seg * t`
+/// touches a candidate inflated by `r` (obstacles already overlapped at
+/// `t = 0` are skipped; the sub-step solver handles those).
+fn earliest_sweep_hit(set: &CandidateSet<'_>, origin: Vec3, seg: Vec3, r: f32) -> Option<f32> {
+    let mut best: Option<f32> = None;
+    let (rmin, rmax) = set.rect;
+    set.for_each(rmin, rmax, |i| {
+        let shape = set.volume(i).shape;
+        if let Some((t0, t1)) = shape.ray_interval_ext(origin, seg, r, SIDE_WALL_TOP_SLACK)
+            && t0 > 0.0
+            && t0 <= 1.0
+            && t1 >= t0
+        {
+            best = Some(best.map_or(t0, |b| b.min(t0)));
+        }
+    });
+    best
+}
+
+/// Push a racer at `kin.position` (arrived from `prev_pos`) out of every solid
+/// without touching its speed: for teleport-like nudges such as bump separation.
+pub fn depenetrate_swept(
+    position: &mut Vec3,
+    prev_pos: Vec3,
+    map: &WorldCollisionMap,
+    extra: &[SolidVolume],
+    radius: f32,
+) {
+    let mut kin = HoverKinematics::at_spawn(*position, 0.0);
+    let mut vel = Vec2::ZERO;
+    resolve_wall_collisions_swept_with(&mut kin, &mut vel, prev_pos, map, extra, radius, 1.0, 0.0);
+    if kin.position.is_finite() {
+        *position = kin.position;
+    }
 }
 
 /// Speed kept by a wall scrape this tick. `g` in `[0, 1]` is how shallow the contact is
@@ -1292,5 +1875,392 @@ mod tests {
         k.charge = 0.8;
         resolve_wall_collisions(&mut k, &mut v, &map, 1.0, 1.0, DT);
         assert_eq!(k.charge, 0.8);
+    }
+
+    // -----------------------------------------------------------------------
+    // Swept (anti-tunneling) solver
+    // -----------------------------------------------------------------------
+
+    /// Racer radius used by the player system.
+    const PLAYER_R: f32 = 1.35;
+
+    /// Thin (0.5 m) wall along the Z axis at x = 0.
+    fn thin_wall() -> WorldObstacle {
+        obs(
+            "thin_wall",
+            ObstacleShape::WallSegment {
+                a_xz: Vec2::new(0.0, -100.0),
+                b_xz: Vec2::new(0.0, 100.0),
+                half_thickness: 0.25,
+                y_min: 0.0,
+                y_max: 20.0,
+            },
+        )
+    }
+
+    /// One frame of straight-line motion at `vel` followed by the swept solver.
+    fn swept_frame(
+        k: &mut HoverKinematics,
+        vel: &mut Vec2,
+        map: &WorldCollisionMap,
+        extra: &[SolidVolume],
+        dt: f32,
+    ) -> Option<WallCollisionResult> {
+        let prev = k.position;
+        k.position.x += vel.x * dt;
+        k.position.z += vel.y * dt;
+        k.position.y += k.vertical_velocity * dt;
+        k.forward_speed = vel.length();
+        resolve_wall_collisions_swept_with(k, vel, prev, map, extra, PLAYER_R, 1.0, dt)
+    }
+
+    #[test]
+    fn swept_never_tunnels_through_thin_wall_at_110_mps() {
+        let map = WorldCollisionMap::from_obstacles(vec![thin_wall()]);
+        let dt = 0.05; // 20 fps browser frame: a 5.5 m jump per frame.
+        let clear = 0.25 + PLAYER_R;
+
+        // The single-point solver tunnels: the end point sits 2.5 m past the wall.
+        let mut k = kin_at(Vec3::new(-2.5, 1.0, 0.0), 0.0, 110.0);
+        let mut v = Vec2::new(-110.0, 0.0);
+        assert!(resolve_wall_collisions(&mut k, &mut v, &map, PLAYER_R, 1.0, dt).is_none());
+        assert!(k.position.x < 0.0, "classic solver lets the racer through");
+
+        // The swept solver blocks every start offset and approach angle.
+        for start_x in [1.61_f32, 1.9, 2.5, 3.0, 4.2, 5.4, 5.6] {
+            for deg in [0.0_f32, 15.0, 30.0, 45.0, 60.0, 75.0] {
+                let a = deg.to_radians();
+                let dir = Vec2::new(-a.cos(), -a.sin());
+                let mut k = kin_at(Vec3::new(start_x, 1.0, 0.0), yaw_for_direction(dir), 110.0);
+                let mut v = dir * 110.0;
+                let prev = k.position;
+                k.position += Vec3::new(v.x, 0.0, v.y) * dt;
+                let hit =
+                    resolve_wall_collisions_swept(&mut k, &mut v, prev, &map, PLAYER_R, 1.0, dt);
+                assert!(
+                    k.position.x >= clear - 1.0e-3,
+                    "start {start_x} @ {deg}°: tunneled to {:?}",
+                    k.position
+                );
+                if start_x - 5.5 * a.cos() < clear {
+                    assert!(hit.is_some(), "start {start_x} @ {deg}° should hit");
+                    assert!(v.x >= -1.0e-3, "no velocity left into the wall: {v:?}");
+                }
+            }
+        }
+
+        // Sustained boost into the wall for a full second: still never through.
+        let mut k = kin_at(
+            Vec3::new(8.0, 1.0, 0.0),
+            yaw_for_direction(Vec2::NEG_X),
+            110.0,
+        );
+        let mut v = Vec2::new(-110.0, 0.0);
+        for _ in 0..20 {
+            v = Vec2::new(-110.0, v.y); // Throttle keeps shoving into the wall.
+            swept_frame(&mut k, &mut v, &map, &[], dt);
+            assert!(k.position.x >= clear - 1.0e-3, "{:?}", k.position);
+        }
+    }
+
+    #[test]
+    fn swept_clips_extreme_moves_beyond_the_substep_cap() {
+        // 400 m/s on a 50 ms frame = 20 m, beyond 12 sub-steps of 0.74 m.
+        let map = WorldCollisionMap::from_obstacles(vec![thin_wall()]);
+        let mut k = kin_at(
+            Vec3::new(5.0, 1.0, 3.0),
+            yaw_for_direction(Vec2::NEG_X),
+            400.0,
+        );
+        let mut v = Vec2::new(-400.0, 0.0);
+        let hit = swept_frame(&mut k, &mut v, &map, &[], 0.05);
+        assert!(hit.is_some());
+        assert!(k.position.x >= 0.25 + PLAYER_R - 1.0e-3, "{:?}", k.position);
+    }
+
+    #[test]
+    fn swept_corner_depenetration_stays_outside_both_walls() {
+        let wall_z = obs(
+            "wall_z",
+            ObstacleShape::WallSegment {
+                a_xz: Vec2::new(-100.0, 0.0),
+                b_xz: Vec2::new(100.0, 0.0),
+                half_thickness: 0.5,
+                y_min: 0.0,
+                y_max: 20.0,
+            },
+        );
+        let map = WorldCollisionMap::from_obstacles(vec![x_wall(), wall_z]);
+        let clear = 0.5 + PLAYER_R;
+        for (dir, speed, dt) in [
+            (Vec2::new(-1.0, -1.0), 80.0, 0.05),
+            (Vec2::new(-1.0, -0.3), 110.0, 0.05),
+            (Vec2::new(-0.2, -1.0), 60.0, 1.0 / 60.0),
+        ] {
+            let dir = dir.normalize();
+            let mut k = kin_at(Vec3::new(6.0, 1.0, 6.0), yaw_for_direction(dir), speed);
+            for _ in 0..30 {
+                let mut v = dir * speed; // Keep driving into the corner.
+                swept_frame(&mut k, &mut v, &map, &[], dt);
+                assert!(
+                    k.position.x >= clear - 1.0e-3 && k.position.z >= clear - 1.0e-3,
+                    "pushed into a wall: {:?}",
+                    k.position
+                );
+                assert!(!overlapping(&map, k.position, PLAYER_R - 1.0e-2));
+            }
+        }
+
+        // Inner corner formed by two boxes (L-shaped building block).
+        let map = WorldCollisionMap::from_obstacles(vec![
+            obs(
+                "block_a",
+                ObstacleShape::BoxAabb {
+                    min: Vec3::new(-20.0, 0.0, -20.0),
+                    max: Vec3::new(0.0, 25.0, 20.0),
+                },
+            ),
+            obs(
+                "block_b",
+                ObstacleShape::BoxAabb {
+                    min: Vec3::new(-20.0, 0.0, -20.0),
+                    max: Vec3::new(20.0, 25.0, 0.0),
+                },
+            ),
+        ]);
+        let dir = Vec2::new(-1.0, -1.0).normalize();
+        let mut k = kin_at(Vec3::new(5.0, 1.0, 5.0), yaw_for_direction(dir), 100.0);
+        for _ in 0..20 {
+            let mut v = dir * 100.0;
+            swept_frame(&mut k, &mut v, &map, &[], 0.05);
+            assert!(
+                k.position.x >= PLAYER_R - 1.0e-3 && k.position.z >= PLAYER_R - 1.0e-3,
+                "{:?}",
+                k.position
+            );
+        }
+    }
+
+    #[test]
+    fn swept_glide_lands_on_box_rooftop_instead_of_clipping_inside() {
+        let map = WorldCollisionMap::from_obstacles(vec![building()]); // Roof at y = 30.
+        // Glide in over the roof edge (z = 10) and descend below roof height.
+        let mut k = kin_at(Vec3::new(0.0, 29.5, 4.0), 0.0, 60.0);
+        k.vertical_velocity = -30.0;
+        k.grounded = false;
+        let mut v = Vec2::new(0.0, -60.0);
+        let prev = Vec3::new(0.0, 31.0, 13.0);
+        let hit = resolve_wall_collisions_swept(&mut k, &mut v, prev, &map, PLAYER_R, 1.0, 0.15);
+        assert!(hit.is_none(), "a rooftop landing is not a wall slam");
+        assert!(
+            (k.position.y - (30.0 + ROOF_LANDING_SKIN)).abs() < 1.0e-4,
+            "{:?}",
+            k.position
+        );
+        // Landed where it was heading: no sideways pop out of the building.
+        assert!((k.position.z - 4.0).abs() < 1.0e-4 && k.position.x.abs() < 1.0e-4);
+        assert!(k.vertical_velocity >= 0.0);
+        assert_eq!(v, Vec2::new(0.0, -60.0), "planar speed kept on landing");
+        // The roof now supports the racer like ground.
+        assert_eq!(
+            map.support_height(k.position, SUPPORT_STEP_TOLERANCE),
+            Some(30.0)
+        );
+        assert_eq!(
+            map.support_height(Vec3::new(0.0, 2.0, 0.0), SUPPORT_STEP_TOLERANCE),
+            None
+        );
+        assert_eq!(
+            map.support_height(Vec3::new(15.0, 31.0, 0.0), SUPPORT_STEP_TOLERANCE),
+            None
+        );
+
+        // Already on the roof and still descending a little each frame: stays on top.
+        for _ in 0..10 {
+            k.vertical_velocity = -5.0;
+            let prev = k.position;
+            k.position.y -= 0.4;
+            k.position.z -= 1.0;
+            resolve_wall_collisions_swept(&mut k, &mut v, prev, &map, PLAYER_R, 1.0, DT);
+            assert!((k.position.y - (30.0 + ROOF_LANDING_SKIN)).abs() < 1.0e-4);
+        }
+
+        // Driving at street level into the same building hits the side wall.
+        let mut k = kin_at(Vec3::new(0.0, 1.0, 9.0), 0.0, 40.0);
+        let mut v = Vec2::new(0.0, -40.0);
+        let prev = Vec3::new(0.0, 1.0, 12.0);
+        let hit = resolve_wall_collisions_swept(&mut k, &mut v, prev, &map, PLAYER_R, 1.0, DT);
+        assert!(hit.is_some());
+        assert!(k.position.z >= 10.0 + PLAYER_R - 1.0e-3 && k.position.y == 1.0);
+
+        // A hop from below that barely tops the roof is still rejected by the side wall.
+        let mut k = kin_at(Vec3::new(0.0, 30.2, 9.5), 0.0, 40.0);
+        let mut v = Vec2::new(0.0, -40.0);
+        let prev = Vec3::new(0.0, 27.0, 12.0);
+        let hit = resolve_wall_collisions_swept(&mut k, &mut v, prev, &map, PLAYER_R, 1.0, DT);
+        assert!(hit.is_some());
+        assert!(k.position.z >= 10.0 + PLAYER_R - 1.0e-3, "{:?}", k.position);
+
+        // Gliding above the roof (and clear of it) is untouched.
+        let mut k = kin_at(Vec3::new(0.0, 35.0, 0.0), 0.0, 40.0);
+        let mut v = Vec2::new(0.0, -40.0);
+        let prev = Vec3::new(0.0, 35.5, 5.0);
+        assert!(
+            resolve_wall_collisions_swept(&mut k, &mut v, prev, &map, PLAYER_R, 1.0, DT).is_none()
+        );
+        assert_eq!(k.position, Vec3::new(0.0, 35.0, 0.0));
+    }
+
+    #[test]
+    fn swept_without_contact_leaves_state_untouched() {
+        let map = WorldCollisionMap::from_obstacles(vec![building()]);
+        let mut k = kin_at(Vec3::new(50.0, 1.0, 45.0), 0.3, 80.0);
+        k.vertical_velocity = -3.0;
+        let mut v = Vec2::new(0.0, -80.0);
+        let prev = Vec3::new(50.0, 1.2, 49.0);
+        assert!(
+            resolve_wall_collisions_swept(&mut k, &mut v, prev, &map, PLAYER_R, 1.0, 0.05)
+                .is_none()
+        );
+        assert_eq!(k.position, Vec3::new(50.0, 1.0, 45.0));
+        assert_eq!(k.vertical_velocity, -3.0);
+        assert_eq!(k.forward_speed, 80.0);
+        assert_eq!(v, Vec2::new(0.0, -80.0));
+        // NaN prev falls back to the current position.
+        assert!(
+            resolve_wall_collisions_swept(&mut k, &mut v, Vec3::NAN, &map, PLAYER_R, 1.0, 0.05)
+                .is_none()
+        );
+        // Empty map and no extras: nothing to do.
+        let empty = WorldCollisionMap::default();
+        assert!(
+            resolve_wall_collisions_swept(&mut k, &mut v, prev, &empty, PLAYER_R, 1.0, 0.05)
+                .is_none()
+        );
+    }
+
+    /// One frame against a destructible wall the way the player system runs it:
+    /// strike along the sweep first, then collide with it if it still stands.
+    fn destructible_frame(
+        k: &mut HoverKinematics,
+        v: &mut Vec2,
+        wall: &mut DestructibleWall,
+        spinning: bool,
+        dt: f32,
+    ) -> crate::world_interact::destructibles::WallHitOutcome {
+        use crate::world_interact::destructibles::{WALL_CONTACT_MARGIN, strike_destructible_wall};
+        let map = WorldCollisionMap::default();
+        let prev = k.position;
+        k.position.x += v.x * dt;
+        k.position.z += v.y * dt;
+        let probe = closest_sweep_point_to_box(
+            prev,
+            k.position,
+            wall.position - wall.half_extents,
+            wall.position + wall.half_extents,
+            WALL_CONTACT_MARGIN,
+        );
+        let outcome = strike_destructible_wall(wall, probe, v.length(), spinning, 0.0);
+        let solids: Vec<SolidVolume> = destructible_wall_solid(wall).into_iter().collect();
+        resolve_wall_collisions_swept_with(k, v, prev, &map, &solids, PLAYER_R, 1.0, dt);
+        outcome
+    }
+
+    fn vault_wall() -> DestructibleWall {
+        DestructibleWall::new(
+            "vault",
+            "city",
+            crate::world_interact::destructibles::WallMaterial::CrackedRock,
+            Vec3::new(0.0, 3.0, 0.0),
+            Vec3::new(4.0, 3.0, 0.6),
+            60.0,
+            24.0,
+            90.0,
+            "secret",
+        )
+    }
+
+    #[test]
+    fn unbroken_destructible_wall_blocks_slow_non_spinning_racer() {
+        use crate::world_interact::destructibles::WallHitOutcome;
+        let face = 0.6 + PLAYER_R;
+
+        // Slow (below ram speed), not spinning: bounces off, never passes through.
+        let mut wall = vault_wall();
+        let mut k = kin_at(Vec3::new(0.0, 1.0, -8.0), yaw_for_direction(Vec2::Y), 15.0);
+        let mut v = Vec2::new(0.0, 15.0);
+        let mut blocked = false;
+        for _ in 0..90 {
+            v = Vec2::new(v.x, v.y.max(15.0)); // Keep throttling into the wall.
+            let out = destructible_frame(&mut k, &mut v, &mut wall, false, DT);
+            blocked |= out == WallHitOutcome::BlockedBounce;
+            assert!(!wall.broken);
+            assert!(
+                k.position.z <= -face + 1.0e-3,
+                "clipped into the wall: {:?}",
+                k.position
+            );
+        }
+        assert!(blocked);
+
+        // Medium speed on a 20 fps frame only cracks it: a standing wall is still solid.
+        let mut wall = vault_wall();
+        let mut k = kin_at(Vec3::new(0.0, 1.0, -3.0), yaw_for_direction(Vec2::Y), 30.0);
+        let mut v = Vec2::new(0.0, 30.0);
+        let out = destructible_frame(&mut k, &mut v, &mut wall, false, 0.05);
+        assert!(matches!(out, WallHitOutcome::Cracked { .. }), "{out:?}");
+        assert!(k.position.z <= -face + 1.0e-3, "{:?}", k.position);
+
+        // A boost ram that crosses the whole wall within one frame still shatters it
+        // (the strike is tested along the sweep) and the racer flies through.
+        let mut wall = vault_wall();
+        let mut k = kin_at(Vec3::new(0.0, 1.0, -3.0), yaw_for_direction(Vec2::Y), 110.0);
+        let mut v = Vec2::new(0.0, 110.0);
+        let out = destructible_frame(&mut k, &mut v, &mut wall, false, 0.05);
+        assert!(matches!(out, WallHitOutcome::Shattered { .. }), "{out:?}");
+        assert!(wall.broken && destructible_wall_solid(&wall).is_none());
+        assert!(
+            k.position.z > 2.0,
+            "passes the broken wall: {:?}",
+            k.position
+        );
+
+        // Quick Spin shatters it even at low speed.
+        let mut wall = vault_wall();
+        let mut k = kin_at(Vec3::new(0.0, 1.0, -3.0), 0.0, 8.0);
+        let mut v = Vec2::new(0.0, 8.0);
+        let out = destructible_frame(&mut k, &mut v, &mut wall, true, DT);
+        assert!(matches!(out, WallHitOutcome::Shattered { .. }));
+    }
+
+    #[test]
+    fn closed_garage_door_is_solid_and_open_door_lets_racers_under() {
+        use crate::world_interact::garages::GarageCatalog;
+        let mut garage = GarageCatalog::mega_island_defaults()
+            .get("volcano_forge_hangar")
+            .unwrap()
+            .clone();
+        let map = WorldCollisionMap::default();
+        let door_z = garage.position.z + GARAGE_DOOR_FORWARD_OFFSET;
+        let y = garage.position.y + 1.0;
+        let start = Vec3::new(garage.position.x, y, door_z + 6.0);
+
+        garage.door.open_fraction = 0.0;
+        let solids = [garage_door_solid(&garage).unwrap()];
+        let mut k = kin_at(start, 0.0, 110.0);
+        for _ in 0..5 {
+            let mut v = Vec2::new(0.0, -110.0);
+            swept_frame(&mut k, &mut v, &map, &solids, 0.05);
+            assert!(k.position.z >= door_z + GARAGE_DOOR_HALF_THICKNESS + PLAYER_R - 1.0e-3);
+        }
+
+        garage.door.open_fraction = 1.0;
+        let solids = [garage_door_solid(&garage).unwrap()];
+        let mut k = kin_at(start, 0.0, 110.0);
+        let mut v = Vec2::new(0.0, -110.0);
+        for _ in 0..2 {
+            assert!(swept_frame(&mut k, &mut v, &map, &solids, 0.05).is_none());
+        }
+        assert!(k.position.z < door_z - 1.0, "rolled-up door is passable");
     }
 }

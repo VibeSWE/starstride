@@ -70,17 +70,17 @@ const NAVY_INK: Color = Color::srgb(0.06, 0.07, 0.15);
 pub const TRACK_DESCRIPTION_MAX_CHARS: usize = 175;
 /// Main Menu subtitle (printable ASCII only).
 pub const MENU_SUBTITLE: &str = "Arcade Hover-Racer  |  Air Ride, City Trial & Free Run";
-/// Main Menu driving controls legend.
-pub const MENU_CONTROLS_LEGEND: &str = "A/D Steer  |  SPACE Charge/Boost & Fast-Drop  |  W/S Glide Pitch  |  E Quick Spin  |  SHIFT Signature  |  ESC Pause";
-/// Main Menu Free Run controls legend.
-pub const MENU_FREE_RUN_LEGEND: &str =
-    "Free Run: TAB Swap Machine  |  1-9 Biome Warp  |  R Respawn";
-/// Main Menu navigation legend.
-pub const MENU_NAV_LEGEND: &str = "Menu: ENTER/SPACE Start  |  F Free Run Island  |  LEFT/RIGHT Track  |  UP/DOWN Rider  |  [ / ] Machine";
+/// Clean single-line Main Menu footer legend (printable ASCII only).
+pub const MENU_FOOTER_LEGEND: &str =
+    "ENTER Start  |  F Free Run  |  Arrows Select  |  [ / ] Machine";
 /// Results screen keyboard hint.
 pub const RESULTS_HINT: &str = "ENTER Play Again  |  ESC Main Menu";
+/// Compact driving controls summary inside the Pause modal.
+pub const PAUSE_CONTROLS_LINE_1: &str = "A/D Steer  |  SPACE Boost & Level  |  W/S Glide";
+/// Compact action/toggle controls summary inside the Pause modal.
+pub const PAUSE_CONTROLS_LINE_2: &str = "E Spin  |  SHIFT Signature  |  H Controls  |  V Mute";
 /// Pause overlay hint shown in Free Run.
-pub const PAUSE_FREE_RUN_HINT: &str = "TAB Next Machine  |  1-9 Biome Warp  |  R Restart";
+pub const PAUSE_FREE_RUN_HINT: &str = "TAB Swap Machine  |  1-9 Biome Warp  |  R Respawn";
 
 /// Highest rating shown on a stat bar.
 pub const MAX_STAT_RATING: u8 = 5;
@@ -581,22 +581,19 @@ fn spawn_main_menu(mut commands: Commands, data: Res<GameData>) {
                 }
             });
 
-            // Controls legend
+            // Clean single-line footer legend
             root.spawn((
                 Node {
-                    padding: UiRect::axes(Val::Px(12.0), Val::Px(6.0)),
-                    flex_direction: FlexDirection::Column,
+                    padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
                     align_items: AlignItems::Center,
-                    row_gap: Val::Px(3.0),
+                    justify_content: JustifyContent::Center,
                     max_width: Val::Percent(96.0),
                     ..default()
                 },
-                BackgroundColor(Color::srgba(0.03, 0.05, 0.12, 0.7)),
+                BackgroundColor(Color::srgba(0.03, 0.05, 0.12, 0.68)),
             ))
             .with_children(|legend| {
-                legend.spawn(text(MENU_CONTROLS_LEGEND, 12.0, TEXT_DIM));
-                legend.spawn(text(MENU_FREE_RUN_LEGEND, 12.0, FREE_RUN_TEXT));
-                legend.spawn(text(MENU_NAV_LEGEND, 11.0, GOLD_SOFT));
+                legend.spawn(text(MENU_FOOTER_LEGEND, 12.0, TEXT_DIM));
             });
         });
 }
@@ -767,11 +764,12 @@ fn spawn_pause_overlay(mut commands: Commands, data: Option<Res<GameData>>) {
         .with_children(|root| {
             root.spawn((
                 Node {
-                    width: Val::Px(320.0),
-                    padding: UiRect::all(Val::Px(24.0)),
+                    width: Val::Px(368.0),
+                    max_width: Val::Percent(94.0),
+                    padding: UiRect::all(Val::Px(22.0)),
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Stretch,
-                    row_gap: Val::Px(12.0),
+                    row_gap: Val::Px(10.0),
                     border: UiRect::all(Val::Px(2.0)),
                     ..default()
                 },
@@ -780,10 +778,10 @@ fn spawn_pause_overlay(mut commands: Commands, data: Option<Res<GameData>>) {
             ))
             .with_children(|card| {
                 card.spawn((
-                    text("PAUSED", 40.0, GOLD),
+                    text("PAUSED", 38.0, GOLD),
                     Node {
                         align_self: AlignSelf::Center,
-                        margin: UiRect::bottom(Val::Px(6.0)),
+                        margin: UiRect::bottom(Val::Px(4.0)),
                         ..default()
                     },
                 ));
@@ -805,15 +803,28 @@ fn spawn_pause_overlay(mut commands: Commands, data: Option<Res<GameData>>) {
                     false,
                     Val::Auto,
                 );
-                if free_run {
-                    card.spawn((
-                        text(PAUSE_FREE_RUN_HINT, 11.0, FREE_RUN_TEXT),
-                        Node {
-                            align_self: AlignSelf::Center,
-                            ..default()
-                        },
-                    ));
-                }
+                // Compact controls summary inside the pause modal
+                card.spawn((
+                    Node {
+                        margin: UiRect::top(Val::Px(6.0)),
+                        padding: UiRect::axes(Val::Px(10.0), Val::Px(8.0)),
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        row_gap: Val::Px(3.0),
+                        border: UiRect::all(Val::Px(1.0)),
+                        ..default()
+                    },
+                    BackgroundColor(NAVY_CARD),
+                    BorderColor::all(Color::srgba(0.95, 0.78, 0.28, 0.30)),
+                ))
+                .with_children(|box_node| {
+                    box_node.spawn(text("CONTROLS", 10.5, GOLD_SOFT));
+                    box_node.spawn(text(PAUSE_CONTROLS_LINE_1, 11.0, TEXT_DIM));
+                    box_node.spawn(text(PAUSE_CONTROLS_LINE_2, 11.0, TEXT_DIM));
+                    if free_run {
+                        box_node.spawn(text(PAUSE_FREE_RUN_HINT, 11.0, FREE_RUN_TEXT));
+                    }
+                });
             });
         });
 }
@@ -1338,11 +1349,12 @@ mod tests {
     fn every_menu_ui_string_is_printable_ascii() {
         let mut labels: Vec<String> = [
             MENU_SUBTITLE,
-            MENU_CONTROLS_LEGEND,
-            MENU_FREE_RUN_LEGEND,
-            MENU_NAV_LEGEND,
+            MENU_FOOTER_LEGEND,
             RESULTS_HINT,
+            PAUSE_CONTROLS_LINE_1,
+            PAUSE_CONTROLS_LINE_2,
             PAUSE_FREE_RUN_HINT,
+            "CONTROLS",
             "STARSTRIDE",
             "FREE RUN ISLAND",
             "NEXT MACHINE  [TAB]",
@@ -1360,7 +1372,13 @@ mod tests {
             MENU_SUBTITLE,
             "Arcade Hover-Racer  |  Air Ride, City Trial & Free Run"
         );
-        assert!(MENU_FREE_RUN_LEGEND.contains("TAB Swap Machine  |  1-9 Biome Warp  |  R Respawn"));
+        assert_eq!(
+            MENU_FOOTER_LEGEND,
+            "ENTER Start  |  F Free Run  |  Arrows Select  |  [ / ] Machine"
+        );
+        assert!(!MENU_FOOTER_LEGEND.contains('\n'));
+        assert!(MENU_FOOTER_LEGEND.chars().count() <= 64);
+        assert!(PAUSE_FREE_RUN_HINT.contains("TAB Swap Machine  |  1-9 Biome Warp  |  R Respawn"));
         for mode in [TrackMode::AirRide, TrackMode::CityTrial, TrackMode::FreeRun] {
             labels.push(mode_badge(mode).into());
             labels.push(start_label(mode).into());

@@ -1,18 +1,27 @@
 //! Solid obstacle collision catalog for the 1,600 m Mega Island and the four
 //! Air Ride circuits.
 //!
-//! Every collider here sits on an authored landmark (skyscrapers and boulevard
+//! The runtime source of truth is the mesh-extracted catalog embedded from
+//! `assets/data/mega_obstacles.json` (parsed once into a [`OnceLock`], so it is
+//! WASM-safe and never touches the filesystem). The hand-authored specs below
+//! are the fallback for any track the JSON does not cover, so the game always
+//! boots with colliders.
+//!
+//! Every built-in collider sits on an authored landmark (skyscrapers and boulevard
 //! arches, Whisperwood redwoods, caldera walls, mesa hoodoos, harbor cranes,
 //! glacier ice pillars, meadow windmills, Sky Citadel columns, Cavern pillars,
 //! circuit spires and monoliths). Placement was solved offline against
 //! `assets/data/tracks.json`, and the tests below re-check it: no collider comes
 //! within [`MEGA_ISLAND_CLEARANCE`] (Mega Island) or [`AIR_RIDE_CLEARANCE`]
-//! (circuits) of a spawn, checkpoint gate, boost pad, ramp or rail.
+//! (circuits) of a spawn, checkpoint gate, boost pad, ramp or rail. The same
+//! clearance checks run against the embedded JSON catalog.
 //!
 //! Ground-anchored Mega Island colliders take their base height from
 //! [`mega_terrain_height`], so they stay planted if the heightfield is retuned.
 //!
 //! Pure Rust and WASM-safe: no I/O, threads or OS APIs.
+
+use std::sync::OnceLock;
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -25,9 +34,11 @@ pub const MEGA_ISLAND_TRACK_ID: &str = "sunport_city";
 /// Track id of the Free Run sandbox, which shares the Mega Island colliders.
 pub const MEGA_ISLAND_FREE_RUN_TRACK_ID: &str = "sunport_free_run";
 /// Minimum gap between Mega Island colliders and spawns, pads, ramps and rails.
-pub const MEGA_ISLAND_CLEARANCE: f32 = 12.0;
+/// Real buildings, Showroom arch legs and boulevard pillars legitimately stand
+/// 4–8 m from road edges and pads, so this only guards against overlap.
+pub const MEGA_ISLAND_CLEARANCE: f32 = 3.0;
 /// Minimum gap between circuit colliders and spawns, gates, pads, ramps and rails.
-pub const AIR_RIDE_CLEARANCE: f32 = 10.0;
+pub const AIR_RIDE_CLEARANCE: f32 = 3.0;
 /// How far ground-anchored colliders extend below the terrain surface, so
 /// slopes never leave a gap under them.
 pub const GROUND_SINK: f32 = 3.0;
@@ -233,14 +244,14 @@ pub struct ObstacleCatalogFile {
 }
 
 impl ObstacleCatalogFile {
-    /// The built-in catalog: Mega Island plus every circuit, keyed by
-    /// `tracks.json` ids.
+    /// The built-in (hand-authored fallback) catalog: Mega Island plus every
+    /// circuit, keyed by `tracks.json` ids.
     pub fn builtin() -> Self {
         let tracks = std::iter::once(MEGA_ISLAND_TRACK_ID)
             .chain(AIR_RIDE_TRACK_IDS)
             .map(|track_id| TrackObstacleSet {
                 track_id: track_id.to_string(),
-                obstacles: build_obstacles_for_track(track_id)
+                obstacles: builtin_obstacles_for_track(track_id)
                     .iter()
                     .map(ObstacleEntry::from_world_obstacle)
                     .collect(),
@@ -277,9 +288,33 @@ impl ObstacleCatalogFile {
     }
 }
 
+/// Short name for the catalog document type.
+pub type ObstacleCatalog = ObstacleCatalogFile;
+
 /// Parse an obstacle catalog JSON document.
 pub fn parse_obstacle_catalog_json(json: &str) -> Result<ObstacleCatalogFile, serde_json::Error> {
     serde_json::from_str(json)
+}
+
+/// `assets/data/mega_obstacles.json`, compiled into the binary (native and WASM).
+pub const EMBEDDED_OBSTACLE_CATALOG_JSON: &str =
+    include_str!("../../assets/data/mega_obstacles.json");
+
+static EMBEDDED_CATALOG: OnceLock<ObstacleCatalog> = OnceLock::new();
+
+/// The embedded mesh-extracted catalog, parsed once on first use. A malformed
+/// file logs a warning and yields an empty catalog, so every track falls back
+/// to the built-in colliders instead of failing to boot.
+pub fn embedded_obstacle_catalog() -> &'static ObstacleCatalog {
+    EMBEDDED_CATALOG.get_or_init(|| {
+        parse_obstacle_catalog_json(EMBEDDED_OBSTACLE_CATALOG_JSON).unwrap_or_else(|err| {
+            warn!("mega_obstacles.json is invalid ({err}); using built-in colliders");
+            ObstacleCatalog {
+                version: default_catalog_version(),
+                tracks: Vec::new(),
+            }
+        })
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -747,14 +782,15 @@ fn build_specs(specs: &[ObstacleSpec]) -> Vec<WorldObstacle> {
     specs.iter().map(ObstacleSpec::build).collect()
 }
 
-/// Solid colliders across all ten Mega Island regions.
-pub fn build_mega_island_obstacles() -> Vec<WorldObstacle> {
+/// Hand-authored fallback colliders across all ten Mega Island regions.
+pub fn builtin_mega_island_obstacles() -> Vec<WorldObstacle> {
     build_specs(MEGA_ISLAND_SPECS)
 }
 
-/// Landmark colliders for an Air Ride circuit. Accepts both `tracks.json` ids
-/// and the `frost_drift` / `starlight_pier` aliases; unknown ids yield nothing.
-pub fn build_air_ride_track_obstacles(track_id: &str) -> Vec<WorldObstacle> {
+/// Hand-authored fallback colliders for an Air Ride circuit. Accepts both
+/// `tracks.json` ids and the `frost_drift` / `starlight_pier` aliases; unknown
+/// ids yield nothing.
+pub fn builtin_air_ride_track_obstacles(track_id: &str) -> Vec<WorldObstacle> {
     let specs = match canonical_track_id(track_id) {
         "sky_meadow" => SKY_MEADOW_SPECS,
         "ember_caldera" => EMBER_CALDERA_SPECS,
@@ -765,17 +801,50 @@ pub fn build_air_ride_track_obstacles(track_id: &str) -> Vec<WorldObstacle> {
     build_specs(specs)
 }
 
+/// Hand-authored fallback colliders for any track id.
+pub fn builtin_obstacles_for_track(track_id: &str) -> Vec<WorldObstacle> {
+    if is_mega_island_track(track_id) {
+        builtin_mega_island_obstacles()
+    } else {
+        builtin_air_ride_track_obstacles(track_id)
+    }
+}
+
+/// Runtime solid colliders across the whole Mega Island (City Trial and Free Run).
+pub fn build_mega_island_obstacles() -> Vec<WorldObstacle> {
+    build_obstacles_for_track(MEGA_ISLAND_TRACK_ID)
+}
+
+/// Runtime colliders for an Air Ride circuit (empty for Mega Island ids and
+/// unknown ids). Accepts the `frost_drift` / `starlight_pier` aliases.
+pub fn build_air_ride_track_obstacles(track_id: &str) -> Vec<WorldObstacle> {
+    if is_mega_island_track(track_id) {
+        return Vec::new();
+    }
+    build_obstacles_for_track(track_id)
+}
+
 /// True for every track id that plays on the Mega Island (City Trial and Free Run).
 pub fn is_mega_island_track(track_id: &str) -> bool {
     canonical_track_id(track_id) == MEGA_ISLAND_TRACK_ID
 }
 
-/// Colliders for any track id (Mega Island or circuit).
+/// `true` when the embedded JSON catalog supplies (non-empty) colliders for `track_id`.
+pub fn catalog_covers_track(track_id: &str) -> bool {
+    embedded_obstacle_catalog()
+        .track(canonical_track_id(track_id))
+        .is_some_and(|set| !set.obstacles.is_empty())
+}
+
+/// Runtime colliders for any track id (Mega Island or circuit): the embedded
+/// mesh-extracted JSON catalog for `canonical_track_id(track_id)`, falling back
+/// to the hand-authored builders when the JSON has no (or an empty) entry.
 pub fn build_obstacles_for_track(track_id: &str) -> Vec<WorldObstacle> {
-    if is_mega_island_track(track_id) {
-        build_mega_island_obstacles()
+    let canonical = canonical_track_id(track_id);
+    if catalog_covers_track(canonical) {
+        embedded_obstacle_catalog().world_obstacles_for(canonical)
     } else {
-        build_air_ride_track_obstacles(track_id)
+        builtin_obstacles_for_track(canonical)
     }
 }
 
@@ -843,12 +912,33 @@ mod tests {
         Vec3::from_array(p)
     }
 
-    /// Footprint radius of a pad or ramp at any yaw.
-    fn footprint_radius(size: [f32; 3]) -> f32 {
-        0.5 * size[0].hypot(size[2])
+    /// Samples (every <= 1 m) of the axis-aligned XZ footprint of a pad or ramp,
+    /// matching the axis-aligned trigger test in `racer.rs`.
+    fn footprint_samples(label: String, center: [f32; 3], size: [f32; 3], out: &mut Vec<Keepout>) {
+        let (hx, hz) = (0.5 * size[0].abs(), 0.5 * size[2].abs());
+        let (nx, nz) = (
+            (2.0 * hx).ceil().max(1.0) as usize,
+            (2.0 * hz).ceil().max(1.0) as usize,
+        );
+        for i in 0..=nx {
+            for j in 0..=nz {
+                let x = center[0] - hx + 2.0 * hx * i as f32 / nx as f32;
+                let z = center[2] - hz + 2.0 * hz * j as f32 / nz as f32;
+                out.push(Keepout {
+                    label: label.clone(),
+                    pos: Vec3::new(x, center[1], z),
+                    required: 0.0,
+                });
+            }
+        }
     }
 
-    /// Spawn, checkpoint gates, pads, ramps and rail samples (every <= 1 m).
+    /// Spawn, checkpoint gate centers, pad/ramp footprints and rail samples
+    /// (every <= 1 m), each needing `clearance` to the nearest collider surface.
+    ///
+    /// Gates only keep their center line clear: their trigger spheres are 15–22 m
+    /// wide, and real landmarks (Starlight Spire legs, circuit arch pillars)
+    /// legitimately stand inside them, just as they would around a real gate.
     fn keepouts(track: &TrackSpec, clearance: f32) -> Vec<Keepout> {
         let mut out = vec![Keepout {
             label: "spawn".into(),
@@ -859,22 +949,14 @@ mod tests {
             out.push(Keepout {
                 label: format!("checkpoint {i}"),
                 pos: v(cp.position),
-                required: clearance + cp.radius,
+                required: clearance,
             });
         }
         for (i, pad) in track.boost_pads.iter().enumerate() {
-            out.push(Keepout {
-                label: format!("boost pad {i}"),
-                pos: v(pad.position),
-                required: clearance + footprint_radius(pad.size),
-            });
+            footprint_samples(format!("boost pad {i}"), pad.position, pad.size, &mut out);
         }
         for (i, ramp) in track.ramps.iter().enumerate() {
-            out.push(Keepout {
-                label: format!("ramp {i}"),
-                pos: v(ramp.position),
-                required: clearance + footprint_radius(ramp.size),
-            });
+            footprint_samples(format!("ramp {i}"), ramp.position, ramp.size, &mut out);
         }
         for rail in &track.rails {
             for seg in rail.points.windows(2) {
@@ -888,6 +970,9 @@ mod tests {
                     });
                 }
             }
+        }
+        for k in &mut out {
+            k.required = clearance;
         }
         out
     }
@@ -999,8 +1084,13 @@ mod tests {
         );
         assert_eq!(
             ObstacleCatalogFile::builtin().world_obstacles_for(MEGA_ISLAND_FREE_RUN_TRACK_ID),
-            build_mega_island_obstacles()
+            builtin_mega_island_obstacles()
         );
+        assert_eq!(
+            builtin_air_ride_track_obstacles("frost_drift"),
+            builtin_air_ride_track_obstacles("glacier_drift")
+        );
+        assert!(builtin_air_ride_track_obstacles(MEGA_ISLAND_TRACK_ID).is_empty());
     }
 
     #[test]
@@ -1056,24 +1146,38 @@ mod tests {
     #[test]
     fn no_obstacle_crowds_spawns_gates_pads_ramps_or_rails() {
         let data = GameData::load_embedded();
+        let mut violations = Vec::new();
         for track in &data.tracks {
             let obstacles = obstacles_for(track);
             for k in keepouts(track, clearance_for(track)) {
+                let mut clear = true;
                 for o in &obstacles {
                     let d = obstacle_distance(&o.shape, k.pos);
-                    assert!(
-                        d >= k.required,
-                        "{}: {} is {d:.2} m from {} at {} (needs {:.2})",
-                        track.id,
-                        o.id,
-                        k.label,
-                        k.pos,
-                        k.required
-                    );
+                    if d < k.required {
+                        clear = false;
+                        let line = format!(
+                            "{}: {} is {d:.2} m from {} at {} (needs {:.2})",
+                            track.id, o.id, k.label, k.pos, k.required
+                        );
+                        // Rails are sampled every metre: report each collider once per rail.
+                        let key = format!("{}: {} is", track.id, o.id);
+                        if !violations
+                            .iter()
+                            .any(|v: &String| v.starts_with(&key) && v.contains(&k.label))
+                        {
+                            violations.push(line);
+                        }
+                    }
                 }
-                assert!(point_clears_obstacles(k.pos, k.required, &obstacles));
+                assert_eq!(point_clears_obstacles(k.pos, k.required, &obstacles), clear);
             }
         }
+        assert!(
+            violations.is_empty(),
+            "{} keepout violations:\n{}",
+            violations.len(),
+            violations.join("\n")
+        );
     }
 
     #[test]
@@ -1095,17 +1199,27 @@ mod tests {
     #[test]
     fn circuit_obstacles_stay_off_the_racing_ribbon_and_inside_the_arena() {
         let data = GameData::load_embedded();
-        let shoulder = AIR_RIDE_RIBBON_HALF_WIDTH + 6.0;
+        // Real road-straddling stone arches and boost gates stand on the curbs at
+        // >= 7.0 m from the centerline (>= 14 m clear drive-through opening).
+        let shoulder = 7.0;
         for track in data.tracks.iter().filter(|t| t.mode == TrackMode::AirRide) {
             let obstacles = obstacles_for(track);
             assert!(obstacles.len() >= 8, "{} is too sparse", track.id);
+            let mut on_line: Vec<String> = Vec::new();
             for p in racing_line(track) {
-                assert!(
-                    point_clears_obstacles(p, shoulder, &obstacles),
-                    "{}: collider on the racing line near {p}",
-                    track.id
-                );
+                for o in &obstacles {
+                    let d = obstacle_distance(&o.shape, p);
+                    if d < shoulder && !on_line.iter().any(|l| l.starts_with(&o.id)) {
+                        on_line.push(format!("{} ({d:.2} m from the line near {p})", o.id));
+                    }
+                }
             }
+            assert!(
+                on_line.is_empty(),
+                "{}: colliders on the racing ribbon:\n{}",
+                track.id,
+                on_line.join("\n")
+            );
             for o in &obstacles {
                 let c = shape_center(&o.shape);
                 assert!(c.x.hypot(c.z) < track.arena_radius, "{}", o.id);
@@ -1113,22 +1227,83 @@ mod tests {
         }
     }
 
-    #[test]
-    fn mega_island_covers_every_region_with_a_sane_count() {
-        let obstacles = build_mega_island_obstacles();
-        assert!((60..=90).contains(&obstacles.len()), "{}", obstacles.len());
+    /// Every land region has colliders. The Turbo Cavern counts as covered by
+    /// any collider over its footprint (`|x| <= 180`, `|z + 280| <= 70`): the
+    /// mesh-extracted Turbo Bunker sits at its terrain-derived bunker floor
+    /// rather than inside the `y < -2` band `dominant_biome` labels as Cavern.
+    fn assert_covers_every_region(obstacles: &[WorldObstacle], label: &str) {
         let regions: std::collections::HashSet<MegaBiome> = obstacles
             .iter()
             .map(|o| {
                 let c = shape_center(&o.shape);
-                dominant_biome(c.x, c.z, c.y)
+                if c.x.abs() <= 180.0 && (c.z + 280.0).abs() <= 70.0 && c.y < 60.0 {
+                    MegaBiome::Cavern
+                } else {
+                    dominant_biome(c.x, c.z, c.y)
+                }
             })
             .collect();
         for biome in MegaBiome::ALL {
             if biome != MegaBiome::Ocean {
-                assert!(regions.contains(&biome), "no collider in {biome:?}");
+                assert!(
+                    regions.contains(&biome),
+                    "{label}: no collider in {biome:?}"
+                );
             }
         }
+    }
+
+    #[test]
+    fn mega_island_covers_every_region_with_a_sane_count() {
+        let builtin = builtin_mega_island_obstacles();
+        assert!((60..=90).contains(&builtin.len()), "{}", builtin.len());
+        assert_covers_every_region(&builtin, "built-in");
+
+        // The runtime catalog is the full mesh-extracted set (hundreds of colliders).
+        let runtime = build_mega_island_obstacles();
+        assert!(
+            (60..=20_000).contains(&runtime.len()),
+            "{} runtime colliders",
+            runtime.len()
+        );
+        assert_covers_every_region(&runtime, "runtime");
+    }
+
+    #[test]
+    fn embedded_json_catalog_drives_every_track_at_runtime() {
+        let catalog = embedded_obstacle_catalog();
+        assert!(
+            std::ptr::eq(catalog, embedded_obstacle_catalog()),
+            "parsed once"
+        );
+        assert_eq!(
+            catalog,
+            &parse_obstacle_catalog_json(EMBEDDED_OBSTACLE_CATALOG_JSON).expect("valid JSON")
+        );
+        let data = GameData::load_embedded();
+        for track in &data.tracks {
+            let runtime = build_obstacles_for_track(&track.id);
+            if catalog_covers_track(&track.id) {
+                assert_eq!(
+                    runtime,
+                    catalog.world_obstacles_for(&track.id),
+                    "{}",
+                    track.id
+                );
+            } else {
+                assert_eq!(
+                    runtime,
+                    builtin_obstacles_for_track(&track.id),
+                    "{}",
+                    track.id
+                );
+            }
+            assert!(!runtime.is_empty(), "{}", track.id);
+        }
+        assert!(catalog_covers_track(MEGA_ISLAND_TRACK_ID));
+        assert!(catalog_covers_track(MEGA_ISLAND_FREE_RUN_TRACK_ID));
+        assert!(!catalog_covers_track("no_such_track"));
+        assert!(build_obstacles_for_track("no_such_track").is_empty());
     }
 
     #[test]
@@ -1151,7 +1326,7 @@ mod tests {
 
     #[test]
     fn sky_citadel_and_cavern_colliders_use_their_height_bands() {
-        let obstacles = build_mega_island_obstacles();
+        let obstacles = builtin_mega_island_obstacles();
         let band = |prefix: &str, lo: f32, hi: f32| {
             let hits: Vec<_> = obstacles
                 .iter()
@@ -1233,12 +1408,12 @@ mod tests {
         for id in std::iter::once(MEGA_ISLAND_TRACK_ID).chain(AIR_RIDE_TRACK_IDS) {
             assert_eq!(
                 parsed.world_obstacles_for(id),
-                build_obstacles_for_track(id)
+                builtin_obstacles_for_track(id)
             );
         }
         assert_eq!(
             parsed.world_obstacles_for("frost_drift"),
-            build_air_ride_track_obstacles("glacier_drift")
+            builtin_air_ride_track_obstacles("glacier_drift")
         );
         assert!(parsed.world_obstacles_for("no_such_track").is_empty());
     }

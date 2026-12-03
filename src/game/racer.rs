@@ -22,6 +22,7 @@ use crate::animation::{
 use crate::config::{GameData, TrackMode};
 use crate::game::world::{BoostPad, LaunchRamp};
 use crate::items::CollectedPatches;
+use crate::mechanics::combat::QUICK_SPIN_ATTACK_RADIUS;
 use crate::mechanics::{
     abilities::{
         AbilityRuntime, activate_equipped_ability, activate_signature_ability, step_ability_runtime,
@@ -44,12 +45,18 @@ use crate::mechanics::{
     rails::{RailGrindState, RailNetwork, RailStepOutcome},
     terrain::{BiomeId, TerrainField, slope_alignment_quat},
     touchdown_feedback::TouchdownFeedbackState,
-    wall_collision::{WorldCollisionMap, resolve_wall_collisions},
+    wall_collision::{
+        DynamicSolidVolumes, SUPPORT_STEP_TOLERANCE, WorldCollisionMap, closest_sweep_point_to_box,
+        destructible_wall_solid, garage_door_solid, resolve_wall_collisions_swept_with,
+    },
 };
 use crate::physics::HoverKinematics;
 use crate::world_interact::{
     cannons::{CannonEvent, CannonFlightState, CannonNetwork, step_cannon_flight},
-    destructibles::{DestructibleCatalog, WallHitOutcome, strike_destructible_wall},
+    destructibles::{
+        DestructibleCatalog, DestructibleWall, WALL_CONTACT_MARGIN, WallHitOutcome,
+        strike_destructible_wall,
+    },
     garages::{GarageCatalog, GarageEvent, step_garage},
     geysers::AirCurrentField,
     mega_terrain::MegaTerrainField,
@@ -83,6 +90,7 @@ struct PhysicsResources<'w> {
     rails: Res<'w, RailNetwork>,
     rail_spatial: Res<'w, RailSpatialIndex>,
     collision_map: Res<'w, WorldCollisionMap>,
+    dynamic_solids: ResMut<'w, DynamicSolidVolumes>,
     city_trial: ResMut<'w, CityTrialMatch>,
     audio_queue: ResMut<'w, AudioCueQueue>,
     session_stats: ResMut<'w, SessionStats>,
@@ -146,7 +154,8 @@ pub struct RacerPlugin;
 
 impl Plugin for RacerPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, spawn_player_and_camera)
+        app.init_resource::<DynamicSolidVolumes>()
+            .add_systems(Startup, spawn_player_and_camera)
             .add_systems(
                 Update,
                 (
@@ -465,6 +474,51 @@ fn handle_controls(
     }
 }
 
+/// Collision radius of the player machine against solid world geometry (m).
+pub const PLAYER_COLLISION_RADIUS: f32 = 1.35;
+
+/// Strike every destructible wall the racer touched anywhere along its move
+/// from `prev_pos` this frame (so a fast racer can't skip a wall between two
+/// frames), handling shatter rewards. Walls that survive stay solid and are
+/// collided with by the swept solver.
+fn strike_destructibles_along_sweep(
+    walls: &mut [DestructibleWall],
+    prev_pos: Vec3,
+    r: &mut PlayerDriveQueryItem<'_, '_>,
+    res: &mut PhysicsResources<'_>,
+) {
+    let spinning = r.spin_state.is_spinning();
+    let reach = if spinning {
+        QUICK_SPIN_ATTACK_RADIUS.max(WALL_CONTACT_MARGIN)
+    } else {
+        WALL_CONTACT_MARGIN
+    };
+    for wall in walls {
+        if wall.broken {
+            continue;
+        }
+        let probe = closest_sweep_point_to_box(
+            prev_pos,
+            r.kin.position,
+            wall.position - wall.half_extents,
+            wall.position + wall.half_extents,
+            reach,
+        );
+        if let WallHitOutcome::Shattered { .. } = strike_destructible_wall(
+            wall,
+            probe,
+            r.kin.forward_speed,
+            spinning,
+            r.patches.offense,
+        ) {
+            res.audio_queue.push(AudioCue::WallShatter);
+            if let Some(patch) = res.game_data.items.stat_patches.first() {
+                r.patches.collect(patch);
+            }
+        }
+    }
+}
+
 fn biome_display_name(biome: BiomeId) -> &'static str {
     match biome {
         BiomeId::City => "City Downtown",
@@ -676,6 +730,13 @@ fn drive_player_racer(
             }
         }
     }
+    // Solid rooftops / mesa tops / platforms the racer has landed on act as ground.
+    if let Some(roof_y) = res
+        .collision_map
+        .support_height(r.kin.position, SUPPORT_STEP_TOLERANCE)
+    {
+        ground_height = ground_height.max(roof_y);
+    }
 
     let surface = surface_kind.properties();
     spec.cruise_speed *= surface.speed_mult;
@@ -702,6 +763,7 @@ fn drive_player_racer(
 
     // 5. Rails -> Flight + Flight Assist -> Hover + Kirby Air Ride Slip-Angle Drift -> Solid Wall Collision!
     let mut drift_intensity = 0.0_f32;
+    let mut destructibles_struck = false;
     let mut drift_slip_sign = 0.0_f32;
     if !r.cannon_state.is_controlling() {
         let rail_cfg = RailFeelConfig::default();
@@ -842,13 +904,40 @@ fn drive_player_racer(
                 r.feedback.on_drift_boost(drift_out.drift_tier);
             }
 
-            // Solid 3D obstacle/wall collision solver (glancing spark slide vs head-on slam).
+            // Destructible walls are struck along this frame's whole sweep: a ram or
+            // Quick Spin that shatters one lets the racer through, anything else
+            // leaves it standing, and a standing wall is solid below.
+            if is_open_world {
+                strike_destructibles_along_sweep(
+                    &mut mega.destructibles.walls,
+                    prev_pos,
+                    &mut r,
+                    &mut res,
+                );
+                destructibles_struck = true;
+            }
+            // Dynamic barriers this frame: unbroken destructible walls + garage doors
+            // at their current roll-up height (reused buffer: no per-frame alloc).
+            let solids = &mut res.dynamic_solids.volumes;
+            solids.clear();
+            solids.extend(
+                mega.destructibles
+                    .walls
+                    .iter()
+                    .filter_map(destructible_wall_solid),
+            );
+            solids.extend(mega.garages.garages.iter().filter_map(garage_door_solid));
+
+            // Swept (anti-tunneling) solid collision from where the racer started this
+            // frame: glancing spark slide vs head-on slam, rooftop landings.
             let mut vel_xz = r.drift.velocity_xz;
-            if let Some(hit) = resolve_wall_collisions(
+            if let Some(hit) = resolve_wall_collisions_swept_with(
                 &mut r.kin,
                 &mut vel_xz,
+                prev_pos,
                 &res.collision_map,
-                1.25,
+                &res.dynamic_solids.volumes,
+                PLAYER_COLLISION_RADIUS,
                 spec.weight,
                 dt,
             ) {
@@ -952,25 +1041,14 @@ fn drive_player_racer(
         }
 
         mega.destructibles.step_respawns(dt);
-        for wall in &mut mega.destructibles.walls {
-            match strike_destructible_wall(
-                wall,
-                r.kin.position,
-                r.kin.forward_speed,
-                r.spin_state.is_spinning(),
-                r.patches.offense,
-            ) {
-                WallHitOutcome::Shattered { .. } => {
-                    res.audio_queue.push(AudioCue::WallShatter);
-                    if let Some(patch) = res.game_data.items.stat_patches.first() {
-                        r.patches.collect(patch);
-                    }
-                }
-                WallHitOutcome::BlockedBounce => {
-                    r.kin.forward_speed *= 0.45;
-                }
-                WallHitOutcome::Cracked { .. } | WallHitOutcome::Missed => {}
-            }
+        if !destructibles_struck {
+            // Rails / cannons skipped the solid solver; still let them break walls.
+            strike_destructibles_along_sweep(
+                &mut mega.destructibles.walls,
+                prev_pos,
+                &mut r,
+                &mut res,
+            );
         }
 
         let _ = mega.streaming.update_player(r.kin.position);
