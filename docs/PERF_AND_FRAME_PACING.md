@@ -51,7 +51,7 @@ Use a physical phone for frame-time, thermal and battery measurements. Software 
 
 ## Browser downloads
 
-Run `tools/build_wasm_release.sh`, then serve the production image over HTTPS or localhost. Use a fresh browser profile for each cold run. Load `/?touch=1` and wait for the rider and track to appear before collecting the following in the browser console.
+Run `tools/build_wasm_release.sh`, then serve the production image over HTTPS or through the loopback interface. Use a fresh browser profile for each cold run. Load `/?touch=1` and wait for the rider and track to appear before collecting the following in the browser console.
 
 ```js
 const page = performance.getEntriesByType("navigation")[0];
@@ -67,7 +67,9 @@ console.table({
 
 Expect one engine request per page load. Check `transferSize` for a cache hit on a normal reload. `encodedBodySize` describes the compressed resource even when it was cached. Record the initial menu and race entry separately. Starting a race fetches its opponents, driving effects and gameplay sounds.
 
-A Chromium browser test at 844 × 390 with Brotli compared the release to `14292fc`. The initial menu went from 37 requests and 5,297,353 encoded bytes to 22 requests and 3,113,443 bytes. Median navigation to the touch menu was 9.47 s before and 5.39 s after, across three cold loads each. Only the WASM response was rate limited, using Nginx `limit_rate 500000` on localhost. The timing endpoint was the loading overlay becoming hidden. Real phone network latency, compilation and rendering costs vary.
+A Chromium browser test at 844 × 390 with Brotli compared the release to `14292fc`. The initial menu went from 37 requests and 5,297,353 encoded bytes to 22 requests and 3,113,443 bytes. Entering the default race from that menu fetched an additional 324,871 bytes, including sound effects, rivals and driving effects.
+
+Median navigation to the touch menu was 9.47 s before and 5.39 s after, across three cold loads each. The browser and Nginx ran on the same machine. A temporary Nginx `limit_rate 500000` directive capped only the WASM response at 4 Mbps. Timing ended when the loading overlay disappeared. Real phone network latency, compilation and rendering costs vary.
 
 ## Geometry and transfer budgets
 
