@@ -226,7 +226,7 @@ pub(super) struct TrackCacheParams<'w> {
     hud_throttle: ResMut<'w, HudUpdateThrottle>,
 }
 
-/// Machine index shown on a `MachinePad` pickup. Open-world tracks assign
+/// Initial machine index shown on a parked `MachinePad`. Open-world tracks assign
 /// machines sequentially (`pad_counter % len`) so consecutive pedestals show
 /// every machine; circuits keep the seeded pick.
 pub fn machine_pad_slot(
@@ -316,6 +316,7 @@ pub(super) fn switch_map(
     }
     if open_world {
         *interact.garages = GarageCatalog::mega_island_defaults();
+        super::garage::spawn_parked_rides(&mut commands, &data, &interact.garages);
         *interact.cannons = CannonNetwork::mega_island_defaults();
         *interact.destructibles = DestructibleCatalog::mega_island_defaults();
         *interact.switch_bridges = SwitchBridgeNetwork::mega_island_defaults();
@@ -392,9 +393,6 @@ pub(super) fn switch_map(
             },
         ));
     }
-    // Open-world machine pedestals showcase machines in order (0, 1, 2 ...),
-    // so the 8 Showroom Plaza pads always display all 8 distinct machines.
-    let mut pad_counter = 0usize;
     for (slot, spawn) in track.item_spawns.iter().enumerate() {
         let seed = slot + data.active_track_index;
         let (index, path, color) = match spawn.category {
@@ -413,11 +411,7 @@ pub(super) fn switch_map(
                 let v = &data.items.abilities[i];
                 (i, &v.model, v.color)
             }
-            SpawnCategory::MachinePad => {
-                let i = machine_pad_slot(open_world, &mut pad_counter, seed, data.machines.len());
-                let v = &data.machines[i];
-                (i, &v.model, v.primary_color)
-            }
+            SpawnCategory::MachinePad => continue,
         };
         let origin = Vec3::from_array(spawn.position);
         commands.spawn((
@@ -439,7 +433,7 @@ pub(super) fn switch_map(
 #[allow(clippy::type_complexity)]
 pub(super) fn update_pickups(
     time: Res<Time<super::driving::Driving>>,
-    mut data: ResMut<GameData>,
+    data: Res<GameData>,
     city_trial: Option<Res<CityTrialMatch>>,
     mut audio_queue: Option<ResMut<AudioCueQueue>>,
     mut rider: Single<
@@ -478,7 +472,7 @@ pub(super) fn update_pickups(
         }
         visibility.set_if_neq(Visibility::Inherited);
         let phase = time.elapsed_secs() + pickup.index as f32;
-        if magnet_radius > 0.0 && pickup.category != SpawnCategory::MachinePad {
+        if magnet_radius > 0.0 {
             let pulled = pull_pickup_toward_rider(
                 rider.0.position,
                 transform.translation,
@@ -492,7 +486,7 @@ pub(super) fn update_pickups(
             transform.translation.y = pickup.origin.y + phase.sin() * 0.22;
         }
         transform.rotation = Quat::from_rotation_y(phase * 0.7);
-        let check_pos = if magnet_radius > 0.0 && pickup.category != SpawnCategory::MachinePad {
+        let check_pos = if magnet_radius > 0.0 {
             transform.translation
         } else {
             pickup.origin
@@ -547,13 +541,7 @@ pub(super) fn update_pickups(
                 pickup.loot_seed = pickup.loot_seed.wrapping_add(drop_count);
                 AudioCue::BoxBreak
             }
-            SpawnCategory::MachinePad => {
-                if !data.active_track().mode.is_open_world() {
-                    continue;
-                }
-                data.active_machine_index = pickup.index;
-                AudioCue::MachineSwap
-            }
+            SpawnCategory::MachinePad => continue,
         };
         if let Some(q) = audio_queue.as_deref_mut() {
             q.push(cue);
@@ -821,7 +809,6 @@ mod tests {
             (SpawnCategory::Patch, 0),
             (SpawnCategory::Box, 0),
             (SpawnCategory::Ability, 1),
-            (SpawnCategory::MachinePad, 2),
         ] {
             entities.push(
                 app.world_mut()
@@ -844,7 +831,7 @@ mod tests {
         let loadout = app.world().get::<CollectedPatches>(racer).unwrap();
         assert_eq!(loadout.count, expected_count);
         assert_eq!(loadout.ability.as_ref(), Some(&expected_ability));
-        assert_eq!(app.world().resource::<GameData>().active_machine_index, 2);
+        assert_eq!(app.world().resource::<GameData>().active_machine_index, 0);
         for entity in &entities {
             assert_eq!(
                 app.world().get::<Visibility>(*entity),

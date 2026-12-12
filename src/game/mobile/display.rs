@@ -12,6 +12,7 @@ use crate::{
         audio_bus::AudioBusConfig,
         feedback_hud::{banner_content, compact_free_run_badge, race_card_text, stadium_card_text},
         free_run::{BIOME_WARP_HUBS, FreeRunState, biome_label},
+        garage::{Nearby, Session},
         hud::format_compact_hud,
         menu::{humanize_id, mode_badge, start_label},
         racer::PlayerRacer,
@@ -30,7 +31,6 @@ use crate::{
         touchdown_feedback::TouchdownFeedbackState,
     },
     physics::HoverKinematics,
-    world_interact::garages::GarageCatalog,
 };
 
 #[derive(PartialEq)]
@@ -42,11 +42,13 @@ pub(super) struct Selection {
     muted: bool,
     loading: bool,
     stadium: bool,
+    garage: Option<Session>,
 }
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn screen(
     nav: Res<Navigation>,
+    garage: Res<Session>,
     state: Res<State<AppState>>,
     data: Res<GameData>,
     summary: Res<MatchSummary>,
@@ -63,6 +65,7 @@ pub(super) fn screen(
         muted: sound.muted,
         loading: nav.waiting.is_some(),
         stadium: board.active,
+        garage: (*state.get() == AppState::Garage).then_some(*garage),
     };
     if previous.as_ref() == Some(&selection) {
         return;
@@ -73,6 +76,20 @@ pub(super) fn screen(
     let results = (selection.state == AppState::Results).then_some(&*summary);
     let hubs = (selection.state == AppState::Paused && track.mode.is_free_run())
         .then(|| BIOME_WARP_HUBS.map(|h| (h.name, free.is_discovered(h.biome))));
+    let showroom = selection.garage.map(|session| {
+        json!({
+            "choice": session.choice,
+            "equipped": data.active_machine_index,
+            "offer": session.offer.map(|s| s.index),
+            "rides": data.machines.iter().map(|ride| json!({
+                "id": ride.id,
+                "name": ride.name,
+                "class": humanize_id(&ride.archetype),
+                "tagline": ride.tagline,
+                "ratings": ride.stats_rating,
+            })).collect::<Vec<_>>(),
+        })
+    });
     browser::show(
         &json!({
             "screen": selection.state,
@@ -87,6 +104,7 @@ pub(super) fn screen(
             "muted": sound.muted,
             "loading": selection.loading,
             "stadium": board.active,
+            "garage": showroom,
             "hubs": hubs,
             "results": results,
         })
@@ -112,7 +130,7 @@ struct Instruments<'a> {
     special: f32,
     item: Option<&'a str>,
     cooldown: f32,
-    garage: bool,
+    parked: Option<&'a str>,
 }
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -123,7 +141,7 @@ pub(super) fn telemetry(
     timer: Res<CountdownTimer>,
     live: Res<LiveStandings>,
     city: Res<CityTrialMatch>,
-    garages: Res<GarageCatalog>,
+    nearby: Res<Nearby>,
     free: Res<FreeRunState>,
     stadium: Res<StadiumScoreboard>,
     player: Single<
@@ -229,15 +247,7 @@ pub(super) fn telemetry(
         special: abilities.signature_cooldown,
         item: patches.ability.as_deref(),
         cooldown: abilities.cooldown_remaining,
-        // Put the swap button within reach before the door starts opening.
-        garage: mode.is_open_world()
-            && !stadium.active
-            && garages.garages.iter().any(|g| {
-                let ahead = kin.position + kin.forward_xz() * kin.forward_speed.max(0.) * 0.45;
-                !g.door.locked
-                    && !g.bays.is_empty()
-                    && (g.in_trigger(kin.position) || g.in_trigger(ahead))
-            }),
+        parked: nearby.0.map(|slot| data.machines[slot.index].name.as_str()),
     };
     if let Ok(text) = serde_json::to_string(&view) {
         browser::show(&text);

@@ -2,8 +2,8 @@
 // thumb, and latch momentary taps so a short press survives a slow frame.
 export const driving = screen => screen === "playing" || screen === "countdown";
 
-const neutral = () => ({ x: 0, y: 0, charge: false, garage: false });
-const activeControls = new Set(["stick", "charge", "garage", "spin", "signature", "ability"]);
+const neutral = () => ({ x: 0, y: 0, charge: false });
+const activeControls = new Set(["stick", "charge", "spin", "signature", "ability"]);
 
 export class Controls {
   owners = new Map();
@@ -29,9 +29,9 @@ export class Controls {
     if (!driving(this.screen) || !activeControls.has(key) || this.owners.has(id)) return false;
     for (const taken of this.owners.values()) if (taken === key) return false;
     this.owners.set(id, key);
-    if (key === "charge" || key === "garage") {
+    if (key === "charge") {
       this.held[key] = true;
-      if (key === "charge") delete this.edges.release;
+      delete this.edges.release;
     } else if (key !== "stick") {
       this.edges[key] = true;
     }
@@ -53,9 +53,9 @@ export class Controls {
     this.owners.delete(id);
     if (key === "stick") {
       this.held.x = this.held.y = 0;
-    } else if (key === "charge" || key === "garage") {
+    } else if (key === "charge") {
       this.held[key] = false;
-      if (key === "charge" && !cancelled) this.edges.release = true;
+      if (!cancelled) this.edges.release = true;
     }
     this.dirty = true;
     return key;

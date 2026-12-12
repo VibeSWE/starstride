@@ -114,7 +114,13 @@ function sheet(which) {
 function activate(event) {
   const button = event.target.closest("button");
   if (!button || button.disabled) return;
-  const { action, menu, hub, control } = button.dataset;
+  const { action, menu, hub, control, garage, ride } = button.dataset;
+  if (action === "garage") {
+    cancelTouches();
+    return controls.command({ garage: "open" });
+  }
+  if (garage) return controls.command({ garage });
+  if (ride !== undefined) return controls.command({ garage: { pick: Number(ride) } });
   if (menu) return controls.command({ menu });
   if (hub !== undefined) {
     sheet(null);
@@ -215,6 +221,49 @@ function renderPodium(result) {
   text(get("#result-stats"), best + "Top speed " + Math.round(result.stats.peak_speed_kmh) + " km/h");
 }
 
+function renderGarage({ rides, choice, equipped, offer }) {
+  const grid = get("#ride-options");
+  if (!grid.children.length) {
+    for (const [index, ride] of rides.entries()) {
+      const button = document.createElement("button");
+      button.dataset.ride = index;
+      const image = document.createElement("img");
+      image.alt = "";
+      image.draggable = false;
+      image.onerror = () => { image.hidden = true; };
+      image.src = "assets/ui/garage/" + encodeURIComponent(ride.id) + ".png";
+      const label = document.createElement("span");
+      text(label, ride.name);
+      button.append(image, label);
+      grid.append(button);
+    }
+  }
+  for (const [i, button] of Array.from(grid.children).entries()) {
+    button.setAttribute("aria-pressed", String(choice === i));
+    button.classList.toggle("equipped", equipped === i);
+    button.classList.toggle("offer", offer === i);
+    button.setAttribute("aria-label", rides[i].name +
+      (equipped === i ? ", current ride" : offer === i ? ", parked nearby" : ""));
+  }
+  const ride = rides[choice], currentRide = rides[equipped];
+  const same = equipped === choice, trade = choice === offer;
+  text(get("#ride-title"), ride.name);
+  text(get("#ride-class"), ride.class);
+  text(get("#ride-tagline"), ride.tagline);
+  text(get("#compare-title"), same ? "Current ride" :
+    (trade ? "Leave " + currentRide.name + " here" : "Compared with " + currentRide.name));
+  for (const row of get("#ride-stats").children) {
+    const key = row.dataset.stat;
+    const value = ride.ratings[key], change = value - currentRide.ratings[key];
+    row.style.setProperty("--rating", value);
+    row.setAttribute("aria-label", key + " " + value + " out of 5");
+    const delta = row.lastElementChild;
+    text(delta, change > 0 ? "+" + change : change < 0 ? String(change) : "");
+    delta.classList.toggle("lower", change < 0);
+  }
+  text(get('[data-garage="equip"] span'), same ? "Keep ride" : trade ? "Trade rides" : "Equip ride");
+}
+
 function renderScreen(view) {
   const { screen, mode, muted } = view;
   const change = screen !== controls.screen;
@@ -233,6 +282,9 @@ function renderScreen(view) {
   ui.dataset.mode = mode;
   ui.classList.toggle("finale", view.stadium);
   get("#phone-menu").hidden = screen !== "mainMenu";
+  get("#phone-garage").hidden = screen !== "garage";
+  if (screen === "garage") renderGarage(view.garage);
+  get("#pit-stop").hidden = screen !== "playing" || view.stadium;
   get("#phone-drive").hidden = !driving(screen);
   get("#phone-pause").hidden = screen !== "paused";
   get("#phone-results").hidden = screen !== "results";
@@ -242,7 +294,7 @@ function renderScreen(view) {
     text(get("#label-track"), view.label);
     for (const field of ["track", "rider", "machine"]) text(get("#value-" + field), view[field]);
     text(get("#signature-name"), view.signature);
-    for (const meter of ui.querySelectorAll(".stats i")) {
+    for (const meter of ui.querySelectorAll("#phone-menu .stats i")) {
       const rating = view.ratings[meter.id.slice(5)];
       meter.style.setProperty("--rating", rating);
       meter.setAttribute("aria-label", rating + " out of 5");
@@ -257,6 +309,9 @@ function renderScreen(view) {
     text(get("#pause-location"), view.track + "  ·  " + view.machine);
     for (const b of ui.querySelectorAll(".free")) b.hidden = mode !== "free_run";
     get('[data-action="stadium"]').hidden = mode !== "city_trial" || view.stadium;
+    const garage = get('#phone-pause [data-action="garage"]');
+    garage.hidden = view.stadium;
+    garage.classList.toggle("wide", mode === "air_ride");
     const hubs = get("#warps");
     hubs.replaceChildren();
     view.hubs?.forEach(([name, visited], i) => {
@@ -294,7 +349,14 @@ function instruments(view) {
   setAction("charge", airborne ? "Level" : controls.held.charge ? "Release" : "Charge", false);
   setAction("spin", "Spin", !view.spin);
   setAction("signature", view.special > 0 ? Math.ceil(view.special) + "s" : "Special", view.special > 0);
-  get('[data-control="garage"]').hidden = !view.garage && !controls.held.garage;
+  const pit = get("#pit-stop");
+  pit.classList.toggle("nearby", Boolean(view.parked));
+  text(pit.lastElementChild, view.parked || "Garage");
+  const prompt = view.parked ? "Garage, trade for " + view.parked : "Garage";
+  if (pit.getAttribute("aria-label") !== prompt) {
+    pit.setAttribute("aria-label", prompt);
+    pit.firstElementChild.outerHTML = icon(view.parked ? "swap" : "garage");
+  }
   const item = get('[data-control="ability"]');
   item.hidden = !view.item;
   if (view.item) {

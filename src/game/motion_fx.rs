@@ -34,7 +34,8 @@ impl Plugin for MotionFxPlugin {
             Update,
             draw.after(StarstrideSet::Camera)
                 .before(StarstrideSet::Ui)
-                .run_if(not(in_state(AppState::Paused))),
+                .run_if(not(in_state(AppState::Paused)))
+                .run_if(not(in_state(AppState::Garage))),
         );
     }
 }

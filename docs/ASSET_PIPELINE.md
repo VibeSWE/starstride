@@ -22,6 +22,14 @@ Each entry in `machines.json` defines one playable hover-machine:
 | `glide_lift` / `gravity` | Controls airborne glide duration when pulling back |
 | `weight` | Relative mass for drift response, wall recoil and racer-to-racer knockback |
 
+The garage reads the six `stats_rating` values directly from each machine. Rebuild the 168 × 112 transparent thumbnails under `assets/ui/garage/` after a machine model or ID changes. The turntable and surrounding service deck share a separate model. These assets load on first entry to the garage.
+
+```bash
+blender -b --factory-startup --python-exit-code 1 -P tools/render_garage_icons.py
+python3 -B tools/generate_garage.py
+python3 -B tools/validate_all_assets.py
+```
+
 ## 2. Authoring `.glb` Models in Blender
 
 1. Set scene units to **Metric** (`1.0` Blender unit = `1.0` meter).
@@ -54,7 +62,7 @@ python3 tools/generate_items.py
 blender --background --python tools/generate_mr_flying_jelly_bean.py
 ```
 
-- `machines.json` and `characters.json` describe 8 machines and 7 riders (including Blender-authored `mr_flying_jelly_bean`). Rider multipliers apply before collected patch deltas. Switch machines with Tab and riders with C.
+- `machines.json` and `characters.json` describe 8 machines and 7 riders (including Blender-authored `mr_flying_jelly_bean`). Rider multipliers apply before collected patch deltas. Open the garage with G, cycle machines with Tab and switch riders with C.
 - `tracks.json` describes the four circuits and two island modes. For each launch ramp, `takeoff.forward` gives the XZ direction of travel and `takeoff.lip` gives the distance from its center to the launch edge. The circuit exporter and simulation use the same values.
 - `circuit.json` sets road and curb dimensions, markings and scrape behavior. Rebuild the circuit models after editing geometry or paint. Tune steering, magnetic rail capture and boosted turns in `drift_and_rails.json`.
 - `rig_mounts.json` locates each machine’s seat and exhaust in local coordinates. Check rider placement in the menu and exhaust alignment through a turn.

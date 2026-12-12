@@ -54,6 +54,7 @@ impl Plugin for AnimatorPlugin {
             )
                 .chain()
                 .run_if(not(in_state(AppState::Paused)))
+                .run_if(not(in_state(AppState::Garage)))
                 .in_set(StarstrideSet::Animation),
         );
     }

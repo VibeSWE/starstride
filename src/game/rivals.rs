@@ -251,6 +251,9 @@ fn spawn_rivals_on_change(
     mut last_reset: Local<bool>,
     mut generation: Local<usize>,
 ) {
+    if *state.get() == AppState::Garage {
+        return;
+    }
     let reset_now = reset.as_ref().is_some_and(|r| r.requested);
     let reset_edge = reset_now && !*last_reset;
     *last_reset = reset_now;

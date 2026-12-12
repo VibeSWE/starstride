@@ -6,6 +6,7 @@ mod driving;
 pub mod feedback_hud;
 pub mod feel_vfx;
 pub mod free_run;
+mod garage;
 pub mod hud;
 mod lighting;
 pub mod menu;
@@ -50,6 +51,7 @@ impl Plugin for StarstrideGamePlugin {
             feedback_hud::FeedbackHudPlugin,
             menu::MenuPlugin,
             free_run::FreeRunPlugin,
+            garage::GaragePlugin,
         ))
         .add_systems(
             Update,

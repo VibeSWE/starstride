@@ -96,11 +96,11 @@ test("one thumb can steer and pitch while another charges and releases", () => {
   assert(controls.start(11, "stick"));
   assert(controls.start(22, "charge"));
   controls.move(11, -3, 4);
-  assert.deepEqual(read(controls).input, { x: -0.6, y: 0.8, charge: true, garage: false });
+  assert.deepEqual(read(controls).input, { x: -0.6, y: 0.8, charge: true });
   assert.equal(controls.read(), undefined);
   controls.end(22);
   controls.end(22, true); // lostpointercapture after pointerup
-  assert.deepEqual(read(controls).input, { x: -0.6, y: 0.8, charge: false, garage: false, release: true });
+  assert.deepEqual(read(controls).input, { x: -0.6, y: 0.8, charge: false, release: true });
   controls.end(11);
   assert.equal(read(controls).input.x, 0);
   assert.equal(controls.read(), undefined);
@@ -116,12 +116,12 @@ test("no second owner, stuck button, or boost on cancellation", () => {
   controls.end(0, true);
   const { input } = read(controls);
   assert(!input.charge && !input.release);
-  controls.start(0, "garage");
+  controls.start(0, "charge");
   controls.start(1, "stick");
   controls.move(1, 0.7, -0.2);
   controls.cancel();
   assert.equal(controls.owners.size, 0);
-  assert.deepEqual(read(controls).input, { x: 0, y: 0, charge: false, garage: false });
+  assert.deepEqual(read(controls).input, { x: 0, y: 0, charge: false });
 });
 
 test("a re-press before the next sample supersedes an old release", () => {
@@ -220,4 +220,27 @@ test("alternating long and short frames quickly switch to battery resolution", (
   quality.select("sharp");
   for (let i = 0; i < 25; i++) assert.equal(tick(210), false);
   assert.equal(quality.level, 3);
+});
+
+test("opening the garage cancels both thumbs and keeps a tap to equip after preview", () => {
+  const controls = ride();
+  controls.start(1, "stick");
+  controls.move(1, -0.9, 0);
+  controls.start(2, "charge");
+  controls.cancel();
+  controls.command({ garage: "open" });
+  assert.deepEqual(read(controls), {
+    screen: "playing", input: { x: 0, y: 0, charge: false }, actions: [{ garage: "open" }],
+  });
+  controls.transition("garage");
+  assert.equal(controls.end(2), undefined);
+  assert(!controls.start(3, "charge"));
+  controls.command({ garage: { pick: 3 } });
+  controls.command({ garage: "equip" });
+  const packet = read(controls);
+  assert.equal(packet.screen, "garage");
+  assert.deepEqual(packet.actions, [{ garage: { pick: 3 } }, { garage: "equip" }]);
+  controls.transition("playing");
+  assert.deepEqual(read(controls).input, { x: 0, y: 0, charge: false });
+  assert.equal(controls.read(), undefined);
 });

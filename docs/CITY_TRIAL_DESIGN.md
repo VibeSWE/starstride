@@ -39,7 +39,7 @@ flowchart TB
 
 ## Five-minute round
 
-Use elapsed simulation time. At 0:00 start riders around the plaza with their selected machine and zero upgrade steps. Keep earned steps with the rider through swaps. Holding charge on a machine pad for 1 s exchanges machines with the parked slot. Show the incoming base stats during the hold.
+Use elapsed simulation time. At 0:00 start riders around the plaza with their selected machine and zero upgrade steps. Keep earned steps with the rider through swaps. Open the garage at a machine pad to compare the parked ride’s base stats, then confirm the trade to leave the old machine in its slot.
 
 | Elapsed | Round beat |
 |---|---|

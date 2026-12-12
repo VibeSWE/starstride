@@ -479,14 +479,11 @@ pub fn warp_banner_text(
     (title, format!("{}  |  {progress}", ascii_ui(hub.tagline)))
 }
 
-/// `("MACHINE: <NAME>", "<ARCHETYPE> - [TAB] NEXT")`.
+/// Ride name and archetype, independent of input device.
 pub fn machine_banner_text(name: &str, archetype: &str) -> (String, String) {
     (
         format!("MACHINE: {}", ascii_ui(name).to_uppercase()),
-        format!(
-            "{} - [TAB] NEXT",
-            ascii_ui(&humanize_id(archetype)).to_uppercase()
-        ),
+        ascii_ui(&humanize_id(archetype)).to_uppercase(),
     )
 }
 
@@ -507,6 +504,10 @@ pub fn free_run_badge_text(discovered: usize) -> String {
 /// Returns the new machine index.
 pub fn swap_to_next_machine(data: &mut GameData, state: &mut FreeRunState) -> usize {
     data.cycle_machine();
+    record_swap(data, state)
+}
+
+pub(super) fn record_swap(data: &GameData, state: &mut FreeRunState) -> usize {
     let index = data.active_machine_index;
     state.mark_machine(index);
     let machine = data.active_machine();
@@ -840,7 +841,8 @@ mod tests {
         assert_eq!(seen.len(), count);
         assert_eq!(s.machines_tested_count() as usize, count.min(8));
         assert!(s.biome_banner_title.starts_with("MACHINE: "));
-        assert!(s.biome_banner_detail.ends_with(" - [TAB] NEXT"));
+        assert!(!s.biome_banner_detail.is_empty());
+        assert!(!s.biome_banner_detail.contains("TAB"));
     }
 
     #[test]

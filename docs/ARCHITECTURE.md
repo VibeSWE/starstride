@@ -12,6 +12,8 @@ src/
     mod.rs        -> StarstrideGamePlugin
     world.rs      -> Sky Meadow track geometry, lighting, boost pads, ramps, static colliders
     racer.rs      -> Keyboard, gamepad and touch input, hover movement and follow camera
+    garage.rs     -> Shared ride selection, confirmation and session rules
+    garage/       -> Parked machines, service deck camera and desktop controls
     mobile.rs     -> Browser input packets, menu actions, course readiness and shadow settings
     mobile/       -> Touch telemetry, scenery visibility and headless tests
     hud.rs        -> Speed, machine, flight state, and boost charge gauge overlay
@@ -19,7 +21,7 @@ web/
   device.js       -> One startup decision for touch layout and release engine
   controls.js     -> Pointer ownership, latched taps and pixel budgets
   touch.js        -> Browser events, layout, rendering scale and HUD updates
-  view.js         -> Touch menu, driving controls, pause and results markup
+  view.js         -> Touch menu, garage, driving controls, pause and results markup
   touch.css       -> Safe areas, portrait and landscape layouts
 ```
 

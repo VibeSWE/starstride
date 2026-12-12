@@ -125,7 +125,10 @@ pub fn quantize_alpha(alpha: f32) -> u8 {
 
 /// The overlay is hidden on the main menu and the results screen.
 pub fn overlay_visible_in(state: Option<&AppState>) -> bool {
-    !matches!(state, Some(AppState::MainMenu) | Some(AppState::Results))
+    !matches!(
+        state,
+        Some(AppState::MainMenu | AppState::Garage | AppState::Results)
+    )
 }
 
 /// Formats the perf pill. Integer-rounded so identical readings produce

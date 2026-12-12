@@ -42,7 +42,8 @@ fn fit_ui(
     if w <= 0. || h <= 0. {
         return;
     }
-    let value = if w / h < PORTRAIT && *state.get() == AppState::MainMenu {
+    let value = if w / h < PORTRAIT && matches!(state.get(), AppState::MainMenu | AppState::Garage)
+    {
         (w / 550.).min(h / 1030.)
     } else {
         (w / 1140.).min(h / 710.)

@@ -110,7 +110,9 @@ impl Plugin for FeelVfxPlugin {
         app.add_systems(
             Update,
             (
-                attach_feel_vfx_children.run_if(not(in_state(AppState::MainMenu))),
+                attach_feel_vfx_children
+                    .run_if(not(in_state(AppState::MainMenu)))
+                    .run_if(not(in_state(AppState::Garage))),
                 auto_spawn_setpieces,
             )
                 .in_set(StarstrideSet::WorldSync),
@@ -123,12 +125,14 @@ impl Plugin for FeelVfxPlugin {
                 sync_turntable_pads,
             )
                 .run_if(not(in_state(AppState::Paused)))
+                .run_if(not(in_state(AppState::Garage)))
                 .in_set(StarstrideSet::Feedback),
         )
         .add_systems(
             Update,
             drive_player_feel_vfx
                 .run_if(not(in_state(AppState::Paused)))
+                .run_if(not(in_state(AppState::Garage)))
                 .in_set(StarstrideSet::Animation),
         );
     }

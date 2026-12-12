@@ -46,17 +46,17 @@ fn two_thumbs_keep_steering_while_release_and_spin_fire_once() {
 fn start_signal_keeps_the_stick_but_a_menu_or_invalid_sample_clears_it() {
     let mut input = TouchInput::default();
     let mut nav = Navigation::default();
-    let engage = r#"{"screen":"countdown","input":{"x":-1.4,"y":1.1,"garage":true},"actions":[]}"#;
+    let engage = r#"{"screen":"countdown","input":{"x":-1.4,"y":1.1,"charge":true},"actions":[]}"#;
     sample(AppState::Playing, &mut input, &mut nav, Some(engage));
     assert_eq!(input.axes(), Vec2::new(-1., 1.));
-    assert!(input.garage);
+    assert!(input.charge);
     sample(AppState::Paused, &mut input, &mut nav, None);
     assert_eq!(input.axes(), Vec2::ZERO);
-    assert!(!input.garage && !input.release);
+    assert!(!input.charge && !input.release);
     sample(AppState::Playing, &mut input, &mut nav, Some(engage));
     sample(AppState::Playing, &mut input, &mut nav, Some("broken"));
     assert_eq!(input.axes(), Vec2::ZERO);
-    assert!(!input.garage && !input.release);
+    assert!(!input.charge && !input.release);
     sample(
         AppState::Playing,
         &mut input,
@@ -73,11 +73,14 @@ fn phone() -> App {
         .insert_resource(GameData::load_embedded())
         .init_resource::<ButtonInput<KeyCode>>()
         .init_resource::<Navigation>()
+        .init_resource::<garage::Requests>()
+        .init_resource::<garage::Session>()
+        .init_resource::<garage::Nearby>()
         .init_resource::<FreeRunState>()
         .init_resource::<CityTrialMatch>()
         .init_resource::<AudioBusConfig>()
         .init_resource::<AudioCueQueue>()
-        .add_systems(PreUpdate, navigate);
+        .add_systems(PreUpdate, (navigate, garage::navigate).chain());
     for index in 0..app.world().resource::<GameData>().tracks.len() {
         app.world_mut().spawn(CourseModel(index));
     }
@@ -200,4 +203,66 @@ fn cold_course_holds_start_until_resolved_and_honors_cancellation() {
     app.world_mut().entity_mut(course).remove::<ModelFallback>();
     assert_eq!(send(&mut app, "[]"), AppState::Playing);
     assert!(app.world().resource::<Navigation>().waiting.is_none());
+}
+
+#[test]
+fn phone_garage_previews_and_keeps_menu_pause_and_driving_separate() {
+    let mut app = phone();
+    let active = |app: &App| app.world().resource::<GameData>().active_machine_index;
+    let open = r#"[{"garage":"open"}]"#;
+    let confirm = r#"[{"garage":"equip"}]"#;
+    assert_eq!(send(&mut app, open), AppState::Garage);
+    assert_eq!(
+        send(
+            &mut app,
+            r#"[{"garage":{"pick":6}},{"garage":{"pick":999}}]"#
+        ),
+        AppState::Garage
+    );
+    assert_eq!(app.world().resource::<garage::Session>().choice, 6);
+    assert_eq!(active(&app), 0);
+    assert_eq!(
+        send(&mut app, r#"[{"garage":"back"},{"garage":"equip"}]"#),
+        AppState::MainMenu
+    );
+    assert_eq!(active(&app), 0);
+    assert_eq!(
+        send(&mut app, r#"[{"menu":"freeRunIsland"}]"#),
+        AppState::Playing
+    );
+    assert_eq!(send(&mut app, open), AppState::Garage);
+    assert_eq!(
+        send(&mut app, r#"[{"garage":{"pick":7}},{"garage":"equip"}]"#),
+        AppState::Playing
+    );
+    assert_eq!(active(&app), 7);
+    assert_eq!(send(&mut app, r#"["pause"]"#), AppState::Paused);
+    assert_eq!(send(&mut app, open), AppState::Garage);
+    assert_eq!(
+        send(&mut app, r#"[{"garage":{"pick":2}}]"#),
+        AppState::Garage
+    );
+    assert_eq!(send(&mut app, confirm), AppState::Paused);
+    assert_eq!(active(&app), 2);
+    assert_eq!(send(&mut app, r#"[{"menu":"resume"}]"#), AppState::Playing);
+}
+
+#[test]
+fn garage_does_not_skip_countdown_or_override_a_pending_finish() {
+    let mut app = phone();
+    let open = r#"[{"garage":"open"}]"#;
+    assert_eq!(send(&mut app, r#"[{"menu":"start"}]"#), AppState::Countdown);
+    assert_eq!(send(&mut app, open), AppState::Countdown);
+    assert_eq!(send(&mut app, r#"["pause"]"#), AppState::Paused);
+    assert_eq!(send(&mut app, open), AppState::Garage);
+    assert_eq!(send(&mut app, r#"[{"garage":"back"}]"#), AppState::Paused);
+    assert_eq!(
+        send(&mut app, r#"[{"menu":"resume"}]"#),
+        AppState::Countdown
+    );
+    app.world_mut()
+        .resource_mut::<NextState<AppState>>()
+        .set(AppState::Results);
+    assert_eq!(send(&mut app, open), AppState::Results);
+    assert_eq!(send(&mut app, open), AppState::Results);
 }

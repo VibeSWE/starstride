@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.parse import unquote, urljoin, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
-ASSETS = ("models/**/*.glb", "audio/*.ogg", "ui/*.png", "data/*.json", "fonts/*.ttf", "fonts/OFL.txt")
+ASSETS = ("models/**/*.glb", "audio/*.ogg", "ui/**/*.png", "data/*.json", "fonts/*.ttf", "fonts/OFL.txt")
 PRIVATE = re.compile(r"(?:/(?:home|Users)/[^/\s]+|[A-Z]:/+Users/+|file://|\b[\w.-]+\.ts\.net\b)", re.I)
 LITERAL = re.compile(r"""(["'`])([^"'\s`]+?\.(?:m?js|wasm)(?:[?#][^"'\s`]*)?)\1""", re.I)
 

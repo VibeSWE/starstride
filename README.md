@@ -9,6 +9,14 @@ Starstride is an original 3D arcade hover-racer inspired by *Kirby Air Ride*. Pi
 - **Free Run** — Press `F` at the main menu to practice solo on Mega Island without a timer. Press `1`–`9` to jump to a hub, `Tab` to swap machines or `R` to return to the current hub.
 - **Main Menu, Pause, and Results** — Choose a mode from the interactive Main Menu, pause and resume mid-round, then replay or return to the menu from Results.
 
+## Switch rides
+
+Open **Garage** from the menu, the pause screen or while driving. On a phone, tap the garage button by the steering stick. On desktop, press `G` or the right shoulder button. Browse all eight machines, compare six base ratings against your current ride and choose **Equip ride**. **Back** cancels the preview.
+
+On Mega Island the garage button shows the name of a nearby parked machine. Choose **Trade rides** to take it and leave your old machine on that pedestal. Come back to trade again. Restarting the session restocks the pedestals.
+
+The garage pauses the action and keeps your position, upgrades and race progress. Choose your City Trial ride before the Stadium Finale starts. The finale locks in your choice.
+
 ## Kirby Air Ride Feel Engine
 
 - **Drift and contact** — All eight machines use a 2D slip angle so the machine can point into a turn while its momentum carries it sideways. Graze a solid 3D wall to scrape along it, or hit it head-on to bounce. Magnetic rails let you chain rail-to-rail combos. [Drift, rails, and collisions](docs/DRIFT_RAILS_COLLISION_DESIGN.md)
@@ -21,7 +29,7 @@ Open the hosted game in a browser with WebGL2 enabled. The game detects a touchs
 
 - Drag the blue stick to steer. In flight pull down to stay up longer, or push up to dive.
 - Hold the gold **Charge** button with your other thumb to brake and drift. Let go to boost. In the air, hold **Level** to land flat.
-- Tap **Spin** or **Special**. The item button appears when you have a copy ability, and **Swap** appears near a garage.
+- Tap **Spin** or **Special**. The item button appears when you have a copy ability.
 - Pause to change graphics, resume, restart or return to the menu. In Free Run you can also warp, swap rides or respawn. In City Trial you can skip to the Stadium finale.
 
 Use **Auto** for adaptive resolution. Try **Battery** on slower devices or **Sharp** for extra detail. Add `?touch=1` to the game URL to force touch controls or `?touch=0` for the desktop interface.
@@ -38,6 +46,8 @@ At the main menu, use Left and Right to pick a course, Up and Down to pick a rid
 | Quick Spin | `E` | West Button |
 | Use Ability | `Q` or `F` | East Button |
 | Rider Signature | `Shift` | North Button |
+| Open Garage | `G` | Right shoulder |
+| Browse / equip / back | Arrows / `Enter` / `Esc` | D-pad / South / East |
 | Cycle Machine | `Tab` | — |
 | Cycle Rider | `C` | — |
 | Cycle Map and Clear Loadout (swap machines in Free Run) | `M` | — |

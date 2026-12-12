@@ -12,6 +12,8 @@ const symbols = {
   close: '<path d="m5 5 14 14M5 19 19 5" stroke-width="3.3"/>',
   retry: '<path d="M4 12a8 8 0 1 0 3-6L4 9m0-6v6h6"/>',
   home: '<path d="m2 11 10-8 10 8m-17-1v11h5v-7h4v7h5V10"/>',
+  garage: '<path d="M2 9 12 3l10 6v12H2zM6 21V10h12v11M6 14h12M6 18h12"/>',
+  check: '<path d="m4 12 5 5L20 6" stroke-width="3.5"/>',
   swap: '<path d="M3 8h17l-5-5M21 16H4l5 5"/>',
   pin: '<path d="M20 10q0 4-8 12-8-8-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="2.8"/>',
   special: '<path fill="currentColor" stroke-width="1.2" d="m12 1 3.2 7 7.6 1-5.5 5.4 1.3 7.5-6.6-3.6-6.6 3.6 1.3-7.5L1.2 9l7.6-1z"/>',
@@ -42,6 +44,8 @@ function option(role, label, field, extra = "") {
 }
 
 const stats = ["speed", "handling", "boost", "glide"];
+const comparisons = [...stats, "acceleration", "charge"].map(s =>
+  `<div data-stat="${s}"><b>${s === "acceleration" ? "Accel" : s}</b><i></i><em></em></div>`).join("");
 const ratings = stats.map(s => `<div><b>${s}</b><i id="stat-${s}"></i></div>`).join("");
 
 function pad(control, symbol, label, title) {
@@ -54,7 +58,10 @@ export const markup = `
 <section id="phone-menu" class="screen" aria-label="Choose your ride" hidden>
   <div class="showroom">
     <img src="assets/ui/starstride_logo.png" alt="Starstride" draggable="false">
-    <button id="tip" data-action="help">${icon("help")}<span>Hold to charge. Release to boost!</span></button>
+    <div class="pit-tools">
+      ${button("garage", "garage", "Garage", "mint")}
+      <button id="tip" data-action="help" aria-label="How to ride">${icon("help")}<span>Hold to charge. Release to boost!</span></button>
+    </div>
   </div>
   <div class="selector-list" aria-live="polite">
     ${option("track", "course", "Air Ride")}
@@ -67,11 +74,29 @@ export const markup = `
     </div>
   </div>
 </section>
+<section id="phone-garage" class="screen" aria-label="Garage" hidden>
+  <header>
+    <button class="round" data-garage="back" aria-label="Back without changing rides">${icon("arrow")}</button>
+    <h1>Garage</h1>
+  </header>
+  <div class="ride-name" aria-live="polite">
+    <small id="ride-class"></small><h2 id="ride-title"></h2><p id="ride-tagline"></p>
+  </div>
+  <div class="hangar">
+    <div id="ride-options" role="group" aria-label="Preview a ride"></div>
+    <div class="comparison">
+      <strong id="compare-title"></strong>
+      <div id="ride-stats" class="stats">${comparisons}</div>
+    </div>
+    <button class="cta gold" data-garage="equip">${icon("check")}<span></span></button>
+  </div>
+</section>
 <section id="phone-drive" class="screen" aria-label="Driving controls" hidden>
   <div id="left-score" class="stamp"><strong id="primary"></strong><small id="secondary"></small></div>
   <div id="right-score"><strong id="rank" class="stamp"></strong>${tool("pause", "pause", "Pause")}</div>
   <div id="race-cue" role="status"></div>
   <div id="feedback" role="status"><strong></strong><small></small></div>
+  <button id="pit-stop" class="stamp" data-action="garage" hidden>${icon("garage")}<span>Garage</span></button>
   <div id="steer" data-control="stick" aria-label="Drag to steer and pitch" role="group">
     <div class="compass">${icon("arrow").repeat(4)}<i id="stick"></i></div>
   </div>
@@ -87,7 +112,6 @@ export const markup = `
     ${pad("spin", "spin", "Spin", "Quick spin")}
     ${pad("signature", "special", "Special", "Rider special")}
     ${pad("ability", "item", "Item", "Use item")}
-    ${pad("garage", "swap", "Swap", "Hold to swap at a garage")}
   </div>
 </section>
 <section class="shade" id="phone-pause" aria-label="Paused" hidden>
@@ -96,9 +120,9 @@ export const markup = `
     <div class="rows">
       ${button("resume", "play", "Resume", "gold wide")}
       ${button("warps", "pin", "Warp", "mint free")}
-      ${button("nextMachine", "swap", "Swap ride", "mint free")}
+      ${button("garage", "garage", "Garage", "mint")}
       ${button("respawn", "retry", "Respawn", "mint free wide")}
-      ${button("stadium", "special", "Stadium finale", "mint wide")}
+      ${button("stadium", "special", "Stadium finale", "mint")}
       ${button("restart", "retry", "Restart")}
       ${button("mainMenu", "home", "Menu")}
     </div>
@@ -129,7 +153,8 @@ export const markup = `
       <dt>Charge</dt><dd>Hold the gold button to drift and brake, then release to boost. Hold in the air to level out.</dd>
       <dt>Spin</dt><dd>Tap to spin into a rival or break a crate.</dd>
       <dt>Special</dt><dd>Tap the star for your rider’s move. Use the box when you’re carrying an item.</dd>
-      <dt>Island</dt><dd>Hold Swap near a garage. In Free Run, pause to warp or change rides.</dd>
+      <dt>Garage</dt><dd>Tap a ride to preview it, then equip it. Near a parked ride, trade to leave your old one in its place.</dd>
+      <dt>Island</dt><dd>Pause in Free Run to warp to another part of the island.</dd>
     </dl>
   </div>
 </section>`;

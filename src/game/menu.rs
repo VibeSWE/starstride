@@ -11,6 +11,7 @@ use bevy::prelude::*;
 
 use super::app_state::{AppState, MatchSummary, PendingSessionReset};
 use super::free_run::{FreeRunState, swap_to_next_machine};
+use super::schedule::StarstrideSet;
 use super::ui_text::ascii_ui;
 pub use super::ui_text::truncate_description;
 use crate::config::{GameData, TrackMode};
@@ -20,6 +21,8 @@ pub struct MenuPlugin;
 
 impl Plugin for MenuPlugin {
     fn build(&self, app: &mut App) {
+        // Menu actions request a reset for the next frame. Always write it
+        // after Input consumes this frame's request, so WorldSync sees it.
         // The touch layout uses native browser buttons and the same actions.
         if super::mobile::uses_touch(app) {
             app.add_systems(
@@ -28,7 +31,8 @@ impl Plugin for MenuPlugin {
                     main_menu_keyboard.run_if(in_state(AppState::MainMenu)),
                     pause_keyboard.run_if(in_state(AppState::Paused)),
                     results_keyboard.run_if(in_state(AppState::Results)),
-                ),
+                )
+                    .in_set(StarstrideSet::Ui),
             );
             return;
         }
@@ -52,7 +56,8 @@ impl Plugin for MenuPlugin {
                         .run_if(in_state(AppState::MainMenu)),
                     (pause_buttons, pause_keyboard).run_if(in_state(AppState::Paused)),
                     (results_buttons, results_keyboard).run_if(in_state(AppState::Results)),
-                ),
+                )
+                    .in_set(StarstrideSet::Ui),
             );
     }
 }
@@ -640,13 +645,17 @@ fn selection(parent: &mut ChildSpawnerCommands, data: &GameData, title: CardText
                             text(value(CardText::MachineArchetype), 12., GOLD),
                         ));
                     }
-                    line.spawn((
-                        Node {
-                            margin: UiRect::left(Val::Auto),
-                            ..default()
-                        },
-                        text(shortcut, 11., TEXT_DIM),
-                    ));
+                    line.spawn(Node {
+                        margin: UiRect::left(Val::Auto),
+                        ..default()
+                    })
+                    .with_children(|tools| {
+                        if title == CardText::MachineName {
+                            super::garage::entry_button(tools, px(123), px(32));
+                        } else {
+                            tools.spawn(text(shortcut, 11., TEXT_DIM));
+                        }
+                    });
                 });
                 body.spawn((title, text(value(title), 26., Color::WHITE)));
                 if title == CardText::TrackName {
@@ -978,8 +987,13 @@ fn paint_menu_buttons(
 // Pause overlay
 // ---------------------------------------------------------------------------
 
-fn spawn_pause_overlay(mut commands: Commands, data: Option<Res<GameData>>) {
-    let free_run = data.is_some_and(|d| d.active_track().mode.is_free_run());
+fn spawn_pause_overlay(
+    mut commands: Commands,
+    data: Res<GameData>,
+    city: Res<crate::mechanics::city_trial::CityTrialMatch>,
+) {
+    let free_run = data.active_track().mode.is_free_run();
+    let can_change = super::garage::unlocked(AppState::Paused, data.active_track().mode, &city);
     commands
         .spawn((
             PauseRoot,
@@ -1012,14 +1026,8 @@ fn spawn_pause_overlay(mut commands: Commands, data: Option<Res<GameData>>) {
                     },
                 ));
                 spawn_button(card, "RESUME  (Esc)", MenuAction::Resume, true, Val::Auto);
-                if free_run {
-                    spawn_button(
-                        card,
-                        "NEXT MACHINE  [TAB]",
-                        MenuAction::NextMachine,
-                        false,
-                        Val::Auto,
-                    );
+                if can_change {
+                    super::garage::entry_button(card, percent(100), px(43));
                 }
                 spawn_button(
                     card,

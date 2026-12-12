@@ -767,3 +767,240 @@ fn podium_reflects_a_pass_on_the_finish_line() {
     assert_eq!(result.total_racers, 4);
     assert!((30.01..30.02).contains(&result.total_time_secs));
 }
+
+// Real keyboard messages exercise the PreUpdate garage shortcuts and screen
+// transitions. A held key or its release must not act on the return screen.
+fn tap_key(app: &mut App, key_code: KeyCode) {
+    use bevy::input::{
+        ButtonState,
+        keyboard::{Key, KeyboardInput},
+    };
+    for state in [ButtonState::Pressed, ButtonState::Released] {
+        app.world_mut().write_message(KeyboardInput {
+            key_code,
+            logical_key: Key::Character("x".into()),
+            state,
+            text: None,
+            repeat: false,
+            window: Entity::PLACEHOLDER,
+        });
+        app.update();
+    }
+}
+
+fn equipped(app: &App) -> usize {
+    app.world().resource::<GameData>().active_machine_index
+}
+
+#[test]
+fn garage_preview_cancels_or_commits_without_starting_a_race() {
+    let mut app = headless_app();
+    step(&mut app, 5);
+    let last = app.world().resource::<GameData>().machines.len() - 1;
+    for closing_key in [KeyCode::Escape, KeyCode::Enter] {
+        tap_key(&mut app, KeyCode::KeyG);
+        assert_eq!(current(&app), AppState::Garage);
+        tap_key(&mut app, KeyCode::ArrowLeft);
+        assert_eq!(equipped(&app), 0);
+        assert_eq!(rival_count(&mut app), 0);
+        tap_key(&mut app, closing_key);
+        assert_eq!(current(&app), AppState::MainMenu);
+        assert_eq!(
+            equipped(&app),
+            if closing_key == KeyCode::Escape {
+                0
+            } else {
+                last
+            }
+        );
+    }
+}
+
+#[test]
+fn garage_freezes_a_live_race_and_restores_paused_camera_and_progress() {
+    use starstride::{
+        game::racer::FollowCamera, items::CollectedPatches, mechanics::racing::RaceProgress,
+    };
+    let mut app = headless_app();
+    step(&mut app, 5);
+    go_to(&mut app, AppState::Playing);
+    step(&mut app, 45);
+    let player = app
+        .world_mut()
+        .query_filtered::<Entity, With<PlayerRacer>>()
+        .single(app.world())
+        .unwrap();
+    let camera = app
+        .world_mut()
+        .query_filtered::<Entity, With<FollowCamera>>()
+        .single(app.world())
+        .unwrap();
+    app.world_mut().entity_mut(player).insert(CollectedPatches {
+        count: 4,
+        top_speed: 8.,
+        ability: Some("plasma_arc".to_string()),
+        ..default()
+    });
+    let before = player_position(&mut app);
+    let clock = app
+        .world()
+        .get::<RaceProgress>(player)
+        .unwrap()
+        .elapsed_secs;
+    let mut rivals = app.world_mut().query_filtered::<Entity, With<AiRival>>();
+    let mut roster: Vec<_> = rivals.iter(app.world()).collect();
+    roster.sort();
+    assert_eq!(roster.len(), 3);
+    tap_key(&mut app, KeyCode::KeyG);
+    tap_key(&mut app, KeyCode::ArrowDown);
+    step(&mut app, 90);
+    assert_eq!(current(&app), AppState::Garage);
+    assert_eq!(player_position(&mut app), before);
+    assert_eq!(
+        clock,
+        app.world()
+            .get::<RaceProgress>(player)
+            .unwrap()
+            .elapsed_secs
+    );
+    tap_key(&mut app, KeyCode::Enter);
+    assert_eq!(current(&app), AppState::Playing);
+    assert_eq!(equipped(&app), 4);
+    let patches = app.world().get::<CollectedPatches>(player).unwrap();
+    assert_eq!((patches.count, patches.top_speed), (4, 8.));
+    assert_eq!(patches.ability.as_deref(), Some("plasma_arc"));
+    assert!(
+        app.world()
+            .get::<RaceProgress>(player)
+            .unwrap()
+            .elapsed_secs
+            > clock
+    );
+    let mut same_roster: Vec<_> = rivals.iter(app.world()).collect();
+    same_roster.sort();
+    assert_eq!(roster, same_roster);
+    go_to(&mut app, AppState::Paused);
+    let pose = *app.world().get::<Transform>(camera).unwrap();
+    tap_key(&mut app, KeyCode::KeyG);
+    tap_key(&mut app, KeyCode::ArrowRight);
+    tap_key(&mut app, KeyCode::Escape);
+    assert_eq!(current(&app), AppState::Paused);
+    assert_eq!(equipped(&app), 4);
+    assert_eq!(*app.world().get::<Transform>(camera).unwrap(), pose);
+}
+
+#[test]
+fn garage_trade_leaves_the_old_ride_and_restock_happens_only_on_restart() {
+    let mut app = headless_app_with(free_run_data());
+    step(&mut app, 5);
+    go_to(&mut app, AppState::Playing);
+    go_to(&mut app, AppState::Paused);
+    let position = player_position(&mut app);
+    let trade = |app: &mut App| {
+        tap_key(app, KeyCode::KeyG);
+        assert_eq!(current(app), AppState::Garage);
+        tap_key(app, KeyCode::Enter);
+        assert_eq!(current(app), AppState::Paused);
+    };
+    trade(&mut app);
+    assert_eq!(equipped(&app), 2, "the south pad offers Turbo Wedge");
+    assert_eq!(
+        app.world()
+            .resource::<FreeRunState>()
+            .machines_tested_count(),
+        2
+    );
+    trade(&mut app);
+    assert_eq!(equipped(&app), 0, "Comet Star now occupies that same pad");
+    assert_eq!(player_position(&mut app), position);
+    trade(&mut app);
+    assert_eq!(equipped(&app), 2);
+    tap_key(&mut app, KeyCode::KeyR);
+    assert_eq!(current(&app), AppState::Playing);
+    go_to(&mut app, AppState::Paused);
+    assert_eq!(
+        app.world()
+            .resource::<FreeRunState>()
+            .machines_tested_count(),
+        1,
+        "a restart resets exploration but keeps the equipped ride"
+    );
+    tap_key(&mut app, KeyCode::Tab);
+    assert_eq!(equipped(&app), 3);
+    trade(&mut app);
+    assert_eq!(equipped(&app), 2, "stock resets with the session");
+}
+
+#[test]
+fn garage_gamepad_confirms_without_charging_and_keeps_the_rider() {
+    use bevy::input::gamepad::{RawGamepadButtonChangedEvent, RawGamepadEvent};
+    use starstride::game::racer::{MachineModelRoot, RacerControlSnapshot, RiderModelRoot};
+    let mut app = headless_app();
+    let pad = app.world_mut().spawn(Gamepad::default()).id();
+    let input = |app: &mut App, button, value| {
+        app.world_mut()
+            .write_message(RawGamepadEvent::Button(RawGamepadButtonChangedEvent::new(
+                pad, button, value,
+            )));
+        app.update();
+    };
+    step(&mut app, 5);
+    go_to(&mut app, AppState::Playing);
+    let mut rider = app
+        .world_mut()
+        .query_filtered::<Entity, With<RiderModelRoot>>();
+    let mut machine = app
+        .world_mut()
+        .query_filtered::<Entity, With<MachineModelRoot>>();
+    let original = rider.single(app.world()).unwrap();
+    let old_ride = machine.single(app.world()).unwrap();
+    input(&mut app, GamepadButton::RightTrigger, 1.);
+    assert_eq!(current(&app), AppState::Garage);
+    input(&mut app, GamepadButton::DPadRight, 1.);
+    input(&mut app, GamepadButton::South, 1.);
+    assert_eq!(current(&app), AppState::Playing);
+    assert_eq!(equipped(&app), 1);
+    step(&mut app, 15);
+    assert_eq!(rider.single(app.world()).unwrap(), original);
+    assert_ne!(machine.single(app.world()).unwrap(), old_ride);
+    let mut input_state = app
+        .world_mut()
+        .query_filtered::<&RacerControlSnapshot, With<PlayerRacer>>();
+    assert!(!input_state.single(app.world()).unwrap().action_held);
+    input(&mut app, GamepadButton::South, 0.);
+    input(&mut app, GamepadButton::South, 1.);
+    step(&mut app, 2);
+    assert!(input_state.single(app.world()).unwrap().action_held);
+}
+
+#[test]
+fn garage_freezes_trial_clock_and_is_unavailable_in_the_finale() {
+    let mut data = GameData::load_embedded();
+    data.active_track_index = data
+        .tracks
+        .iter()
+        .position(|t| t.mode == TrackMode::CityTrial)
+        .unwrap();
+    let mut app = headless_app_with(data);
+    step(&mut app, 5);
+    go_to(&mut app, AppState::Playing);
+    let before = app.world().resource::<CityTrialMatch>().remaining_secs;
+    tap_key(&mut app, KeyCode::KeyG);
+    step(&mut app, 45);
+    assert_eq!(
+        app.world().resource::<CityTrialMatch>().remaining_secs,
+        before
+    );
+    tap_key(&mut app, KeyCode::ArrowRight);
+    tap_key(&mut app, KeyCode::Enter);
+    assert_eq!(current(&app), AppState::Playing);
+    assert_eq!(equipped(&app), 1);
+    set_phase(
+        &mut app,
+        CityTrialPhase::StadiumFinale(StadiumEventKind::HighJump),
+    );
+    tap_key(&mut app, KeyCode::KeyG);
+    tap_key(&mut app, KeyCode::Tab);
+    assert_eq!(current(&app), AppState::Playing);
+    assert_eq!(equipped(&app), 1);
+}

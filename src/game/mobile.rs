@@ -11,6 +11,7 @@ use super::{
     app_state::{AppState, PendingSessionReset},
     audio_bus::AudioBusConfig,
     free_run::FreeRunState,
+    garage,
     menu::{self, MenuAction},
     schedule::StarstrideSet,
     stadium,
@@ -76,6 +77,7 @@ pub(super) fn install(app: &mut App) {
             PreUpdate,
             (read_input, navigate)
                 .chain()
+                .in_set(garage::Gather)
                 .after(bevy::input::InputSystems),
         )
         .add_systems(
@@ -104,7 +106,6 @@ pub(super) struct TouchInput {
     x: f32,
     y: f32,
     pub charge: bool,
-    pub garage: bool,
     pub release: bool,
     pub spin: bool,
     pub ability: bool,
@@ -129,6 +130,7 @@ impl TouchInput {
 #[serde(rename_all = "camelCase")]
 enum Action {
     Menu(MenuAction),
+    Garage(garage::Action),
     CancelStart,
     Pause,
     Mute,
@@ -196,6 +198,7 @@ fn navigate(
     mut reset: ResMut<PendingSessionReset>,
     mut free: ResMut<FreeRunState>,
     mut city: ResMut<CityTrialMatch>,
+    mut garage: ResMut<garage::Requests>,
     mut sound: ResMut<AudioBusConfig>,
     mut cues: ResMut<AudioCueQueue>,
     courses: Query<&CourseModel, Without<ModelFallback>>,
@@ -233,6 +236,10 @@ fn navigate(
                 next.set(AppState::Paused);
             }
             Action::CancelStart => nav.waiting = None,
+            Action::Garage(a) => {
+                nav.waiting = None;
+                garage.0.push(a);
+            }
             Action::Menu(a) if screen == AppState::MainMenu => {
                 nav.waiting = None;
                 if matches!(a, MenuAction::Start | MenuAction::FreeRunIsland) {

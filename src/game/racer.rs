@@ -82,7 +82,7 @@ struct MegaWorldParams<'w> {
 
 #[derive(SystemParam)]
 struct PhysicsResources<'w> {
-    game_data: ResMut<'w, GameData>,
+    game_data: Res<'w, GameData>,
     active_spec: ResMut<'w, ActiveEffectiveSpec>,
     terrain: Res<'w, TerrainField>,
     rails: Res<'w, RailNetwork>,
@@ -169,7 +169,7 @@ impl Plugin for RacerPlugin {
             .add_systems(
                 Update,
                 (
-                    handle_controls,
+                    handle_controls.after(super::app_state::apply_session_reset),
                     apply_free_run_warp.after(free_run_controls),
                 )
                     .run_if(in_state(AppState::Playing))
@@ -371,43 +371,52 @@ fn sync_visuals(
     server: Res<AssetServer>,
     data: Res<GameData>,
     mut racer: Single<(Entity, &mut MachineJuiceState), With<PlayerRacer>>,
-    visuals: Query<Entity, With<MachineVisual>>,
+    visuals: Query<(Entity, Has<MachineModelRoot>), With<MachineVisual>>,
     mut previous: Local<Option<(usize, usize)>>,
 ) {
     let selected = (data.active_machine_index, data.active_character_index);
-    if *previous == Some(selected) {
+    let machine_changed = previous.is_none_or(|(machine, _)| selected.0 != machine);
+    let rider_changed = previous.is_none_or(|(_, rider)| selected.1 != rider);
+    if !machine_changed && !rider_changed {
         return;
     }
     *previous = Some(selected);
-    for entity in &visuals {
-        commands.entity(entity).despawn();
+    // Preserve the other model and its bound animated nodes across swaps.
+    for (entity, is_machine) in &visuals {
+        if (is_machine && machine_changed) || (!is_machine && rider_changed) {
+            commands.entity(entity).despawn();
+        }
     }
-    let machine = data.active_machine();
-    let rider = data.active_character();
-    racer.1.winged_rider = rider.id == "mr_flying_jelly_bean" || rider.id == "nimba";
-    commands.spawn((
-        ChildOf(racer.0),
-        MachineVisual,
-        MachineModelRoot,
-        model(
-            &server,
-            &machine.model,
-            Vec3::new(1.8, 0.32, 2.3),
-            machine.primary_color,
-        ),
-    ));
-    commands.spawn((
-        ChildOf(racer.0),
-        MachineVisual,
-        RiderModelRoot,
-        model(
-            &server,
-            &rider.model,
-            Vec3::splat(0.75),
-            rider.primary_color,
-        ),
-        Transform::from_xyz(0., 0.35, 0.05),
-    ));
+    if machine_changed {
+        let machine = data.active_machine();
+        commands.spawn((
+            ChildOf(racer.0),
+            MachineVisual,
+            MachineModelRoot,
+            model(
+                &server,
+                &machine.model,
+                Vec3::new(1.8, 0.32, 2.3),
+                machine.primary_color,
+            ),
+        ));
+    }
+    if rider_changed {
+        let rider = data.active_character();
+        racer.1.winged_rider = rider.id == "mr_flying_jelly_bean" || rider.id == "nimba";
+        commands.spawn((
+            ChildOf(racer.0),
+            MachineVisual,
+            RiderModelRoot,
+            model(
+                &server,
+                &rider.model,
+                Vec3::splat(0.75),
+                rider.primary_color,
+            ),
+            Transform::from_xyz(0., 0.35, 0.05),
+        ));
+    }
 }
 
 fn reset_racer_components(
@@ -516,6 +525,7 @@ fn apply_free_run_warp(
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn handle_controls(
     keys: Res<ButtonInput<KeyCode>>,
+    city: Res<CityTrialMatch>,
     mut data: ResMut<GameData>,
     mut audio_queue: ResMut<AudioCueQueue>,
     mut pending_reset: ResMut<PendingSessionReset>,
@@ -524,7 +534,10 @@ fn handle_controls(
 ) {
     // Free Run owns TAB / M / R (machine swap, respawn) in `free_run.rs`.
     let free_run = data.active_track().mode.is_free_run();
-    if !free_run && keys.just_pressed(KeyCode::Tab) {
+    if !free_run
+        && keys.just_pressed(KeyCode::Tab)
+        && super::garage::unlocked(AppState::Playing, data.active_track().mode, &city)
+    {
         data.cycle_machine();
         audio_queue.push(AudioCue::MachineSwap);
     }
@@ -617,7 +630,6 @@ struct DriverState {
     raw: RawControlInput,
     ability: bool,
     signature: bool,
-    garage: bool,
     air_time: f32,
     geyser_sfx_cd: f32,
     contact: CourseContact,
@@ -656,7 +668,6 @@ fn sample_controls(
     let mut ability_pressed = keys.just_pressed(KeyCode::KeyQ) || keys.just_pressed(KeyCode::KeyF);
     let mut sig_pressed =
         keys.just_pressed(KeyCode::ShiftLeft) || keys.just_pressed(KeyCode::ShiftRight);
-    let mut garage_swap_held = keys.pressed(KeyCode::KeyG);
 
     let mut pad_steer: f32 = 0.0;
     let mut pad_pitch: f32 = 0.0;
@@ -689,9 +700,6 @@ fn sample_controls(
         if gamepad.just_pressed(GamepadButton::North) {
             sig_pressed = true;
         }
-        if gamepad.pressed(GamepadButton::RightTrigger) {
-            garage_swap_held = true;
-        }
     }
 
     if let Some(touch) = touch {
@@ -707,7 +715,6 @@ fn sample_controls(
         spin_just_pressed |= touch.spin;
         ability_pressed |= touch.ability;
         sig_pressed |= touch.signature;
-        garage_swap_held |= touch.garage;
     }
     let state = &mut *player.0;
     state.raw = RawControlInput {
@@ -723,7 +730,6 @@ fn sample_controls(
     };
     state.ability |= ability_pressed;
     state.signature |= sig_pressed;
-    state.garage = garage_swap_held;
 }
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -760,7 +766,6 @@ fn drive_player_racer(
     controls.raw.spin_just_pressed = false;
     let ability_pressed = std::mem::take(&mut controls.ability);
     let sig_pressed = std::mem::take(&mut controls.signature);
-    let garage_swap_held = controls.garage;
     let mut input = r
         .input_cond
         .rider_input(conditioned, r.kin.grounded || r.rail_state.is_grinding());
@@ -795,7 +800,7 @@ fn drive_player_racer(
         sig_triggered = true;
     }
 
-    // 3. A pickup can change the machine or stats between two ticks of one frame.
+    // 3. A pickup can change the rider’s stats between ticks of one frame.
     if res.active_spec.needs_refresh(&res.game_data, &r.patches) {
         res.active_spec
             .refresh_if_needed(&res.game_data, &r.patches);
@@ -1171,23 +1176,11 @@ fn drive_player_racer(
                 res.session_stats.max_sky_combo.max(r.sky_combo.chain_count);
         }
 
-        let mut requested_machine_id: Option<String> = None;
         for garage in &mut mega.garages.garages {
-            let outcome = step_garage(garage, r.kin.position, garage_swap_held, dt);
-            for ev in &outcome.events {
-                if matches!(ev, GarageEvent::DoorStartedOpening) {
-                    res.audio_queue.push(AudioCue::GarageDoor);
-                }
+            let outcome = step_garage(garage, r.kin.position, dt);
+            if outcome.events.contains(&GarageEvent::DoorStartedOpening) {
+                res.audio_queue.push(AudioCue::GarageDoor);
             }
-            if let Some(mid) = outcome.swap_machine() {
-                requested_machine_id = Some(mid.to_string());
-            }
-        }
-        if let Some(mid) = requested_machine_id
-            && let Some(idx) = res.game_data.machines.iter().position(|m| m.id == mid)
-        {
-            res.game_data.active_machine_index = idx;
-            res.audio_queue.push(AudioCue::MachineSwap);
         }
 
         mega.destructibles.step_respawns(dt);
@@ -1339,7 +1332,7 @@ fn update_follow_camera(
         return;
     };
 
-    if *state.get() == AppState::Paused {
+    if matches!(state.get(), AppState::Paused | AppState::Garage) {
         return;
     }
 

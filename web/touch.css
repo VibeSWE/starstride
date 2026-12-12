@@ -374,7 +374,6 @@ html.touch, .touch body { overscroll-behavior: none; }
 #touch-ui [data-control=spin] { right: 112%; bottom: 7%; }
 #touch-ui [data-control=signature] { --color: var(--gold); bottom: 84%; right: 78%; }
 #touch-ui [data-control=ability] { --color: #ffb1d8; bottom: 115%; right: 2%; }
-#touch-ui [data-control=garage] { --color: var(--mint); right: 149%; bottom: 76%; }
 #touch-ui [data-control=charge] {
   --color: #182344;
   width: var(--power);
@@ -540,7 +539,7 @@ html.touch, .touch body { overscroll-behavior: none; }
   #touch-ui[data-screen=paused] .tools { flex-direction: column; }
   #touch-ui #phone-pause .panel { width: min(490px, 98%); }
   #touch-ui .panel .cta { font-size: clamp(11px, 2.3vw, 14px); gap: 3px; }
-  #touch-ui[data-mode=city_trial]:not(.finale) .rows .wide { grid-column: auto; }
+  #touch-ui[data-mode=air_ride] #phone-pause .wide { grid-column: auto; }
   #touch-ui #warps { grid-template-columns: repeat(3,1fr); }
   #touch-ui .panel p { margin: 3px 0 9px; }
   #touch-ui .utilities { margin-top: 8px; }
@@ -562,6 +561,207 @@ html.touch, .touch body { overscroll-behavior: none; }
 @media (min-aspect-ratio: 14/10) and (min-width: 651px) {
   #touch-ui:not([data-mode=air_ride]) #feedback { top: 55px; max-width: 50%; }
 }
+/* The pit button sits just beyond the steering thumb. */
+#touch-ui .pit-tools {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 2%;
+}
+#touch-ui .pit-tools .cta {
+  flex: none;
+  min-width: 114px;
+  padding-inline: 14px;
+  font-size: clamp(15px, 3.5vmin, 21px);
+  min-height: clamp(44px, 11vmin, 56px);
+}
+#touch-ui .pit-tools #tip { margin: 0; }
+#touch-ui #pit-stop {
+  position: absolute;
+  bottom: calc(var(--gutter) + var(--stick-size) + 13px);
+  left: var(--gutter);
+  min-height: 44px;
+  max-width: min(40%, 195px);
+  padding: 3px 12px;
+  font-size: clamp(13px, 3vmin, 16px);
+  border-color: var(--mint);
+  color: var(--mint);
+  flex-direction: row;
+  gap: 7px;
+}
+#touch-ui #pit-stop.nearby { color: var(--gold); border-color: var(--gold); }
+#touch-ui #pit-stop svg { width: 18px; }
+@media (max-width: 1080px), (max-aspect-ratio: 11799/10000) {
+  #touch-ui .pit-tools #tip { width: 44px; padding: 0; }
+  #touch-ui .pit-tools #tip span { display: none; }
+  #touch-ui .pit-tools #tip svg { width: 24px; height: 24px; }
+}
+
+@media (max-height: 305px) and (max-width: 650px) {
+  /* Short browser windows need the space above the stick for speed. */
+  #touch-ui #pit-stop {
+    bottom: var(--gutter);
+    left: calc(var(--gutter) + var(--stick-size) + 12px);
+    max-width: min(37%, 172px);
+  }
+}
+
+/* Camera leaves the right side of the deck free for the rack. */
+#touch-ui #phone-garage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) min(49%, 606px);
+  grid-template-rows: min-content 1fr min-content;
+  column-gap: 2%;
+  margin-inline: 1% 2%;
+}
+#phone-garage header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+#phone-garage :is(h1,h2,p) { margin: 0; }
+#phone-garage h1, #phone-garage h2 {
+  font: var(--heading) clamp(25px, 6.6vmin, 49px)/1 Stride, sans-serif;
+  letter-spacing: -0.03em;
+  text-shadow: 0 3px 0 #102457, 1px 1px 12px #081839;
+  -webkit-text-stroke: 4px #102457;
+  paint-order: stroke fill;
+}
+#phone-garage h1 {
+  text-transform: uppercase;
+  color: var(--gold);
+}
+#phone-garage .ride-name {
+  grid-area: 3 / 1;
+  align-self: end;
+  text-align: center;
+  position: relative;
+  padding: 0 3% 2%;
+  isolation: isolate;
+}
+#phone-garage .ride-name::before {
+  content: "";
+  position: absolute;
+  inset: -40% -8% -30%;
+  background: linear-gradient(transparent, #071337cc 42%, #071337 95%);
+  z-index: -1;
+}
+#phone-garage .ride-name small {
+  color: var(--aqua);
+  font-size: clamp(11px, 2.8vmin, 16px);
+  text-shadow: 0 1px 2px #061431;
+}
+#phone-garage h2 { margin: 3px auto 7px; }
+#phone-garage .ride-name p {
+  margin: auto;
+  max-width: 42ch;
+  color: var(--frost);
+  text-wrap: balance;
+  font-size: clamp(11px, 2.75vmin, 16px);
+}
+#touch-ui .hangar {
+  grid-area: 1 / 2 / -1;
+  z-index: 1;
+  align-self: center;
+  width: 100%;
+  height: min(98%, 620px);
+  padding: clamp(9px, 3vmin, 24px);
+  display: grid;
+  grid-template-rows: minmax(92px, 1.5fr) minmax(68px, 1fr) clamp(44px, 12vmin, 66px);
+  gap: clamp(8px, 2.3vmin, 17px);
+  border: 1.5px solid #85dbff;
+  background: var(--surface);
+  border-radius: 26px 10px;
+  box-shadow: inset 0 2px 1px #ffffff26, 0 4px 0 #061431b3;
+}
+#ride-options {
+  display: grid;
+  grid-template: repeat(2, minmax(0, 1fr)) / repeat(4, minmax(0, 1fr));
+  gap: clamp(4px, 1.6vmin, 10px);
+}
+#touch-ui #ride-options button {
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: 100%;
+  gap: 0;
+  padding: 1px 1px 5px;
+  border-radius: 15px 6px;
+  border: 1px solid #4781ae;
+  background: linear-gradient(150deg, #295085, #15315f);
+  color: #d9eeff;
+  font-size: clamp(9px, min(1.24vw, 2.6vh), 14px);
+  letter-spacing: -0.03em;
+  line-height: 1.12;
+}
+#ride-options img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 1px #06143188);
+}
+#touch-ui #ride-options [aria-pressed=true] {
+  background: linear-gradient(150deg, #2468a1, #193c70);
+  color: var(--gold);
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px var(--gold), inset 0 0 15px #ffaa1840;
+}
+#ride-options :is(.equipped,.offer)::after {
+  content: "✓";
+  position: absolute;
+  top: -2px;
+  left: -2px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: clamp(16px, 4.5vmin, 23px);
+  aspect-ratio: 1;
+  font: 900 clamp(11px, 3vmin, 15px)/1 system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--mint);
+  box-shadow: 0 1px 2px #07132b;
+}
+#ride-options .offer::after { content: "⇄"; background: var(--gold); }
+#touch-ui .hangar .cta { margin-bottom: 3px; min-height: 44px; font-size: clamp(15px, 4vmin, 24px); }
+#touch-ui .comparison {
+  align-self: center;
+  font-size: clamp(11px, 2.95vmin, 16px);
+  color: var(--aqua);
+}
+#touch-ui #ride-stats {
+  font-size: clamp(10px, min(1.7vw, 2.95vh), 15px);
+  gap: clamp(3px, 0.95vmin, 8px) 5%;
+}
+#touch-ui #ride-stats div { gap: 3px; }
+#touch-ui #ride-stats i { flex-basis: 44%; margin-left: auto; }
+#touch-ui #ride-stats em { min-width: 1.4em; text-align: right; font-style: normal; color: var(--mint); }
+#touch-ui #ride-stats em.lower { color: #ff98aa; }
+#touch-ui #ride-stats div:nth-child(5) i { --color: #b39bff; }
+#touch-ui #ride-stats div:nth-child(6) i { --color: #ff9d57; }
+@media (max-aspect-ratio: 11799/10000) {
+  #touch-ui #phone-garage {
+    grid-template-columns: 100%;
+    grid-template-rows: min-content 1fr min-content clamp(257px, 52%, 580px);
+    margin-inline: 1%;
+  }
+  #touch-ui .hangar { grid-area: 4 / 1; max-width: 570px; justify-self: center; }
+  #phone-garage .ride-name { padding-bottom: 1.8vh; }
+  #phone-garage .ride-name p { display: none; }
+  #touch-ui #ride-options button { font-size: clamp(9px, 2.6vw, 14px); }
+  #touch-ui #ride-stats { font-size: clamp(11px, 3.1vw, 15px); }
+}
+@media (max-height: 350px) and (min-aspect-ratio: 118/100) {
+  #touch-ui .hangar { height: 100%; gap: 7px; padding: 8px; }
+  #phone-garage .ride-name p { display: none; }
+}
+@media (max-width: 490px) and (min-aspect-ratio: 118/100) {
+  #touch-ui #phone-garage { grid-template-columns: minmax(0, 1fr) max(212px, 49%); }
+  #touch-ui #ride-options span { display: none; }
+  #touch-ui #ride-options button { grid-template-rows: minmax(0, 1fr); padding: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   #touch-ui :is(button,#stick) { transition: none; }
   #touch-ui .starts .gold:disabled::before { animation: none; }

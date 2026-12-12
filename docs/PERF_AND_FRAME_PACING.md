@@ -67,12 +67,14 @@ console.table({
 
 Expect one engine request per page load. Check `transferSize` for a cache hit on a normal reload. `encodedBodySize` describes the compressed resource even when it was cached. Record the initial menu and race entry separately. Starting a race fetches its opponents, driving effects and gameplay sounds.
 
-A Chromium browser test at 844 × 390 with Brotli compared the release to `14292fc`. The initial menu went from 37 requests and 5,297,353 encoded bytes to 22 requests and 3,113,443 bytes. Entering the default race from that menu fetched an additional 324,871 bytes, including sound effects, rivals and driving effects.
+A Chromium browser test at 844 × 390 with Brotli compared the smaller touch engine in `ee4169e` to `14292fc`. The initial menu went from 37 requests and 5,297,353 encoded bytes to 22 requests and 3,113,443 bytes. Entering the default race from that menu fetched an additional 324,871 bytes, including sound effects, rivals and driving effects.
 
 Median navigation to the touch menu was 9.47 s before and 5.39 s after, across three cold loads each. The browser and Nginx ran on the same machine. A temporary Nginx `limit_rate 500000` directive capped only the WASM response at 4 Mbps. Timing ended when the loading overlay disappeared. Real phone network latency, compilation and rendering costs vary.
 
+With the garage, the same touch menu uses **22 requests and 3,126,216 encoded bytes**. Opening Garage for the first time with Comet Star selected fetches the service deck and eight thumbnails, an additional **168,942 bytes**. Selecting a machine can fetch its model if it is missing from the cache. Reopening the garage in the same session transferred zero bytes for the deck and thumbnails.
+
 ## Geometry and transfer budgets
 
-The shared native/WebGL2 catalog contains **88 GLBs totaling 18,795,136 bytes**. Drawing scene zero of each file once would submit **2,075 primitive instances and 568,844 triangles** in one unbatched geometry pass. The audit walks scene nodes and counts indexed or non-indexed primitives per mesh instance. Actual frame draws depend on visible instances, batching, shadows and other passes. The largest GLB is `sunport_city.glb` at 4,989,080 bytes.
+The shared native/WebGL2 catalog contains **89 GLBs totaling 19,059,396 bytes**. Drawing scene zero of each file once would submit **2,082 primitive instances and 573,006 triangles** in one unbatched geometry pass. The audit walks scene nodes and counts indexed or non-indexed primitives per mesh instance. Actual frame draws depend on visible instances, batching, shadows and other passes. The largest GLB is `sunport_city.glb` at 4,989,080 bytes.
 
 Suggested initial review thresholds are **5 MiB per GLB**, **17 MiB for the raw catalog**, and **10 MiB gzip for the release WASM binary**. The catalog exceeds the 17 MiB review threshold and remains below the 20,000,000-byte limit in `validate_all_assets.py`. Check raw GLB sizes with the audit. Read the per-engine gzip and Brotli sizes printed by the release script. Adding both engine sizes together overstates the transfer for one visit. Profile the busiest visible scene on each target to set a draw ceiling that meets the frame target.

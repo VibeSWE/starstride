@@ -16,6 +16,7 @@ use crate::mechanics::juice::{AudioCue, AudioCueQueue};
 pub enum AppState {
     #[default]
     MainMenu,
+    Garage,
     Countdown,
     Playing,
     Paused,

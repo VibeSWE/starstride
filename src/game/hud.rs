@@ -46,13 +46,14 @@ pub const HELP_PILL_TEXT_COLOR: Color = Color::srgba(0.94, 0.96, 1.0, 0.92);
 pub const HUD_HELP_PILL_TEXT: &str = "H Controls  |  ESC Pause";
 
 /// Core gameplay controls shown inside the toggleable `H` Controls Card.
-const CORE_CONTROLS: [(&str, &str); 7] = [
+const CORE_CONTROLS: [(&str, &str); 8] = [
     ("A / D", "Steer"),
     ("SPACE", "Charge / Boost & Level"),
     ("W / S", "Glide Pitch"),
     ("E", "Quick Spin"),
     ("SHIFT", "Signature Move"),
     ("V / F3", "Mute / Perf"),
+    ("G", "Garage"),
     ("ESC", "Pause"),
 ];
 
