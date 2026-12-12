@@ -11,6 +11,7 @@ pub mod flight_anim;
 pub mod landing;
 pub mod locomotion;
 pub mod machine_profiles;
+pub mod mount;
 pub mod pose;
 pub mod secondary_motion;
 pub mod state_machine;

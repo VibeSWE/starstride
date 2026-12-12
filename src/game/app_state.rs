@@ -9,7 +9,10 @@ use bevy::prelude::*;
 use crate::mechanics::juice::{AudioCue, AudioCueQueue};
 
 /// Top-level flow of a play session.
-#[derive(States, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[derive(
+    States, Debug, Clone, Copy, PartialEq, Eq, Hash, Default, serde::Serialize, serde::Deserialize,
+)]
+#[serde(rename_all = "camelCase")]
 pub enum AppState {
     #[default]
     MainMenu,
@@ -122,7 +125,7 @@ impl CountdownTimer {
 }
 
 /// Per-session feats shown on the results screen.
-#[derive(Resource, Debug, Clone, Default)]
+#[derive(Resource, Debug, Clone, Default, serde::Serialize)]
 pub struct SessionStats {
     pub perfect_landings: u32,
     pub nose_bonks: u32,
@@ -147,7 +150,7 @@ impl SessionStats {
 }
 
 /// One row on the results podium.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct PodiumEntry {
     pub rank: usize,
     pub name: String,
@@ -157,7 +160,7 @@ pub struct PodiumEntry {
 }
 
 /// Everything the results screen needs after a race ends.
-#[derive(Resource, Debug, Clone, Default)]
+#[derive(Resource, Debug, Clone, Default, serde::Serialize)]
 pub struct MatchSummary {
     pub headline: String,
     pub mode_label: String,
@@ -257,6 +260,7 @@ fn reset_countdown(mut timer: ResMut<CountdownTimer>) {
 
 /// Applies a [`PendingSessionReset`] request.
 pub fn apply_session_reset(
+    state: Res<State<AppState>>,
     mut pending: ResMut<PendingSessionReset>,
     mut stats: ResMut<SessionStats>,
     mut summary: ResMut<MatchSummary>,
@@ -269,7 +273,13 @@ pub fn apply_session_reset(
     stats.reset();
     *summary = MatchSummary::default();
     timer.reset();
-    next.set(PendingSessionReset::target_state(start_countdown));
+    // A menu selection can already have entered its destination before
+    // WorldSync. Re-entering it would reset the clock on the following
+    // frame and displace a pause requested in the meantime.
+    let target = PendingSessionReset::target_state(start_countdown);
+    if *state.get() != target {
+        next.set(target);
+    }
 }
 
 /// Pressing `Escape` toggles `Playing <-> Paused`.

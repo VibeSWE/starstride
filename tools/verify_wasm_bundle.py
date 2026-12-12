@@ -11,7 +11,7 @@ from pathlib import Path
 from urllib.parse import unquote, urljoin, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
-ASSETS = ("models/**/*.glb", "audio/*.ogg", "ui/*.png", "data/*.json")
+ASSETS = ("models/**/*.glb", "audio/*.ogg", "ui/*.png", "data/*.json", "fonts/*.ttf", "fonts/OFL.txt")
 PRIVATE = re.compile(r"(?:/(?:home|Users)/[^/\s]+|[A-Z]:/+Users/+|file://|\b[\w.-]+\.ts\.net\b)", re.I)
 LITERAL = re.compile(r"""(["'`])([^"'\s`]+?\.(?:m?js|wasm)(?:[?#][^"'\s`]*)?)\1""", re.I)
 
@@ -34,7 +34,7 @@ class Index(HTMLParser):
             self.script = True
             if "src" in attrs:
                 self.refs.add(attrs["src"])
-        if tag == "link" and "modulepreload" in attrs.get("rel", "").lower().split():
+        if tag == "link" and {"modulepreload", "stylesheet"}.intersection(attrs.get("rel", "").lower().split()):
             self.refs.add(attrs.get("href", ""))
         for value in attrs.values():
             if re.search(r"\.wasm(?:[?#]|$)", value, re.I):
@@ -88,7 +88,17 @@ def audit(dist, errors, modules):
             if (Path(directory) / name).is_symlink():
                 errors.append("Unexpected symbolic link in bundle")
 
-    for path in [index_path, *sorted(dist.glob("*.js"))]:
+    # Trunk copies these modules without fingerprinting. A stale file can
+    # otherwise make wasm-bindgen fail on import even on a desktop browser.
+    for source in sorted((ROOT / "web").glob("*")):
+        if not source.is_file():
+            continue
+        relative = source.relative_to(ROOT)
+        copy = dist / relative
+        if not copy.resolve().is_relative_to(dist) or not copy.is_file() or copy.read_bytes() != source.read_bytes():
+            errors.append(f"Missing or stale web file: {relative}")
+
+    for path in [index_path, *sorted(dist.rglob("*.js"))]:
         require_file(path, dist)
         content = html if path == index_path else path.read_text(encoding="utf-8")
         if PRIVATE.search(unquote(content).replace("\\", "/")):

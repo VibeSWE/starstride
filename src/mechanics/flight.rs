@@ -3,6 +3,42 @@ use crate::config::MachineSpec;
 use crate::physics::{HoverKinematics, RiderInput};
 use bevy::prelude::Component;
 
+/// At rail-exit speeds a fixed angular rate and a fixed response time
+/// produce very large turns. Bound both by distance while leaving the
+/// original steering and inertia intact at normal glide speeds.
+#[derive(serde::Deserialize)]
+pub struct AirHandling {
+    full_steer_radius_m: f32,
+    air_alignment_m: f32,
+}
+
+impl AirHandling {
+    pub fn get() -> &'static Self {
+        #[derive(serde::Deserialize)]
+        struct Tuning {
+            flight_assist: AirHandling,
+        }
+        static HANDLING: std::sync::OnceLock<AirHandling> = std::sync::OnceLock::new();
+        HANDLING.get_or_init(|| {
+            serde_json::from_str::<Tuning>(include_str!("../../assets/data/drift_and_rails.json"))
+                .expect("valid glide handling")
+                .flight_assist
+        })
+    }
+
+    pub fn turn_rate(&self, spec: &MachineSpec, speed: f32) -> f32 {
+        let base = spec.turn_rate * 0.65;
+        let high_speed = speed / self.full_steer_radius_m.max(1.);
+        let blend =
+            ((speed - spec.cruise_speed) / (spec.cruise_speed * 0.25).max(1.)).clamp(0., 1.);
+        base + (high_speed - base).max(0.) * blend
+    }
+
+    pub fn alignment_rate(&self, speed: f32) -> f32 {
+        crate::mechanics::drift::AIR_TRACK_RATE.max(speed / self.air_alignment_m.max(1.))
+    }
+}
+
 pub const KMH_PER_MPS: f32 = 3.6;
 pub const ABSOLUTE_MAX_GLIDE_SECS: f32 = 14.0;
 pub const LOW_LIFT_THRESHOLD: f32 = 0.28;
@@ -256,6 +292,20 @@ mod tests {
         }
         panic!("{} did not land", spec.id);
     }
+    #[test]
+    fn boosted_flight_can_turn_inside_a_circuit_without_snapping_at_cruise() {
+        let controls = AirHandling::get();
+        for spec in GameData::load_embedded().machines {
+            assert_eq!(
+                controls.turn_rate(&spec, spec.cruise_speed),
+                spec.turn_rate * 0.65
+            );
+            let speed = spec.max_speed * 1.15;
+            assert!(speed / controls.turn_rate(&spec, speed) <= 36.01);
+            assert!(speed / controls.alignment_rate(speed) <= 7.51);
+        }
+    }
+
     #[test]
     fn every_machine_lands_at_full_pitch() {
         let machines = GameData::load_embedded().machines;

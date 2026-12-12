@@ -118,6 +118,11 @@ pub struct InteractiveGarage {
 }
 
 impl InteractiveGarage {
+    pub fn in_trigger(&self, pos: Vec3) -> bool {
+        pos.distance(self.position) <= self.trigger_radius
+            || pos.distance(self.door_position) <= DOOR_APPROACH_RADIUS
+    }
+
     /// World-space position of a bay pad.
     pub fn bay_world_position(&self, bay: &TurntableBay) -> Vec3 {
         self.position + bay.offset
@@ -184,8 +189,7 @@ pub fn step_garage(
     let mut out = GarageStepOutcome::default();
     let dt = dt.max(0.0);
     let dist = rider_pos.distance(garage.position);
-    let in_trigger = dist <= garage.trigger_radius
-        || rider_pos.distance(garage.door_position) <= DOOR_APPROACH_RADIUS;
+    let in_trigger = garage.in_trigger(rider_pos);
 
     // Door.
     let door = &mut garage.door;

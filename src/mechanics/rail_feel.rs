@@ -47,8 +47,10 @@ pub const CHAIN_RAIL_CAP_BONUS_PER_LINK: f32 = 0.06;
 pub const CHAIN_RAIL_CAP_MAX_MULT: f32 = 1.42;
 
 /// Tunables for rail magnetism, chains, charge exits and coyote time.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Deserialize)]
 pub struct RailFeelConfig {
+    /// Time for the rider to settle onto the centerline after a catch.
+    pub capture_secs: f32,
     /// Snap radius used while climbing / level.
     pub base_snap_radius: f32,
     /// Extra snap radius while descending onto a rail.
@@ -73,18 +75,16 @@ pub struct RailFeelConfig {
 
 impl Default for RailFeelConfig {
     fn default() -> Self {
-        Self {
-            base_snap_radius: 2.5,
-            descending_snap_bonus: 1.75,
-            magnet_pull_radius: 7.0,
-            magnet_pull_strength: 6.0,
-            chain_window_secs: 1.6,
-            chain_speed_bonus_per_link: 0.06,
-            max_chain_bonus: 0.3,
-            coyote_exit_secs: 0.18,
-            rail_charge_rate: 1.6,
-            rail_jump_boost_impulse: 22.0,
+        #[derive(serde::Deserialize)]
+        struct Tuning {
+            rail_feel: RailFeelConfig,
         }
+        static CONFIG: std::sync::OnceLock<RailFeelConfig> = std::sync::OnceLock::new();
+        *CONFIG.get_or_init(|| {
+            serde_json::from_str::<Tuning>(include_str!("../../assets/data/drift_and_rails.json"))
+                .expect("valid rail handling")
+                .rail_feel
+        })
     }
 }
 
@@ -440,11 +440,17 @@ pub fn step_enhanced_rail_feel(
         }
 
         let pre_speed = grind.speed;
-        let slope = network
-            .sample_point_and_tangent(rail_index, grind.distance)
-            .1
-            .y
-            * grind.direction;
+        let (center, tangent) = network.sample_point_and_tangent(rail_index, grind.distance);
+        let slope = tangent.y * grind.direction;
+        // Advance along the rail immediately, closing the remaining lateral
+        // and vertical gap over the capture window instead of teleporting
+        // up to a full snap radius through a rider in a single tick.
+        let remaining = cfg.capture_secs - feel.grind_time_secs;
+        let offset = if remaining > dt {
+            (kin.position - center - Vec3::Y * RAIL_RIDE_HEIGHT) * (1. - dt / remaining)
+        } else {
+            Vec3::ZERO
+        };
         step_outcome = step_rail_grind(kin, rail_state, network, grind_input, spec, dt);
 
         // Chain headroom: let grind speed climb past the base rail cap.
@@ -474,6 +480,12 @@ pub fn step_enhanced_rail_feel(
                 }
             }
             _ => {}
+        }
+        if matches!(
+            step_outcome,
+            RailStepOutcome::Grinding { .. } | RailStepOutcome::ExitedEnd
+        ) {
+            kin.position += offset;
         }
         match step_outcome {
             RailStepOutcome::Grinding { spark_intensity } => {
@@ -831,6 +843,22 @@ mod tests {
         // Infinite radius → full scan fallback, still exact.
         let p = Vec3::new(500.0, 0.0, 500.0);
         assert_eq!(idx.nearest_in_range(&net, p, f32::INFINITY), net.nearest(p));
+    }
+
+    #[test]
+    fn descending_catch_closes_the_gap_without_a_single_frame_jump() {
+        let mut rig = Rig::new();
+        let mut k = kin_at(Vec3::new(3.5, 2. + RAIL_RIDE_HEIGHT, -10.), 30.);
+        k.vertical_velocity = -5.;
+        assert!(rig.step(&mut k, RiderInput::default()).1.just_attached);
+        for _ in 0..10 {
+            let start = k.position;
+            rig.step(&mut k, RiderInput::default());
+            assert!(k.position.x <= start.x && k.position.x >= 0.);
+            assert!(start.distance(k.position) < 1.);
+        }
+        assert!(k.position.x.abs() < 0.001);
+        assert!(rig.rs.is_grinding());
     }
 
     #[test]

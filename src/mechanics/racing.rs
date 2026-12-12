@@ -24,12 +24,12 @@ fn checkpoint_pos(checkpoint: &CheckpointSpec) -> Vec3 {
     Vec3::from_array(checkpoint.position)
 }
 
-/// Returns true when `pos` is inside the checkpoint gate. The gate is a vertical cylinder of the
-/// checkpoint's radius with a generous height band so short hops still count.
+/// Course gates span the full flight path. Jumping over a gate on the
+/// prescribed route must not silently invalidate the lap.
 pub fn checkpoint_contains(checkpoint: &CheckpointSpec, pos: Vec3) -> bool {
     let center = checkpoint_pos(checkpoint);
     let horizontal = Vec2::new(pos.x - center.x, pos.z - center.z).length();
-    horizontal <= checkpoint.radius && (pos.y - center.y).abs() <= checkpoint.radius
+    horizontal <= checkpoint.radius && pos.y >= center.y - checkpoint.radius
 }
 
 /// Wraps an angle into `(-PI, PI]`.
@@ -131,21 +131,55 @@ impl RaceProgress {
         }
     }
 
-    /// Advances timers and checkpoint progression for one tick.
+    /// Advances a course with radial gates and no painted finish line.
     pub fn update(&mut self, pos: Vec3, checkpoints: &[CheckpointSpec], dt: f32) -> RaceEvent {
-        if self.finished || checkpoints.is_empty() {
+        let crossed = checkpoints
+            .get(self.next_checkpoint)
+            .filter(|g| checkpoint_contains(g, pos))
+            .map(|_| 1.);
+        self.advance(checkpoints.len(), crossed, dt)
+    }
+
+    /// The checkered strip runs across the road at checkpoint zero. Judge
+    /// it at the crossing instant, in race direction, including in flight.
+    pub fn update_on_track(
+        &mut self,
+        from: Vec3,
+        to: Vec3,
+        track: &TrackSpec,
+        dt: f32,
+    ) -> RaceEvent {
+        let Some(gate) = track
+            .checkpoints
+            .first()
+            .filter(|_| self.next_checkpoint == 0)
+        else {
+            return self.update(to, &track.checkpoints, dt);
+        };
+        let yaw = track.spawn_yaw_deg.to_radians();
+        let forward = Vec2::new(-yaw.sin(), -yaw.cos());
+        let center = checkpoint_pos(gate).xz();
+        let a = (from.xz() - center).dot(forward);
+        let b = (to.xz() - center).dot(forward);
+        let crossed = (a < 0. && b >= 0.)
+            .then(|| -a / (b - a))
+            .filter(|&t| checkpoint_contains(gate, from.lerp(to, t)));
+        self.advance(track.checkpoints.len(), crossed, dt)
+    }
+
+    fn advance(&mut self, count: usize, crossing: Option<f32>, dt: f32) -> RaceEvent {
+        if self.finished || count == 0 {
             return RaceEvent::None;
         }
         let dt = dt.max(0.0);
-        self.elapsed_secs += dt;
-        self.current_lap_secs += dt;
-
-        let index = self.next_checkpoint % checkpoints.len();
-        if !checkpoint_contains(&checkpoints[index], pos) {
+        let fraction = crossing.unwrap_or(1.);
+        self.elapsed_secs += dt * fraction;
+        self.current_lap_secs += dt * fraction;
+        if crossing.is_none() {
             return RaceEvent::None;
         }
-
-        self.next_checkpoint = (index + 1) % checkpoints.len();
+        let index = self.next_checkpoint;
+        self.next_checkpoint = (index + 1) % count;
         if index != 0 {
             return RaceEvent::CheckpointReached(index);
         }
@@ -167,6 +201,9 @@ impl RaceProgress {
             }
         } else {
             self.current_lap += 1;
+            // Keep the remainder of this tick on the new lap.
+            self.current_lap_secs = dt * (1. - fraction);
+            self.elapsed_secs += self.current_lap_secs;
             RaceEvent::LapCompleted { lap, lap_time }
         }
     }
@@ -186,11 +223,12 @@ impl RaceProgress {
 
         let next = self.next_checkpoint % n;
         let prev = (next + n - 1) % n;
-        let target = checkpoint_pos(&checkpoints[next]);
+        let target = checkpoint_pos(&checkpoints[next]).xz();
         let leg_len = checkpoint_pos(&checkpoints[prev])
+            .xz()
             .distance(target)
             .max(1e-3);
-        let leg_fraction = (1.0 - pos.distance(target) / leg_len).clamp(0.0, 0.999);
+        let leg_fraction = (1.0 - pos.xz().distance(target) / leg_len).clamp(0.0, 0.999);
 
         self.completed_laps() as f32 * per_lap
             + self.checkpoints_passed_this_lap() as f32
@@ -284,15 +322,25 @@ impl AiRivalBrain {
         skill: f32,
         rubberband_gap: f32,
     ) -> RiderInput {
-        self.tick = self.tick.wrapping_add(1);
         if checkpoints.is_empty() {
             self.drifting = false;
             self.drift_frames = 0;
             return RiderInput::default();
         }
 
-        let effective_skill = (skill + rubberband_gap.clamp(-2.0, 2.0) * 0.15).clamp(0.1, 1.0);
         let aim = self.aim_point(kin.position, checkpoints, target_index);
+        self.steer_toward(kin, aim, skill, rubberband_gap)
+    }
+
+    pub fn steer_toward(
+        &mut self,
+        kin: &HoverKinematics,
+        aim: Vec3,
+        skill: f32,
+        rubberband_gap: f32,
+    ) -> RiderInput {
+        self.tick = self.tick.wrapping_add(1);
+        let effective_skill = (skill + rubberband_gap.clamp(-2.0, 2.0) * 0.15).clamp(0.1, 1.0);
         // `yaw -= steer * rate`, so a positive error (desired yaw below current) steers right.
         let angle_error = wrap_angle(kin.yaw - yaw_toward(kin.position, aim));
         self.last_angle_error = angle_error;
@@ -381,6 +429,47 @@ mod tests {
             yaw_toward(Vec3::ZERO, Vec3::new(3.0, 0.0, -4.0)),
         );
         assert!(kin.forward_xz().distance(Vec3::new(0.6, 0.0, -0.8)) < 1e-4);
+    }
+
+    #[test]
+    fn crossing_the_painted_line_counts_once_in_the_right_direction_even_mid_glide() {
+        for track in crate::config::GameData::load_embedded().tracks {
+            if track.mode.is_open_world() {
+                continue;
+            }
+            let mut race = RaceProgress::for_track(&track);
+            race.next_checkpoint = 0;
+            let gate = &track.checkpoints[0];
+            let line = checkpoint_pos(gate) + Vec3::Y * 15.;
+            let yaw = track.spawn_yaw_deg.to_radians();
+            let fwd = Vec3::new(-yaw.sin(), 0., -yaw.cos());
+            let side = fwd.cross(Vec3::Y) * (gate.radius + 2.);
+            for (a, b) in [
+                (line - fwd * 9., line - fwd),
+                (line + fwd, line - fwd),
+                (line + side - fwd, line + side + fwd),
+            ] {
+                assert_eq!(race.update_on_track(a, b, &track, 0.1), RaceEvent::None);
+            }
+            assert!(matches!(
+                race.update_on_track(line - fwd, line + fwd * 3., &track, 0.1),
+                RaceEvent::LapCompleted { lap: 1, .. }
+            ));
+            assert!((race.lap_times[0] - 0.325).abs() < 0.0001);
+            assert!((race.current_lap_secs - 0.075).abs() < 0.0001);
+            assert!((race.elapsed_secs - 0.4).abs() < 0.0001);
+            assert_eq!(
+                race.update_on_track(line - fwd, line + fwd, &track, 0.1),
+                RaceEvent::None
+            );
+            race.current_lap = race.total_laps;
+            race.next_checkpoint = 0;
+            assert!(matches!(
+                race.update_on_track(line - fwd, line + fwd, &track, 0.1),
+                RaceEvent::RaceFinished { .. }
+            ));
+            assert!((race.elapsed_secs - 0.55).abs() < 0.0001);
+        }
     }
 
     #[test]

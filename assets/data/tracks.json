@@ -95,7 +95,14 @@
             2.4,
             14.0
           ],
-          "launch_velocity": 18.5
+          "launch_velocity": 11.5,
+          "takeoff": {
+            "forward": [
+              -0.232,
+              0.973
+            ],
+            "lip": 7.0
+          }
         },
         {
           "position": [
@@ -108,7 +115,14 @@
             2.8,
             10.0
           ],
-          "launch_velocity": 19.5
+          "launch_velocity": 13.0,
+          "takeoff": {
+            "forward": [
+              1.0,
+              0
+            ],
+            "lip": 7.0
+          }
         }
       ],
       "checkpoints": [
@@ -352,7 +366,14 @@
             2.8,
             13.0
           ],
-          "launch_velocity": 21.5
+          "launch_velocity": 14.0,
+          "takeoff": {
+            "forward": [
+              0.91,
+              -0.414
+            ],
+            "lip": 6.0
+          }
         },
         {
           "position": [
@@ -365,7 +386,14 @@
             2.8,
             13.0
           ],
-          "launch_velocity": 21.5
+          "launch_velocity": 13.5,
+          "takeoff": {
+            "forward": [
+              0.984,
+              0.176
+            ],
+            "lip": 6.0
+          }
         },
         {
           "position": [
@@ -378,7 +406,14 @@
             2.4,
             12.0
           ],
-          "launch_velocity": 18.5
+          "launch_velocity": 11.5,
+          "takeoff": {
+            "forward": [
+              -0.903,
+              -0.43
+            ],
+            "lip": 5.5
+          }
         }
       ],
       "checkpoints": [
@@ -632,7 +667,14 @@
             3.6,
             15.0
           ],
-          "launch_velocity": 24.5
+          "launch_velocity": 16.0,
+          "takeoff": {
+            "forward": [
+              -0.937,
+              0.349
+            ],
+            "lip": 6.5
+          }
         },
         {
           "position": [
@@ -645,7 +687,14 @@
             2.4,
             13.0
           ],
-          "launch_velocity": 18.0
+          "launch_velocity": 11.0,
+          "takeoff": {
+            "forward": [
+              0.525,
+              -0.851
+            ],
+            "lip": 6.5
+          }
         },
         {
           "position": [
@@ -658,7 +707,14 @@
             2.4,
             12.0
           ],
-          "launch_velocity": 17.5
+          "launch_velocity": 10.5,
+          "takeoff": {
+            "forward": [
+              0.869,
+              0.495
+            ],
+            "lip": 5.5
+          }
         }
       ],
       "checkpoints": [
@@ -739,9 +795,14 @@
               -24.0
             ],
             [
-              48.0,
+              56.0,
+              4.7,
+              -37.0
+            ],
+            [
+              42.0,
               3.8,
-              -48.0
+              -50.0
             ]
           ]
         },
@@ -938,7 +999,14 @@
             2.6,
             14.0
           ],
-          "launch_velocity": 20.5
+          "launch_velocity": 13.0,
+          "takeoff": {
+            "forward": [
+              0,
+              -1.0
+            ],
+            "lip": 7.0
+          }
         },
         {
           "position": [
@@ -951,7 +1019,14 @@
             3.0,
             11.0
           ],
-          "launch_velocity": 21.5
+          "launch_velocity": 14.0,
+          "takeoff": {
+            "forward": [
+              -1.0,
+              0
+            ],
+            "lip": 7.0
+          }
         },
         {
           "position": [
@@ -964,7 +1039,14 @@
             2.6,
             14.0
           ],
-          "launch_velocity": 20.5
+          "launch_velocity": 13.0,
+          "takeoff": {
+            "forward": [
+              0,
+              1.0
+            ],
+            "lip": 7.0
+          }
         }
       ],
       "checkpoints": [
@@ -1053,9 +1135,14 @@
               -18.0
             ],
             [
-              46.0,
+              57.0,
+              5.6,
+              -37.0
+            ],
+            [
+              42.0,
               4.0,
-              -48.0
+              -50.0
             ]
           ]
         },
@@ -1098,9 +1185,14 @@
               18.0
             ],
             [
-              -46.0,
+              -57.0,
+              5.6,
+              37.0
+            ],
+            [
+              -42.0,
               4.0,
-              48.0
+              50.0
             ]
           ]
         },
@@ -2397,7 +2489,14 @@
             4.8,
             16.0
           ],
-          "launch_velocity": 48.0
+          "launch_velocity": 48.0,
+          "takeoff": {
+            "forward": [
+              -0.852,
+              0.523
+            ],
+            "lip": 8
+          }
         },
         {
           "position": [
@@ -2592,7 +2691,14 @@
             7.5,
             24.0
           ],
-          "launch_velocity": 54.0
+          "launch_velocity": 54.0,
+          "takeoff": {
+            "forward": [
+              0,
+              1
+            ],
+            "lip": 0
+          }
         },
         {
           "position": [
@@ -7466,7 +7572,14 @@
             4.8,
             16.0
           ],
-          "launch_velocity": 48.0
+          "launch_velocity": 48.0,
+          "takeoff": {
+            "forward": [
+              -0.852,
+              0.523
+            ],
+            "lip": 8
+          }
         },
         {
           "position": [
@@ -7661,7 +7774,14 @@
             7.5,
             24.0
           ],
-          "launch_velocity": 54.0
+          "launch_velocity": 54.0,
+          "takeoff": {
+            "forward": [
+              0,
+              1
+            ],
+            "lip": 0
+          }
         },
         {
           "position": [

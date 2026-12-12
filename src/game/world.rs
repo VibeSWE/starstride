@@ -5,19 +5,21 @@ use bevy::prelude::*;
 
 use super::{
     feel_vfx::{TurntablePadVisual, spawn_sky_rings_and_platforms},
+    lighting::{Lighting, follow_sky},
     model,
     racer::{FollowCamera, PlayerRacer},
     schedule::StarstrideSet,
-    wasm_perf::atmospheric_fog_for_track,
 };
 use crate::{
     config::{GameData, LootTable, SpawnCategory, TrackMode},
     items::CollectedPatches,
     mechanics::{
         abilities::{AbilityRuntime, pull_pickup_toward_rider},
+        circuit::{Circuit, CurbScrape},
         city_trial::CityTrialMatch,
         combat::QuickSpinState,
         juice::{AudioCue, AudioCueQueue},
+        launch::Takeoff,
         perf_cache::{HudUpdateThrottle, TerrainSampleCache, VisibilityCuller},
         racing::RaceProgress,
         rail_feel::RailSpatialIndex,
@@ -52,6 +54,7 @@ impl Plugin for WorldPlugin {
             .insert_resource(MegaTerrainField)
             .insert_resource(RailNetwork::default())
             .init_resource::<RailSpatialIndex>()
+            .init_resource::<Circuit>()
             .init_resource::<WorldCollisionMap>()
             .insert_resource(CityTrialMatch::default())
             .insert_resource(GarageCatalog::default())
@@ -63,16 +66,7 @@ impl Plugin for WorldPlugin {
             .insert_resource(MovingPlatformRegistry::default())
             .insert_resource(NavigationRadar::default())
             .insert_resource(ChunkStreamingState::default())
-            .add_systems(Startup, |mut commands: Commands| {
-                commands.spawn((
-                    DirectionalLight {
-                        illuminance: 16000.,
-                        shadow_maps_enabled: true,
-                        ..default()
-                    },
-                    Transform::from_xyz(40., 65., 35.).looking_at(Vec3::ZERO, Vec3::Y),
-                ));
-            })
+            .add_systems(Update, follow_sky.after(StarstrideSet::Camera))
             .add_systems(
                 Update,
                 sync_interactive_visuals.in_set(StarstrideSet::Feedback),
@@ -82,6 +76,11 @@ impl Plugin for WorldPlugin {
 
 #[derive(Component)]
 pub struct TrackScoped;
+
+/// Identifies the actual course root among pickups, clouds and other track
+/// entities. Once ModelFallback clears, either the course or its proxy is ready.
+#[derive(Component)]
+pub(super) struct CourseModel(pub usize);
 
 #[derive(Component)]
 pub struct GarageDoorVisual {
@@ -109,6 +108,88 @@ pub struct BoostPad {
 pub struct LaunchRamp {
     pub half_extents: Vec3,
     pub launch_velocity: f32,
+    pub takeoff: Option<Takeoff>,
+}
+
+/// Entry state is per racer. A long pad cannot re-fire on every physics tick.
+#[derive(Default, Clone, Debug)]
+pub(super) struct CourseContact {
+    pad: Option<Entity>,
+    ramp: Option<Entity>,
+    pub curb: CurbScrape,
+}
+
+#[derive(SystemParam)]
+pub(super) struct CourseSurfaces<'w, 's> {
+    pads: Query<'w, 's, (Entity, &'static Transform, &'static BoostPad)>,
+    ramps: Query<'w, 's, (Entity, &'static Transform, &'static LaunchRamp)>,
+}
+
+impl CourseSurfaces<'_, '_> {
+    pub fn ramp_floor(&self, pos: Vec3, ground: &mut f32, normal: &mut Vec3) -> bool {
+        let mut on_ramp = false;
+        for (_, tf, ramp) in &self.ramps {
+            if let Some((h, n)) = ramp.takeoff.and_then(|r| r.surface(pos - tf.translation))
+                && tf.translation.y + h > *ground
+            {
+                *ground = tf.translation.y + h;
+                *normal = n;
+                on_ramp = true;
+            }
+        }
+        on_ramp
+    }
+
+    /// Returns true only on the launch tick. The same contact rules apply to AI.
+    pub fn cross(
+        &self,
+        kin: &mut HoverKinematics,
+        prev: Vec3,
+        contact: &mut CourseContact,
+        max_speed: f32,
+        multiplier: f32,
+    ) -> bool {
+        let mut pad_id = None;
+        for (id, tf, pad) in &self.pads {
+            let delta = (kin.position - tf.translation).abs();
+            if kin.forward_speed > 0.01
+                && delta.x <= pad.half_extents.x + 0.45
+                && delta.z <= pad.half_extents.z + 0.45
+                && delta.y <= 2.8
+            {
+                pad_id = Some(id);
+                if contact.pad != pad_id {
+                    kin.apply_boost_pad(pad.impulse * multiplier, max_speed);
+                }
+                break;
+            }
+        }
+        contact.pad = pad_id;
+        let mut ramp_id = None;
+        if kin.grounded {
+            for (id, tf, ramp) in &self.ramps {
+                let delta = kin.position - tf.translation;
+                let takeoff = match ramp.takeoff {
+                    Some(plane) => plane.crossed(prev - tf.translation, delta),
+                    None => {
+                        delta.x.abs() <= ramp.half_extents.x + 1.0
+                            && delta.z.abs() <= ramp.half_extents.z + 1.0
+                            && delta.y.abs() <= 3.5
+                    }
+                };
+                if takeoff {
+                    ramp_id = Some(id);
+                    if contact.ramp != ramp_id {
+                        kin.launch_ramp(ramp.launch_velocity);
+                    }
+                    break;
+                }
+            }
+        }
+        let launched = ramp_id.is_some() && contact.ramp != ramp_id;
+        contact.ramp = ramp_id;
+        launched
+    }
 }
 
 #[derive(Component)]
@@ -136,6 +217,9 @@ pub(super) struct MegaInteractResources<'w> {
 #[derive(SystemParam)]
 pub(super) struct TrackCacheParams<'w> {
     collision_map: ResMut<'w, WorldCollisionMap>,
+    circuit: ResMut<'w, Circuit>,
+    materials: ResMut<'w, Assets<StandardMaterial>>,
+    dynamic_solids: ResMut<'w, crate::mechanics::wall_collision::DynamicSolidVolumes>,
     rail_spatial: ResMut<'w, RailSpatialIndex>,
     terrain_cache: ResMut<'w, TerrainSampleCache>,
     hud_throttle: ResMut<'w, HudUpdateThrottle>,
@@ -164,6 +248,7 @@ pub fn machine_pad_slot(
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn switch_map(
+    touch: Option<Res<super::mobile::TouchInput>>,
     mut commands: Commands,
     data: Res<GameData>,
     server: Res<AssetServer>,
@@ -194,7 +279,11 @@ pub(super) fn switch_map(
     } else {
         TerrainField::flat(SurfaceKind::Road)
     };
-    *rails = RailNetwork::from_specs(&track.rails);
+    *rails = if open_world {
+        RailNetwork::from_specs(&track.rails)
+    } else {
+        RailNetwork::from_circuit_curves(&track.rails)
+    };
     // Every open-world track (City Trial *and* Free Run) shares the full
     // Mega Island collision map, whatever id the JSON gives it.
     *caches.collision_map = if open_world {
@@ -202,6 +291,8 @@ pub(super) fn switch_map(
     } else {
         build_collision_map_for_track(&track.id)
     };
+    caches.dynamic_solids.volumes.clear();
+    *caches.circuit = Circuit::build(track, &mut caches.collision_map);
     info!(
         "{}: {} solid colliders loaded",
         track.id,
@@ -210,8 +301,10 @@ pub(super) fn switch_map(
     *caches.rail_spatial = RailSpatialIndex::from_network(&rails);
     caches.terrain_cache.clear();
     caches.hud_throttle.reset();
+    let lighting = Lighting::for_track(&track.id);
+    lighting.spawn(&mut commands, &server, &mut caches.materials);
     if let Ok(mut fog) = camera_fog.single_mut() {
-        *fog = atmospheric_fog_for_track(track.sky_color, track.arena_radius);
+        *fog = lighting.fog(touch.is_some());
     }
 
     // Only City Trial runs the timed round; Free Run stays idle and untimed,
@@ -263,6 +356,7 @@ pub(super) fn switch_map(
     let width = track.arena_radius.max(132.) * 2.;
     commands.spawn((
         TrackScoped,
+        CourseModel(data.active_track_index),
         model(
             &server,
             &track.model,
@@ -292,6 +386,7 @@ pub(super) fn switch_map(
             LaunchRamp {
                 half_extents: Vec3::from_array(ramp.size) * 0.5,
                 launch_velocity: ramp.launch_velocity,
+                takeoff: Takeoff::for_ramp(ramp, track.mode == TrackMode::AirRide),
             },
         ));
     }
@@ -341,7 +436,7 @@ pub(super) fn switch_map(
 
 #[allow(clippy::type_complexity)]
 pub(super) fn update_pickups(
-    time: Res<Time>,
+    time: Res<Time<super::driving::Driving>>,
     mut data: ResMut<GameData>,
     city_trial: Option<Res<CityTrialMatch>>,
     mut audio_queue: Option<ResMut<AudioCueQueue>>,
@@ -709,7 +804,7 @@ mod tests {
         let expected_ability = data.items.abilities[1].id.clone();
         let expected_count = 1 + data.items.boxes[0].drop_count as u32;
         app.insert_resource(data)
-            .insert_resource(Time::<()>::default())
+            .insert_resource(Time::<crate::game::driving::Driving>::default())
             .add_systems(Update, update_pickups);
         let racer = app
             .world_mut()
@@ -759,7 +854,7 @@ mod tests {
             .unwrap()
             .position = Vec3::Y * 10.;
         app.world_mut()
-            .resource_mut::<Time>()
+            .resource_mut::<Time<crate::game::driving::Driving>>()
             .advance_by(Duration::from_secs(8));
         app.update();
         for entity in entities {

@@ -1,0 +1,32 @@
+{
+  "sky_meadow": {
+    "weather": "petals",
+    "sky": "models/skies/breeze.glb", "sun": [1.0, 0.93, 0.82], "lux": 5900,
+    "fill": [0.78, 0.87, 1.0], "brightness": 690,
+    "haze": [0.65, 0.84, 1.0], "fog_range": [23, 196]
+  },
+  "ember_caldera": {
+    "weather": "embers",
+    "sky": "models/skies/sunset.glb", "sun": [1.0, 0.72, 0.48], "lux": 6800,
+    "fill": [0.82, 0.68, 1.0], "brightness": 820,
+    "haze": [0.97, 0.42, 0.36], "fog_range": [22, 176]
+  },
+  "glacier_drift": {
+    "weather": "snow",
+    "sky": "models/skies/breeze.glb", "sun": [1.0, 0.95, 0.96], "lux": 4900,
+    "fill": [0.67, 0.83, 1.0], "brightness": 680,
+    "haze": [0.68, 0.82, 1.0], "fog_range": [24, 206]
+  },
+  "nebula_rails": {
+    "weather": "starlight",
+    "sky": "models/skies/orbit.glb", "sun": [0.87, 0.84, 1.0], "lux": 4700,
+    "fill": [0.68, 0.69, 1.0], "brightness": 770,
+    "haze": [0.32, 0.26, 0.62], "fog_range": [32, 227]
+  },
+  "sunport_city": {
+    "weather": "none",
+    "sky": "models/skies/breeze.glb", "sun": [1.0, 0.94, 0.84], "lux": 5600,
+    "fill": [0.80, 0.88, 1.0], "brightness": 810,
+    "haze": [0.61, 0.84, 1.0], "fog_range": [54, 518], "phone_fog_end": 248
+  }
+}

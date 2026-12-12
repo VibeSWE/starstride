@@ -1,6 +1,7 @@
 pub mod abilities;
 pub mod anim_vfx;
 pub mod camera_feel;
+pub mod circuit;
 pub mod city_trial;
 pub mod combat;
 pub mod drift;
@@ -9,6 +10,7 @@ pub mod flight_assist;
 pub mod hud_telemetry;
 pub mod input_conditioning;
 pub mod juice;
+pub mod launch;
 pub mod perf_cache;
 pub mod racing;
 pub mod rail_feel;

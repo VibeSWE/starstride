@@ -10,7 +10,11 @@ trunk build --release
 python3 tools/verify_wasm_bundle.py
 ```
 
-Continue once the verifier passes.
+Serve the whole `dist/` directory at the site root over HTTPS. Keep `web/`, `assets/`, the hashed JavaScript and WebAssembly files together with `index.html`. The generated bindings import `web/touch.js` on all browsers. Serve JavaScript as `application/javascript` or `text/javascript`, CSS as `text/css`, and WebAssembly as `application/wasm`. Revalidate the unversioned files under `web/` when deploying a new build. The bundled Nginx configuration handles these rules.
+
+For smaller phone downloads, run `tools/build_wasm_release.sh` with Binaryen, gzip and Brotli installed. It optimizes the module, updates its filename and integrity hash, and verifies the bundle. The Dockerfile precompresses the site for transfer.
+
+Before publishing, check the [phone playtest](PLAYTEST_GUIDE.md#phone-playtest) and confirm the verifier passes.
 
 ## 2. Build and push the image
 

@@ -17,16 +17,16 @@ use crate::physics::HoverKinematics;
 // Tunables
 // ---------------------------------------------------------------------------
 
-const BASE_CHASE_DISTANCE: f32 = 11.5;
-const BASE_CHASE_HEIGHT: f32 = 4.8;
-const BOOST_PULLBACK: f32 = 2.4;
-const SPEED_PULLBACK: f32 = 1.2;
-const CHARGE_TIGHTEN: f32 = 1.6;
-const DRIFT_PULLBACK: f32 = 0.8;
+const BASE_CHASE_DISTANCE: f32 = 8.2;
+const BASE_CHASE_HEIGHT: f32 = 3.65;
+const BOOST_PULLBACK: f32 = 1.7;
+const SPEED_PULLBACK: f32 = 0.45;
+const CHARGE_TIGHTEN: f32 = 1.15;
+const DRIFT_PULLBACK: f32 = 0.35;
 const RAIL_CHAIN_PULLBACK: f32 = 1.1;
-const LATERAL_PER_ROLL: f32 = 4.0;
-const LOOK_AHEAD: f32 = 5.0;
-const LOOK_HEIGHT: f32 = 0.8;
+const LATERAL_PER_ROLL: f32 = 2.4;
+const LOOK_AHEAD: f32 = 5.5;
+const LOOK_HEIGHT: f32 = 0.6;
 
 /// Share of the velocity direction in the drift framing heading.
 const DRIFT_VELOCITY_WEIGHT: f32 = 0.65;
@@ -34,7 +34,7 @@ const DRIFT_VELOCITY_WEIGHT: f32 = 0.65;
 const DRIFT_NOSE_WEIGHT: f32 = 0.35;
 const DRIFT_MIN_INTENSITY: f32 = 0.02;
 const DRIFT_MIN_SPEED: f32 = 0.5;
-const HEADING_RATE: f32 = 5.0;
+const HEADING_RATE: f32 = 5.65;
 
 /// Airborne time-to-ground (seconds) below which the landing preview engages.
 pub const LANDING_PREVIEW_WINDOW_SECS: f32 = 1.35;
@@ -65,7 +65,7 @@ pub const WALL_PULL_BACK_RATE: f32 = 5.0;
 /// Height of the clearance ray pivot above the machine origin.
 const PIVOT_HEIGHT: f32 = 1.2;
 
-const MAX_SHAKE_AMPLITUDE: f32 = 0.55;
+const MAX_SHAKE_AMPLITUDE: f32 = 0.32;
 const SHAKE_DECAY_PER_SEC: f32 = 2.2;
 const MAX_DT: f32 = 0.1;
 
@@ -349,7 +349,10 @@ impl EnhancedCameraState {
             + DRIFT_PULLBACK * drift
             - CHARGE_TIGHTEN * charge;
 
-        let preview = landing_preview_weight(kin.grounded, inputs.time_to_ground_secs);
+        let preview = landing_preview_weight(
+            kin.grounded || inputs.is_grinding,
+            inputs.time_to_ground_secs,
+        );
         let (mut target_height, mut target_look) = if kin.grounded {
             (BASE_CHASE_HEIGHT - 0.4 * charge, LOOK_HEIGHT)
         } else {
@@ -374,11 +377,16 @@ impl EnhancedCameraState {
 
         // --- Smooth toward targets (snap on first frame).
         if self.initialized {
-            let h = self
-                .smoothed_heading_xz
-                .lerp(heading_target, smooth_factor(HEADING_RATE, dt));
-            self.smoothed_heading_xz = h.try_normalize().unwrap_or(heading_target);
-            self.fov_deg += (target_fov - self.fov_deg) * smooth_factor(4.0, dt);
+            // Interpolate the angle so even a 180-degree reversal can turn the rig.
+            let turn = self.smoothed_heading_xz.angle_to(heading_target);
+            let rotation = Vec2::from_angle(turn * smooth_factor(HEADING_RATE, dt));
+            self.smoothed_heading_xz = rotation
+                .rotate(self.smoothed_heading_xz)
+                .try_normalize()
+                .unwrap_or(heading_target);
+            // Open quickly on the first kick, then return gently to cruise.
+            let rate = if target_fov > self.fov_deg { 10.0 } else { 3.8 };
+            self.fov_deg += (target_fov - self.fov_deg) * smooth_factor(rate, dt);
             self.distance += (target_distance - self.distance) * smooth_factor(3.5, dt);
             self.height += (target_height - self.height) * smooth_factor(3.0, dt);
             self.look_height += (target_look - self.look_height) * smooth_factor(3.0, dt);
@@ -399,14 +407,37 @@ impl EnhancedCameraState {
         let desired_eye =
             position - forward * self.distance + Vec3::Y * self.height + right * self.lateral;
 
+        // Heading and boom length are already damped. Filtering world XZ again
+        // adds speed-dependent lag and makes the camera swing wide on turns.
+        let mut eye = desired_eye;
         if self.initialized {
-            self.follow_eye = self.follow_eye.lerp(desired_eye, smooth_factor(7.5, dt));
-        } else {
-            self.follow_eye = desired_eye;
+            eye.y = self
+                .follow_eye
+                .y
+                .lerp(desired_eye.y, smooth_factor(7.5, dt))
+                .max(desired_eye.y - 1.25);
         }
+        // A crest between the machine and a perfectly valid eye can still
+        // completely hide the rider. Shorten the boom on the near side.
+        let pivot = position + Vec3::Y * PIVOT_HEIGHT;
+        if let Some(ground) = ground_height {
+            // Preserve the boom on downhill runs. Tilt toward the descent
+            // first and reserve shortening for an actual intervening ridge.
+            let rear = ground(eye);
+            if kin.grounded && rear.is_finite() && rear - position.y < 15. {
+                eye.y = eye.y.max(rear + 3.1);
+            }
+            for i in 1..8 {
+                let p = pivot.lerp(eye, i as f32 / 8.0);
+                if p.y < ground(p) + 0.45 {
+                    eye = pivot.lerp(eye, (i - 1) as f32 / 8.0);
+                    break;
+                }
+            }
+        }
+        self.follow_eye = eye;
 
         // --- Wall clearance: fast pull-in, gentle ease-back.
-        let pivot = position + Vec3::Y * PIVOT_HEIGHT;
         let target_alpha = match clearance {
             Some(f) => {
                 let cleared = finite_vec3_or(
@@ -461,10 +492,22 @@ impl EnhancedCameraState {
                 eye = lift_above_ground(safe);
             }
         }
+        // When pinned against a surface, crane up instead of burying the
+        // lens in the rider's head. Recheck the raised ray under overhangs.
+        let room = eye.xz().distance(position.xz());
+        let tight = smoothstep((5.5 - room) / 4.5);
+        if tight > 0.0 {
+            let raised = eye.with_y(eye.y.max(position.y + 4.8 * tight));
+            eye = if let Some(f) = clearance {
+                lift_above_ground(finite_vec3_or(f(pivot, raised, CAMERA_HARD_CLEARANCE), eye))
+            } else {
+                raised
+            };
+        }
         self.eye = eye;
 
         // --- Screen shake (deterministic, trauma² falloff).
-        let amp = self.shake_trauma * self.shake_trauma * MAX_SHAKE_AMPLITUDE;
+        let amp = self.shake_trauma * self.shake_trauma * MAX_SHAKE_AMPLITUDE * (1.0 - tight);
         let t = self.elapsed;
         let shake_offset = if amp > 0.0 {
             right * ((t * 41.0).sin() * amp) + Vec3::Y * ((t * 57.0 + 1.3).sin() * amp * 0.7)
@@ -474,7 +517,10 @@ impl EnhancedCameraState {
         self.shake_trauma = (self.shake_trauma - SHAKE_DECAY_PER_SEC * dt).max(0.0);
         self.initialized = true;
 
-        let target = position + forward * LOOK_AHEAD + Vec3::Y * self.look_height;
+        let descent = (eye.y - position.y - self.height).clamp(0., 12.) * (1. - tight);
+        let target = position
+            + forward * LOOK_AHEAD.lerp(0.85, tight)
+            + Vec3::Y * (self.look_height - 0.41 * descent);
         let out = CameraRigOutput {
             eye: self.eye + shake_offset,
             target,
@@ -619,6 +665,31 @@ mod tests {
         assert!((out.target - kin.position).dot(fwd) > 0.0);
         let h = cam.smoothed_heading_xz;
         assert!(Vec2::new(fwd.x, fwd.z).dot(h) > 0.999);
+    }
+
+    #[test]
+    fn moving_cruise_keeps_the_same_framing_across_frame_rates() {
+        for fps in [30, 60, 144] {
+            let (spec, mut kin) = setup();
+            let mut cam = EnhancedCameraState::new();
+            let dt = 1.0 / fps as f32;
+            for _ in 0..fps {
+                kin.position += kin.forward_xz() * kin.forward_speed * dt;
+                let out = cam.step(&kin, &spec, cruise_inputs(&kin), None, dt);
+                let distance = (out.eye - kin.position).with_y(0.0).length();
+                assert!((distance - BASE_CHASE_DISTANCE).abs() < 0.001);
+            }
+        }
+    }
+
+    #[test]
+    fn camera_recovers_from_an_about_face() {
+        let (spec, mut kin) = setup();
+        let mut cam = EnhancedCameraState::new();
+        run(&mut cam, &kin, &spec, cruise_inputs(&kin), 1);
+        kin.yaw = std::f32::consts::PI;
+        let out = run(&mut cam, &kin, &spec, cruise_inputs(&kin), 60);
+        assert!((out.eye - kin.position).dot(kin.forward_xz()) < -0.99 * cam.distance);
     }
 
     #[test]
@@ -800,6 +871,32 @@ mod tests {
             DT,
         );
         assert!(out.eye.is_finite());
+    }
+
+    #[test]
+    fn crests_between_eye_and_rider_do_not_block_the_view() {
+        let (spec, kin) = setup();
+        let ridge = |p: Vec3| if (3.5..5.5).contains(&p.z) { 12.0 } else { 0.0 };
+        let mut cam = EnhancedCameraState::new();
+        let out = cam.step_in_world(&kin, &spec, cruise_inputs(&kin), None, Some(&ridge), DT);
+        assert!(out.eye.z < 3.5 && out.eye.y > kin.position.y + 2.0);
+        assert!(out.transform().is_finite());
+    }
+
+    #[test]
+    fn a_close_wall_keeps_the_rider_in_frame() {
+        let (spec, kin) = setup();
+        let clear = box_clearance(Vec3::new(-8., -1., 1.5), Vec3::new(8., 16., 4.));
+        let out = EnhancedCameraState::new().step_with_clearance(
+            &kin,
+            &spec,
+            cruise_inputs(&kin),
+            Some(&clear),
+            DT,
+        );
+        let view = (out.target - out.eye).normalize();
+        assert!(out.eye.distance(kin.position) > 3.0);
+        assert!(view.angle_between(kin.position - out.eye) < out.fov_radians() * 0.4);
     }
 
     #[test]

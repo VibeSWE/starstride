@@ -11,21 +11,24 @@ use std::f32::consts::TAU;
 
 use bevy::prelude::*;
 
-use super::app_state::{AppState, PendingSessionReset};
+use super::animator::RivalPart;
+use super::app_state::{AppState, MatchSummary, PendingSessionReset, PodiumEntry, SessionStats};
+use super::bumps::BumpMotion;
+use super::driving::{DrivePose, Driving};
+use super::menu::format_race_time;
 use super::model;
-use super::racer::{PLAYER_COLLISION_RADIUS, PlayerRacer};
+use super::racer::PlayerRacer;
 use super::schedule::StarstrideSet;
+use super::world::{CourseContact, CourseSurfaces};
 use crate::config::GameData;
 use crate::mechanics::{
-    combat::{
-        CollisionParticipant, KNOCKBACK_DAMPING, QuickSpinState, resolve_racer_collision, spin_hits,
-    },
+    circuit::Circuit,
     drift::{DriftPhysicsState, step_air_ride_drift},
-    juice::{AudioCue, AudioCueQueue},
+    flight::{FlightState, step_finite_flight},
     racing::{AiRivalBrain, RaceProgress, compute_standings, wrap_angle, yaw_toward},
-    terrain::TerrainField,
+    terrain::{TerrainField, slope_alignment_quat},
     wall_collision::{
-        DynamicSolidVolumes, SUPPORT_STEP_TOLERANCE, WorldCollisionMap, depenetrate_swept,
+        DynamicSolidVolumes, SUPPORT_STEP_TOLERANCE, WorldCollisionMap,
         resolve_wall_collisions_swept_with,
     },
 };
@@ -71,13 +74,13 @@ pub struct AiRival {
     pub roam_phase: f32,
 }
 
-/// Per-rival bump/avoidance state.
+/// Per-rival avoidance, surface contact and glide state.
 #[derive(Component, Debug, Clone, Default)]
-struct RivalMotionState {
-    knockback: Vec3,
-    bump_cooldown: f32,
+pub(super) struct RivalMotionState {
     avoid_timer: f32,
     avoid_sign: f32,
+    contact: CourseContact,
+    flight: FlightState,
 }
 
 /// One row of the live standings.
@@ -119,20 +122,28 @@ impl Plugin for RivalsPlugin {
         app.insert_resource(LiveStandings::default())
             .add_systems(
                 Update,
-                spawn_rivals_on_change.in_set(StarstrideSet::WorldSync),
+                (spawn_rivals_on_change, show_rivals)
+                    .chain()
+                    .in_set(StarstrideSet::WorldSync),
             )
             .add_systems(
                 Update,
-                step_rivals
-                    .in_set(StarstrideSet::Physics)
-                    .run_if(in_state(AppState::Playing)),
-            )
-            .add_systems(
-                Update,
-                update_live_standings
+                (update_live_standings, finish_race)
+                    .chain()
                     .in_set(StarstrideSet::Feedback)
                     .run_if(in_state(AppState::Playing)),
             );
+    }
+}
+
+fn show_rivals(state: Res<State<AppState>>, mut rivals: Query<&mut Visibility, With<AiRival>>) {
+    let visible = if *state.get() == AppState::MainMenu {
+        Visibility::Hidden
+    } else {
+        Visibility::Inherited
+    };
+    for mut vis in &mut rivals {
+        vis.set_if_neq(visible);
     }
 }
 
@@ -299,7 +310,7 @@ fn spawn_rivals_on_change(
         } else {
             terrain.sample(pos).height
         };
-        pos.y = pos.y.max(ground + 0.5);
+        pos.y = ground + machine.hover_height;
 
         let kin = HoverKinematics::at_spawn(pos, yaw);
         let mut drift = DriftPhysicsState::default();
@@ -320,8 +331,10 @@ fn spawn_rivals_on_change(
                     AiRivalBrain::for_rival_slot(slot + 1),
                     RaceProgress::for_track(track),
                     RivalMotionState::default(),
+                    BumpMotion::default(),
                 ),
                 drift,
+                DrivePose::new(kin.transform()),
                 kin.transform(),
                 kin,
                 Visibility::default(),
@@ -329,6 +342,7 @@ fn spawn_rivals_on_change(
             .id();
         commands.spawn((
             ChildOf(rival),
+            RivalPart::Deck,
             model(
                 &server,
                 &machine.model,
@@ -338,6 +352,7 @@ fn spawn_rivals_on_change(
         ));
         commands.spawn((
             ChildOf(rival),
+            RivalPart::Rider,
             model(
                 &server,
                 &rider.model,
@@ -355,28 +370,22 @@ type RivalItems<'a> = (
     &'a mut DriftPhysicsState,
     &'a mut AiRivalBrain,
     &'a mut RaceProgress,
-    &'a mut Transform,
+    &'a mut DrivePose,
     &'a mut RivalMotionState,
 );
 
-type PlayerItems<'a> = (
-    &'a mut HoverKinematics,
-    &'a mut Transform,
-    &'a RaceProgress,
-    Option<&'a QuickSpinState>,
-);
-
 #[allow(clippy::too_many_arguments)]
-fn step_rivals(
-    time: Res<Time>,
+pub(super) fn step_rivals(
+    time: Res<Time<Driving>>,
     data: Res<GameData>,
     terrain: Res<TerrainField>,
     mega: Res<MegaTerrainField>,
+    circuit: Res<Circuit>,
+    course: CourseSurfaces,
     walls: Option<Res<WorldCollisionMap>>,
     dynamic_solids: Option<Res<DynamicSolidVolumes>>,
-    mut audio: ResMut<AudioCueQueue>,
     mut rivals: Query<RivalItems, (With<AiRival>, Without<PlayerRacer>)>,
-    mut player: Query<PlayerItems, (With<PlayerRacer>, Without<AiRival>)>,
+    player: Query<(&HoverKinematics, &RaceProgress), With<PlayerRacer>>,
 ) {
     let dt = time.delta_secs().clamp(0.0, 0.05);
     if dt <= 0.0 {
@@ -392,7 +401,7 @@ fn step_rivals(
 
     // Rubber-band reference: best progress score on the course (player included).
     let mut leader_score = f32::NEG_INFINITY;
-    if let Ok((kin, _, progress, _)) = player.single() {
+    if let Ok((kin, progress)) = player.single() {
         leader_score = leader_score.max(progress.progress_score(kin.position, checkpoints));
     }
     for (_, kin, _, _, progress, _, _) in rivals.iter() {
@@ -408,12 +417,12 @@ fn step_rivals(
         let skill = RIVAL_SKILL[rival.slot % RIVAL_COUNT];
 
         let prev_pos = kin.position;
-        let (mut ground_y, grip) = if city_trial {
+        let (mut ground_y, mut normal, grip) = if city_trial {
             let s = mega.sample(kin.position);
-            (s.height, s.surface.properties().grip_mult)
+            (s.height, s.normal, s.surface.properties().grip_mult)
         } else {
-            let s = terrain.sample(kin.position);
-            (s.height, s.properties().grip_mult)
+            let s = terrain.sample_for_altitude(kin.position.x, kin.position.y, kin.position.z);
+            (s.height, s.normal, s.properties().grip_mult)
         };
         // Rooftops a rival has landed on act as ground.
         if let Some(roof_y) =
@@ -426,30 +435,49 @@ fn step_rivals(
             roam_input(&mut rival, &kin, skill, dt)
         } else {
             let gap = leader_score - progress.progress_score(kin.position, checkpoints);
-            brain.compute_input(&kin, checkpoints, progress.next_checkpoint, skill, gap)
+            let ahead = (8. + kin.forward_speed * 0.35).clamp(8., 21.);
+            if let Some(line) = circuit.look_ahead(kin.position.xz(), ahead) {
+                let target = line.center + line.forward.perp() * brain.lane_offset;
+                brain.steer_toward(
+                    &kin,
+                    Vec3::new(target.x, kin.position.y, target.y),
+                    skill,
+                    gap,
+                )
+            } else {
+                brain.compute_input(&kin, checkpoints, progress.next_checkpoint, skill, gap)
+            }
         };
 
         // Brief wall-avoidance steer after a scrape.
-        if motion.avoid_timer > 0.0 {
+        if motion.avoid_timer > 0.0 && city_trial {
             motion.avoid_timer -= dt;
             input.steer = (input.steer + motion.avoid_sign * 0.8).clamp(-1.0, 1.0);
         }
 
-        kin.step(input, spec, ground_y, dt);
+        let on_ramp = !city_trial && course.ramp_floor(kin.position, &mut ground_y, &mut normal);
+        kin.follow_slope(ground_y, normal, spec.hover_height, dt);
+        if city_trial {
+            kin.step(input, spec, ground_y, dt);
+        } else {
+            // Use the same flight budget as the player. Ease the nose up on
+            // descent, keeping enough speed to race into the next corner.
+            input.pitch = (-kin.vertical_velocity * 0.022).clamp(0., 0.24) * skill;
+            input.steer = circuit.glide_steer(&kin, input.steer, on_ramp);
+            let tuning = circuit.flight_tuning(spec, 0., input.pitch);
+            let flight = step_finite_flight(&kin, input, spec, &tuning, &mut motion.flight, dt);
+            kin.step_with_flight(
+                input,
+                spec,
+                ground_y,
+                dt,
+                Some((flight.net_vertical_accel, flight.airspeed_drag)),
+            );
+        }
         step_air_ride_drift(&mut kin, &mut drift, input, spec, grip, dt);
 
-        // Bump knockback (horizontal), decaying smoothly. Applied before the wall
-        // sweep so a knock can never shove a rival into a building.
-        if motion.knockback.length_squared() > 1e-4 {
-            let push = Vec3::new(motion.knockback.x, 0.0, motion.knockback.z);
-            kin.position += push * dt;
-            motion.knockback *= (-KNOCKBACK_DAMPING * dt).exp();
-        } else {
-            motion.knockback = Vec3::ZERO;
-        }
-
-        if let Some(map) = walls
-            && let Some(hit) = resolve_wall_collisions_swept_with(
+        let hit = walls.and_then(|map| {
+            resolve_wall_collisions_swept_with(
                 &mut kin,
                 &mut drift.velocity_xz,
                 prev_pos,
@@ -459,7 +487,15 @@ fn step_rivals(
                 spec.weight,
                 dt,
             )
-        {
+        });
+        motion.contact.curb.apply(
+            &circuit,
+            &mut kin,
+            &mut drift.velocity_xz,
+            hit.is_some_and(|h| !h.is_head_on),
+            dt,
+        );
+        if let Some(hit) = hit {
             // Turn away from the wall: steer toward the side the normal points to.
             let right = Vec3::new(kin.yaw.cos(), 0.0, -kin.yaw.sin());
             motion.avoid_sign = if hit.normal.dot(right) >= 0.0 {
@@ -469,100 +505,21 @@ fn step_rivals(
             };
             motion.avoid_timer = if hit.is_head_on { 0.6 } else { 0.25 };
         }
-        motion.bump_cooldown = (motion.bump_cooldown - dt).max(0.0);
 
         if !city_trial {
-            progress.update(kin.position, checkpoints, dt);
-        }
-        *transform = kin.transform();
-    }
-
-    // Gentle bumps and Quick-Spin hits against the player.
-    let Ok((mut pkin, mut ptransform, _, pspin)) = player.single_mut() else {
-        return;
-    };
-    let player_weight = data.active_machine().weight;
-    let player_spinning = pspin.is_some_and(|s| s.is_spinning());
-    for (rival, mut kin, mut drift, _, _, mut transform, mut motion) in &mut rivals {
-        let spun = pspin.is_some_and(|s| spin_hits(s, pkin.position, kin.position));
-        let delta = Vec3::new(
-            kin.position.x - pkin.position.x,
-            0.0,
-            kin.position.z - pkin.position.z,
-        );
-        let dist = delta.length();
-        if !spun && (dist >= BUMP_RADIUS || (kin.position.y - pkin.position.y).abs() > 2.5) {
-            continue;
-        }
-        let rival_weight = data
-            .machines
-            .get(rival.machine_index)
-            .map_or(1.0, |m| m.weight);
-        let a = CollisionParticipant {
-            position: pkin.position,
-            velocity: pkin.forward_xz() * pkin.forward_speed,
-            weight: player_weight,
-            offense: 0.0,
-            defense: 0.0,
-            is_spinning: player_spinning,
-        };
-        let b = CollisionParticipant {
-            position: kin.position,
-            velocity: kin.forward_xz() * kin.forward_speed,
-            weight: rival_weight,
-            offense: 0.0,
-            defense: 0.0,
-            is_spinning: false,
-        };
-        let impulse = resolve_racer_collision(&a, &b);
-
-        // Clean separation so the two machines never interpenetrate.
-        let normal = delta.try_normalize().unwrap_or(Vec3::X);
-        let overlap = (BUMP_RADIUS - dist).max(0.0);
-        if overlap > 0.0 {
-            let total = (player_weight + rival_weight).max(0.1);
-            let (rival_before, player_before) = (kin.position, pkin.position);
-            kin.position += normal * overlap * (player_weight / total);
-            pkin.position -= normal * overlap * (rival_weight / total);
-            // Never separate either machine into a solid.
-            if let Some(map) = walls {
-                depenetrate_swept(
-                    &mut kin.position,
-                    rival_before,
-                    map,
-                    solids,
-                    RIVAL_WALL_RADIUS,
-                );
-                depenetrate_swept(
-                    &mut pkin.position,
-                    player_before,
-                    map,
-                    solids,
-                    PLAYER_COLLISION_RADIUS,
-                );
+            if circuit.recover_landing(&mut kin, spec.hover_height) {
+                drift.sync_from_kinematics(&kin);
+                *transform = DrivePose::new(kin.transform());
+                motion.contact = CourseContact::default();
+            } else if course.cross(&mut kin, prev_pos, &mut motion.contact, spec.max_speed, 1.) {
+                motion.flight.on_ramp_launch();
             }
+            progress.update_on_track(prev_pos, kin.position, track, dt);
         }
-
-        if motion.bump_cooldown <= 0.0 {
-            motion.knockback += impulse.knockback_b;
-            kin.vertical_velocity += impulse.knockback_b.y;
-            pkin.vertical_velocity += impulse.knockback_a.y * 0.5;
-            if spun {
-                kin.forward_speed *= 0.4;
-            } else {
-                kin.forward_speed *= 0.85;
-                pkin.forward_speed *= 0.92;
-            }
-            drift.sync_from_kinematics(&kin);
-            motion.bump_cooldown = BUMP_COOLDOWN;
-            audio.push(if spun {
-                AudioCue::QuickSpin
-            } else {
-                AudioCue::HardBonk
-            });
+        transform.current = kin.transform();
+        if kin.grounded {
+            transform.current.rotation = slope_alignment_quat(kin.yaw, normal, kin.roll);
         }
-        *transform = kin.transform();
-        ptransform.translation = pkin.position;
     }
 }
 
@@ -623,6 +580,54 @@ fn update_live_standings(
         });
     }
     *standings = build_live_standings(&racers);
+}
+
+/// Snapshot the podium only after all riders have advanced and been
+/// ranked for this frame. A pass on the line can change the winning rider.
+fn finish_race(
+    data: Res<GameData>,
+    player: Single<&RaceProgress, With<PlayerRacer>>,
+    standings: Res<LiveStandings>,
+    stats: Res<SessionStats>,
+    mut summary: ResMut<MatchSummary>,
+    mut next: ResMut<NextState<AppState>>,
+) {
+    if !player.finished || data.active_track().mode.is_open_world() {
+        return;
+    }
+    let rank = standings.player_rank;
+    let podium = standings
+        .entries
+        .iter()
+        .map(|e| PodiumEntry {
+            rank: e.rank,
+            name: e.name.clone(),
+            machine_name: e.machine_name.clone(),
+            metric_label: if e.finished {
+                format_race_time(e.total_time_secs)
+            } else {
+                format!("Lap {}", e.completed_laps + 1)
+            },
+            is_player: e.is_player,
+        })
+        .collect();
+    *summary = MatchSummary {
+        headline: if rank == 1 {
+            "1ST PLACE VICTORY!"
+        } else {
+            "RACE FINISHED!"
+        }
+        .into(),
+        mode_label: "AIR RIDE".into(),
+        track_name: data.active_track().name.clone(),
+        player_rank: rank,
+        total_racers: standings.total_racers,
+        total_time_secs: player.elapsed_secs,
+        best_lap_secs: player.best_lap_secs,
+        stats: stats.clone(),
+        podium,
+    };
+    next.set(AppState::Results);
 }
 
 // ---------------------------------------------------------------------------

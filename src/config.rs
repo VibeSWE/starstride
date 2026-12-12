@@ -87,6 +87,16 @@ pub struct RampSpec {
     pub position: [f32; 3],
     pub size: [f32; 3],
     pub launch_velocity: f32,
+    /// Direction across the deck and distance from its centre to the lip.
+    /// Legacy free-roam jump zones can still fire from any approach.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub takeoff: Option<TakeoffSpec>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct TakeoffSpec {
+    pub forward: [f32; 2],
+    pub lip: f32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

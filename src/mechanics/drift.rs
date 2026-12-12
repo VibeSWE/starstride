@@ -28,7 +28,7 @@ pub const CARVE_STEER_THRESHOLD: f32 = 0.25;
 pub const MIN_RELEASE_CHARGE: f32 = 0.12;
 /// Charge decay per second applied by `step_with_flight` while the button is up.
 pub const CHARGE_DECAY_PER_SEC: f32 = 2.4;
-/// How quickly airborne velocity re-aligns with the nose (1/s).
+/// Minimum rate at which airborne velocity re-aligns with the nose (1/s).
 pub const AIR_TRACK_RATE: f32 = 3.5;
 /// Seconds of extra grip after a boost snap so the exit line stays razor sharp.
 pub const BOOST_SNAP_WINDOW: f32 = 0.2;
@@ -378,7 +378,8 @@ fn step_drift_core(
     } else {
         // Airborne: gently track the nose; never alter vertical/glide state.
         let target = fwd * speed;
-        let k = 1.0 - (-AIR_TRACK_RATE * dt).exp();
+        let rate = super::flight::AirHandling::get().alignment_rate(speed);
+        let k = 1.0 - (-rate * dt).exp();
         state.velocity_xz += (target - state.velocity_xz) * k;
         state.was_drifting = false;
     }

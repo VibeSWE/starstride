@@ -5,12 +5,11 @@ use bevy::prelude::*;
 
 use super::{
     animator::PlayerAnimRuntime,
-    app_state::{AppState, MatchSummary, PendingSessionReset, PodiumEntry, SessionStats},
+    app_state::{AppState, PendingSessionReset, SessionStats},
+    driving::{DrivePose, DriveTick, Driving, begin_tick},
     feel_vfx::PlayerFeelVfxSignals,
     free_run::{FreeRunState, free_run_controls},
-    menu::format_race_time,
     model,
-    rivals::LiveStandings,
     schedule::StarstrideSet,
     wasm_perf::{ActiveEffectiveSpec, atmospheric_fog_for_track},
 };
@@ -20,7 +19,7 @@ use crate::animation::{
     state_machine::AnimStateMachine,
 };
 use crate::config::{GameData, TrackMode};
-use crate::game::world::{BoostPad, LaunchRamp};
+use crate::game::world::{CourseContact, CourseSurfaces};
 use crate::items::CollectedPatches;
 use crate::mechanics::combat::QUICK_SPIN_ATTACK_RADIUS;
 use crate::mechanics::{
@@ -29,17 +28,17 @@ use crate::mechanics::{
     },
     anim_vfx::AnimVfxState,
     camera_feel::{CameraFeelInputs, EnhancedCameraState},
+    circuit::Circuit,
     city_trial::{CityTrialMatch, CityTrialNotification},
     combat::QuickSpinState,
     drift::{DriftPhysicsState, WALL_REBOUND_WINDOW, step_air_ride_drift_with_charge},
     flight::{
         FlightState, FlightStatus, SKY_RING_ENERGY_REFILL, UPDRAFT_ENERGY_REFILL_PER_SEC,
-        derive_flight_tuning, speed_kmh, step_finite_flight,
+        speed_kmh, step_finite_flight,
     },
     flight_assist::{FlightAssistState, PreTouchdownReadiness, step_flight_assist},
     input_conditioning::{InputConditioner, RawControlInput},
     juice::{AudioCue, AudioCueQueue, MachineJuiceState},
-    perf_cache::{CachedTerrainSample, TerrainSampleCache},
     racing::{RaceEvent, RaceProgress},
     rail_feel::{RailFeelConfig, RailFeelState, RailSpatialIndex, step_enhanced_rail_feel},
     rails::{RailGrindState, RailNetwork, RailStepOutcome},
@@ -71,7 +70,6 @@ use crate::world_interact::{
 #[derive(SystemParam)]
 struct MegaWorldParams<'w> {
     mega_terrain: Res<'w, MegaTerrainField>,
-    terrain_cache: ResMut<'w, TerrainSampleCache>,
     garages: ResMut<'w, GarageCatalog>,
     cannons: Res<'w, CannonNetwork>,
     destructibles: ResMut<'w, DestructibleCatalog>,
@@ -85,25 +83,24 @@ struct MegaWorldParams<'w> {
 #[derive(SystemParam)]
 struct PhysicsResources<'w> {
     game_data: ResMut<'w, GameData>,
-    active_spec: Res<'w, ActiveEffectiveSpec>,
+    active_spec: ResMut<'w, ActiveEffectiveSpec>,
     terrain: Res<'w, TerrainField>,
     rails: Res<'w, RailNetwork>,
     rail_spatial: Res<'w, RailSpatialIndex>,
+    circuit: Res<'w, Circuit>,
     collision_map: Res<'w, WorldCollisionMap>,
     dynamic_solids: ResMut<'w, DynamicSolidVolumes>,
     city_trial: ResMut<'w, CityTrialMatch>,
     audio_queue: ResMut<'w, AudioCueQueue>,
     session_stats: ResMut<'w, SessionStats>,
-    standings: Res<'w, LiveStandings>,
-    summary: ResMut<'w, MatchSummary>,
-    next_state: ResMut<'w, NextState<AppState>>,
 }
 
 #[derive(QueryData)]
 #[query_data(mutable)]
 struct PlayerDriveQuery {
     kin: &'static mut HoverKinematics,
-    transform: &'static mut Transform,
+    pose: &'static mut DrivePose,
+    driving: &'static mut DriverState,
     patches: &'static mut CollectedPatches,
     rail_state: &'static mut RailGrindState,
     rail_feel: &'static mut RailFeelState,
@@ -125,8 +122,11 @@ struct PlayerDriveQuery {
 #[derive(QueryData)]
 #[query_data(mutable)]
 struct PlayerResetQuery {
+    bump: &'static mut super::bumps::BumpMotion,
     kin: &'static mut HoverKinematics,
     transform: &'static mut Transform,
+    pose: &'static mut DrivePose,
+    driving: &'static mut DriverState,
     patches: &'static mut CollectedPatches,
     rail_state: &'static mut RailGrindState,
     rail_feel: &'static mut RailFeelState,
@@ -177,17 +177,55 @@ impl Plugin for RacerPlugin {
             )
             .add_systems(
                 Update,
-                (drive_player_racer, super::world::update_pickups)
-                    .chain()
-                    .run_if(in_state(AppState::Playing))
-                    .in_set(StarstrideSet::Physics),
+                sample_controls
+                    .after(StarstrideSet::Input)
+                    .before(StarstrideSet::Physics)
+                    .run_if(in_state(AppState::Playing)),
             )
-            .add_systems(Update, update_follow_camera.in_set(StarstrideSet::Camera));
+            .add_systems(
+                DriveTick,
+                (
+                    begin_tick,
+                    drive_player_racer,
+                    super::rivals::step_rivals,
+                    super::bumps::resolve_contacts,
+                    super::world::update_pickups,
+                )
+                    .chain(),
+            )
+            .add_systems(
+                Update,
+                (update_follow_camera, light_rider).in_set(StarstrideSet::Camera),
+            );
     }
 }
 
 #[derive(Component)]
 pub struct PlayerRacer;
+
+#[derive(Component)]
+struct RiderLamp;
+
+// Illuminate the face for selection, then move the same light behind the
+// rider for the chase view. Keep its influence local to the machine.
+fn light_rider(
+    state: Res<State<AppState>>,
+    mut lights: Query<(&mut PointLight, &mut Transform), With<RiderLamp>>,
+) {
+    for (mut light, mut pose) in &mut lights {
+        if !state.is_changed() && !light.is_added() {
+            continue;
+        }
+        let (position, intensity, range) = if *state.get() == AppState::MainMenu {
+            (Vec3::new(1.1, 2.4, -2.15), 165_000., 5.4)
+        } else {
+            (Vec3::new(-0.5, 2.7, 1.65), 52_000., 7.5)
+        };
+        pose.translation = position;
+        light.intensity = intensity;
+        light.range = range;
+    }
+}
 
 #[derive(Component)]
 pub struct MachineVisual;
@@ -206,6 +244,16 @@ pub struct RacerControlSnapshot {
     pub just_triggered_signature: bool,
     pub surface_normal: Vec3,
     pub landing_event: Option<(LandingGrade, f32)>,
+    /// Contact side in local coordinates and normalized impact strength, once per contact.
+    pub impact: Option<(f32, f32)>,
+}
+
+impl RacerControlSnapshot {
+    pub(super) fn note_impact(&mut self, side: f32, strength: f32) {
+        if self.impact.is_none_or(|(_, previous)| strength > previous) {
+            self.impact = Some((side, strength.clamp(0., 1.)));
+        }
+    }
 }
 
 impl Default for RacerControlSnapshot {
@@ -217,6 +265,7 @@ impl Default for RacerControlSnapshot {
             just_triggered_signature: false,
             surface_normal: Vec3::Y,
             landing_event: None,
+            impact: None,
         }
     }
 }
@@ -224,46 +273,74 @@ impl Default for RacerControlSnapshot {
 #[derive(Component)]
 pub struct FollowCamera;
 
+/// Start supported at the selected machine's actual hover height. An authored
+/// spawn includes headroom for all machines and would otherwise start a fall.
+fn start_pose(data: &GameData, mut pos: Vec3, yaw: f32) -> HoverKinematics {
+    let floor = if data.active_track().mode.is_open_world() {
+        MegaTerrainField.height_at(pos)
+    } else {
+        0.
+    };
+    pos.y = floor + data.active_machine().hover_height;
+    HoverKinematics::at_spawn(pos, yaw)
+}
+
 fn spawn_player_and_camera(mut commands: Commands, game_data: Res<GameData>) {
     let track = game_data.active_track();
-    let spawn_pos = Vec3::from_array(track.spawn);
-    let spawn_yaw = track.spawn_yaw_deg.to_radians();
-    let kinematics = HoverKinematics::at_spawn(spawn_pos, spawn_yaw);
+    let kinematics = start_pose(
+        &game_data,
+        track.spawn.into(),
+        track.spawn_yaw_deg.to_radians(),
+    );
 
-    commands.spawn((
-        (
-            PlayerRacer,
-            CollectedPatches::default(),
-            RailGrindState::default(),
-            RailFeelState::default(),
-            QuickSpinState::default(),
-            AbilityRuntime::default(),
-            RaceProgress::for_track(track),
-            MachineJuiceState::new(),
-        ),
-        (
-            CannonFlightState::default(),
-            SkyComboState::default(),
-            FlightState::default(),
-            FlightAssistState::default(),
-            DriftPhysicsState::default(),
-            TouchdownFeedbackState::default(),
-            InputConditioner::default(),
-            PlayerFeelVfxSignals::default(),
-        ),
-        (
-            RacerControlSnapshot::default(),
-            AnimStateMachine::default(),
-            LandingAnimState::default(),
-            SecondaryMotionState::default(),
-            AnimVfxState::default(),
-            PlayerAnimRuntime::default(),
-            kinematics.clone(),
-            kinematics.transform(),
-            Visibility::default(),
-        ),
-    ));
+    commands
+        .spawn((
+            (
+                PlayerRacer,
+                super::bumps::BumpMotion::default(),
+                CollectedPatches::default(),
+                RailGrindState::default(),
+                RailFeelState::default(),
+                QuickSpinState::default(),
+                AbilityRuntime::default(),
+                RaceProgress::for_track(track),
+                MachineJuiceState::new(),
+            ),
+            (
+                CannonFlightState::default(),
+                SkyComboState::default(),
+                FlightState::default(),
+                FlightAssistState::default(),
+                DriftPhysicsState::default(),
+                TouchdownFeedbackState::default(),
+                InputConditioner::default(),
+                PlayerFeelVfxSignals::default(),
+            ),
+            (
+                RacerControlSnapshot::default(),
+                AnimStateMachine::default(),
+                LandingAnimState::default(),
+                SecondaryMotionState::default(),
+                AnimVfxState::default(),
+                PlayerAnimRuntime::default(),
+                DrivePose::new(kinematics.transform()),
+                DriverState::default(),
+                kinematics.clone(),
+                kinematics.transform(),
+                Visibility::default(),
+            ),
+        ))
+        .with_child((
+            // Short-range fill keeps rider colours legible beneath a roof.
+            RiderLamp,
+            PointLight {
+                color: Color::srgb(0.77, 0.93, 1.0),
+                radius: 1.1,
+                ..default()
+            },
+        ));
 
+    let spawn_pos = kinematics.position;
     let cam_entity = commands
         .spawn((
             FollowCamera,
@@ -335,10 +412,11 @@ fn sync_visuals(
 
 fn reset_racer_components(
     r: &mut PlayerResetQueryItem<'_, '_>,
-    track: &crate::config::TrackSpec,
+    data: &GameData,
     clear_patches: bool,
 ) {
-    let spawn_kin = HoverKinematics::at_spawn(track.spawn.into(), track.spawn_yaw_deg.to_radians());
+    let track = data.active_track();
+    let spawn_kin = start_pose(data, track.spawn.into(), track.spawn_yaw_deg.to_radians());
     reset_racer_components_at(r, track, spawn_kin, clear_patches);
 }
 
@@ -350,6 +428,9 @@ fn reset_racer_components_at(
     clear_patches: bool,
 ) {
     *r.transform = spawn_kin.transform();
+    *r.pose = DrivePose::new(*r.transform);
+    *r.driving = DriverState::default();
+    *r.bump = super::bumps::BumpMotion::default();
     *r.kin = spawn_kin;
     if clear_patches {
         *r.patches = CollectedPatches::default();
@@ -398,7 +479,7 @@ fn reset_player_on_session_start(
     }
     let track = data.active_track();
     if let Ok(mut r) = racer_q.single_mut() {
-        reset_racer_components(&mut r, track, pending.requested || track_changed);
+        reset_racer_components(&mut r, &data, pending.requested || track_changed);
     }
     if let Ok(mut cam) = cam_q.single_mut() {
         cam.reset();
@@ -424,7 +505,7 @@ fn apply_free_run_warp(
         return;
     };
     if let Ok(mut r) = racer_q.single_mut() {
-        let kin = HoverKinematics::at_spawn(warp.position, warp.yaw_rad);
+        let kin = start_pose(&data, warp.position, warp.yaw_rad);
         reset_racer_components_at(&mut r, data.active_track(), kin, false);
     }
     if let Ok(mut cam) = cam_q.single_mut() {
@@ -465,7 +546,7 @@ fn handle_controls(
     if switching || keys.just_pressed(KeyCode::KeyR) {
         let track = data.active_track();
         if let Ok(mut r) = racer_q.single_mut() {
-            reset_racer_components(&mut r, track, switching);
+            reset_racer_components(&mut r, &data, switching);
         }
         if let Ok(mut cam) = cam_q.single_mut() {
             cam.reset();
@@ -531,41 +612,27 @@ fn biome_display_name(biome: BiomeId) -> &'static str {
     }
 }
 
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
-fn drive_player_racer(
-    time: Res<Time>,
+#[derive(Component, Default)]
+struct DriverState {
+    raw: RawControlInput,
+    ability: bool,
+    signature: bool,
+    garage: bool,
+    air_time: f32,
+    geyser_sfx_cd: f32,
+    contact: CourseContact,
+}
+
+// Keep edges until a simulation tick accepts them, including during hitstop.
+fn sample_controls(
+    touch: Option<Res<super::mobile::TouchInput>>,
     keys: Res<ButtonInput<KeyCode>>,
     gamepads: Query<&Gamepad>,
-    mut res: PhysicsResources,
-    mut mega: MegaWorldParams,
-    boost_pads: Query<(&Transform, &BoostPad), Without<PlayerRacer>>,
-    ramps: Query<(&Transform, &LaunchRamp), Without<PlayerRacer>>,
-    mut racer_q: Query<PlayerDriveQuery, With<PlayerRacer>>,
-    mut geyser_sfx_cd: Local<f32>,
-    mut prev_grounded: Local<bool>,
-    mut prev_vert_vel: Local<f32>,
-    mut air_time: Local<f32>,
+    mut player: Single<(&mut DriverState, &mut RacerControlSnapshot), With<PlayerRacer>>,
 ) {
-    let Ok(mut r) = racer_q.single_mut() else {
-        return;
-    };
-
-    let raw_dt = time.delta_secs().clamp(0.0, 0.05);
-    let elapsed = time.elapsed_secs();
-    *geyser_sfx_cd = (*geyser_sfx_cd - raw_dt).max(0.0);
-
-    // Hitstop micro-freeze on Perfect Landings & Wall Slams (capped <= 40 ms).
-    let dt = r.feedback.step(raw_dt);
-    r.ctrl_snapshot.landing_event = None;
-    r.feel_vfx.wall_scrape_timer = (r.feel_vfx.wall_scrape_timer - raw_dt).max(0.0);
-
-    if dt <= 0.0 {
-        return;
-    }
-
-    let prev_pos = r.kin.position;
-    let pre_step_charge = r.kin.charge;
-
+    player.1.landing_event = None;
+    player.1.impact = None;
+    player.1.just_triggered_signature = false;
     // 1. Sample raw keyboard + gamepad inputs & condition them cleanly.
     let mut key_steer = 0.0;
     if keys.pressed(KeyCode::KeyA) || keys.pressed(KeyCode::ArrowLeft) {
@@ -627,23 +694,76 @@ fn drive_player_racer(
         }
     }
 
-    let conditioned = r.input_cond.step(
-        RawControlInput {
-            key_steer,
-            key_pitch,
-            pad_steer,
-            pad_pitch,
-            action_held,
-            action_just_released,
-            spin_pressed,
-            spin_just_pressed,
-        },
-        dt,
-    );
-    let mut input = conditioned.rider_input;
-    if r.kin.grounded && !input.action_just_released && r.kin.charge > 0.12 {
-        input.action_just_released = r.input_cond.consume_buffered_release();
+    if let Some(touch) = touch {
+        let axes = touch.axes();
+        if axes.x.abs() > pad_steer.abs() {
+            pad_steer = axes.x;
+        }
+        if axes.y.abs() > pad_pitch.abs() {
+            pad_pitch = axes.y;
+        }
+        action_held |= touch.charge;
+        action_just_released |= touch.release;
+        spin_just_pressed |= touch.spin;
+        ability_pressed |= touch.ability;
+        sig_pressed |= touch.signature;
+        garage_swap_held |= touch.garage;
     }
+    let state = &mut *player.0;
+    state.raw = RawControlInput {
+        key_steer,
+        key_pitch,
+        pad_steer,
+        pad_pitch,
+        action_held,
+        action_just_released: !action_held
+            && (state.raw.action_just_released || action_just_released),
+        spin_pressed,
+        spin_just_pressed: state.raw.spin_just_pressed || spin_just_pressed,
+    };
+    state.ability |= ability_pressed;
+    state.signature |= sig_pressed;
+    state.garage = garage_swap_held;
+}
+
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+fn drive_player_racer(
+    time: Res<Time<Driving>>,
+    mut res: PhysicsResources,
+    mut mega: MegaWorldParams,
+    course: CourseSurfaces,
+    mut racer_q: Query<PlayerDriveQuery, With<PlayerRacer>>,
+) {
+    let Ok(mut r) = racer_q.single_mut() else {
+        return;
+    };
+
+    let raw_dt = time.delta_secs().clamp(0.0, 0.05);
+    let elapsed = time.elapsed_secs();
+    r.driving.geyser_sfx_cd = (r.driving.geyser_sfx_cd - raw_dt).max(0.0);
+
+    // Hitstop micro-freeze on Perfect Landings & Wall Slams (capped <= 40 ms).
+    let dt = r.feedback.step(raw_dt);
+    r.feel_vfx.wall_scrape_timer = (r.feel_vfx.wall_scrape_timer - raw_dt).max(0.0);
+
+    let prev_pos = r.kin.position;
+    let pre_step_charge = r.kin.charge;
+
+    if dt <= 0.0 {
+        return;
+    }
+    let was_grounded = r.kin.grounded;
+    let prev_vert_vel = r.kin.vertical_velocity;
+    let controls = &mut *r.driving;
+    let conditioned = r.input_cond.step(controls.raw, dt);
+    controls.raw.action_just_released = false;
+    controls.raw.spin_just_pressed = false;
+    let ability_pressed = std::mem::take(&mut controls.ability);
+    let sig_pressed = std::mem::take(&mut controls.signature);
+    let garage_swap_held = controls.garage;
+    let mut input = r
+        .input_cond
+        .rider_input(conditioned, r.kin.grounded || r.rail_state.is_grinding());
 
     let is_open_world = res.game_data.active_track().mode.is_open_world();
 
@@ -675,7 +795,11 @@ fn drive_player_racer(
         sig_triggered = true;
     }
 
-    // 3. Cached effective spec + cached terrain sample (zero per-frame heap alloc!).
+    // 3. A pickup can change the machine or stats between two ticks of one frame.
+    if res.active_spec.needs_refresh(&res.game_data, &r.patches) {
+        res.active_spec
+            .refresh_if_needed(&res.game_data, &r.patches);
+    }
     let mut spec = res.active_spec.spec().clone();
     if is_open_world {
         mega.moving_platforms.step_all(elapsed, dt);
@@ -692,31 +816,15 @@ fn drive_player_racer(
         }
     }
 
-    let sample = mega
-        .terrain_cache
-        .sample_or_insert_with(r.kin.position, || {
-            if is_open_world {
-                let s = mega.mega_terrain.sample(r.kin.position);
-                CachedTerrainSample {
-                    height: s.height,
-                    normal: s.normal,
-                    surface: s.surface,
-                    biome_label: s.biome.display_name(),
-                }
-            } else {
-                let s = res.terrain.sample(r.kin.position);
-                CachedTerrainSample {
-                    height: s.height,
-                    normal: s.normal,
-                    surface: s.surface,
-                    biome_label: biome_display_name(s.biome),
-                }
-            }
-        });
-    let mut ground_height = sample.height;
-    let surface_normal = sample.normal;
-    let surface_kind = sample.surface;
-    let biome_label = sample.biome_label;
+    // Quantized heights turn continuous hills into steps under a moving rider.
+    let pos = r.kin.position;
+    let (mut ground_height, mut surface_normal, surface_kind, biome_label) = if is_open_world {
+        let s = mega.mega_terrain.sample(pos);
+        (s.height, s.normal, s.surface, s.biome.display_name())
+    } else {
+        let s = res.terrain.sample_for_altitude(pos.x, pos.y, pos.z);
+        (s.height, s.normal, s.surface, biome_display_name(s.biome))
+    };
 
     if is_open_world {
         if let Some(bridge_y) = sample_bridge_surface(&mega.switch_bridges, r.kin.position) {
@@ -738,11 +846,20 @@ fn drive_player_racer(
         ground_height = ground_height.max(roof_y);
     }
 
+    let on_ramp = !is_open_world && course.ramp_floor(pos, &mut ground_height, &mut surface_normal);
     let surface = surface_kind.properties();
     spec.cruise_speed *= surface.speed_mult;
     spec.max_speed =
         (spec.max_speed * surface.speed_mult + r.ability_rt.speed_bonus).max(spec.cruise_speed);
-    spec.turn_rate *= surface.grip_mult;
+    // Reduce ground sensitivity at speed. Flight already reduces the turn
+    // rate, and stacking both limits makes boosted landings run wide.
+    if r.kin.grounded {
+        let rush = ((r.kin.forward_speed - spec.cruise_speed)
+            / (spec.max_speed - spec.cruise_speed).max(1.0))
+        .clamp(0.0, 1.0);
+        spec.turn_rate *=
+            surface.grip_mult * 1.0_f32.lerp(r.input_cond.tuning.high_speed_authority, rush);
+    }
     spec.charge_rate *= surface.charge_mult * r.ability_rt.charge_rate_multiplier();
 
     // 4. Star Launch Cannons (single entry path via step_cannon_flight).
@@ -814,9 +931,9 @@ fn drive_player_racer(
                         r.kin.grounded = false;
                         r.flight_state
                             .refill_energy(UPDRAFT_ENERGY_REFILL_PER_SEC * dt);
-                        if *geyser_sfx_cd <= 0.0 {
+                        if r.driving.geyser_sfx_cd <= 0.0 {
                             res.audio_queue.push(AudioCue::GeyserWhoosh);
-                            *geyser_sfx_cd = 1.6;
+                            r.driving.geyser_sfx_cd = 1.6;
                         }
                     }
                 }
@@ -832,7 +949,10 @@ fn drive_player_racer(
 
             let was_grounded = r.flight_state.status == FlightStatus::Grounded;
             let prev_overdrive = r.kin.forward_speed >= spec.max_speed * 0.98;
-            let flight_tuning = derive_flight_tuning(&spec, r.patches.glide);
+            input.steer = res.circuit.glide_steer(&r.kin, input.steer, on_ramp);
+            let flight_tuning = res
+                .circuit
+                .flight_tuning(&spec, r.patches.glide, input.pitch);
             let flight_res = step_finite_flight(
                 &r.kin,
                 input,
@@ -850,6 +970,8 @@ fn drive_player_racer(
 
             // Step finite flight + hover kinematics, then apply flight assist (stall nose-drop,
             // fast-drop auto-leveling & pre-touchdown alignment halo).
+            r.kin
+                .follow_slope(ground_height, surface_normal, spec.hover_height, dt);
             r.kin.step_with_flight(
                 input,
                 &spec,
@@ -931,7 +1053,7 @@ fn drive_player_racer(
             // Swept (anti-tunneling) solid collision from where the racer started this
             // frame: glancing spark slide vs head-on slam, rooftop landings.
             let mut vel_xz = r.drift.velocity_xz;
-            if let Some(hit) = resolve_wall_collisions_swept_with(
+            let hit = resolve_wall_collisions_swept_with(
                 &mut r.kin,
                 &mut vel_xz,
                 prev_pos,
@@ -940,9 +1062,20 @@ fn drive_player_racer(
                 PLAYER_COLLISION_RADIUS,
                 spec.weight,
                 dt,
-            ) {
+            );
+            r.driving.contact.curb.apply(
+                &res.circuit,
+                &mut r.kin,
+                &mut vel_xz,
+                hit.is_some_and(|h| !h.is_head_on),
+                dt,
+            );
+            if let Some(hit) = hit {
                 r.drift.velocity_xz = vel_xz;
-                r.feel_vfx.wall_scrape_timer = 0.22;
+                // A continuous brush against the curb is a single impact. Keep
+                // the sparks alive without feeding shake and sound every 10 ms.
+                let new_contact = r.feel_vfx.wall_scrape_timer <= 0.0;
+                r.feel_vfx.wall_scrape_timer = 0.16;
                 let right = r.kin.forward_xz().cross(Vec3::Y).normalize_or_zero();
                 r.feel_vfx.wall_scrape_side = if hit.normal.dot(right) >= 0.0 {
                     -1.0
@@ -951,12 +1084,20 @@ fn drive_player_racer(
                 };
                 if hit.is_head_on {
                     r.drift.trigger_wall_rebound(WALL_REBOUND_WINDOW);
-                    res.audio_queue.push(AudioCue::WallSlam);
-                } else if hit.scrape_intensity > 0.25 {
-                    res.audio_queue.push(AudioCue::WallScrape);
                 }
-                r.feedback.on_wall_hit(hit.is_head_on, hit.impact_speed);
-                res.session_stats.wall_scrapes = res.session_stats.wall_scrapes.saturating_add(1);
+                if new_contact || hit.is_head_on {
+                    if hit.is_head_on {
+                        res.audio_queue.push(AudioCue::WallSlam);
+                    } else if hit.scrape_intensity > 0.25 {
+                        res.audio_queue.push(AudioCue::WallScrape);
+                    }
+                    let strength = (hit.impact_speed / 32.).clamp(0., 1.);
+                    r.ctrl_snapshot
+                        .note_impact(r.feel_vfx.wall_scrape_side, strength);
+                    r.feedback.on_wall_hit(hit.is_head_on, hit.impact_speed);
+                    res.session_stats.wall_scrapes =
+                        res.session_stats.wall_scrapes.saturating_add(1);
+                }
             }
 
             if !prev_overdrive && r.kin.forward_speed >= spec.max_speed * 0.98 {
@@ -968,17 +1109,28 @@ fn drive_player_racer(
     r.feel_vfx.drift_sparks_intensity = drift_intensity;
     r.feel_vfx.drift_slip_sign = drift_slip_sign;
 
+    let recovered =
+        !r.rail_state.is_grinding() && res.circuit.recover_landing(&mut r.kin, spec.hover_height);
+    if recovered {
+        r.drift.sync_from_kinematics(&r.kin);
+        r.driving.air_time = 0.0;
+        r.driving.contact = CourseContact::default();
+        r.flight_state.reset_grounded();
+        r.flight_assist.reset();
+        r.feedback.on_wall_hit(false, r.kin.forward_speed);
+    }
+
     // 6. Same-frame Touchdown Grading (so PerfectLanding/HardBonk suppress LandingThud cleanly!).
     if !r.kin.grounded {
-        *air_time += dt;
-    } else if !*prev_grounded {
-        let impact_down = (-*prev_vert_vel).max(0.0);
+        r.driving.air_time += dt;
+    } else if !was_grounded && !recovered {
+        let impact_down = (-prev_vert_vel).max(0.0);
         let grade = evaluate_landing(
             r.kin.pitch,
             r.kin.roll,
             surface_normal,
             impact_down,
-            *air_time,
+            r.driving.air_time,
         );
         r.kin.forward_speed =
             (r.kin.forward_speed * grade.speed_multiplier()).min(spec.max_speed * 1.15);
@@ -996,10 +1148,8 @@ fn drive_player_racer(
             LandingGrade::Clean | LandingGrade::Hard => {}
         }
         r.ctrl_snapshot.landing_event = Some((grade, impact_down));
-        *air_time = 0.0;
+        r.driving.air_time = 0.0;
     }
-    *prev_grounded = r.kin.grounded;
-    *prev_vert_vel = r.kin.vertical_velocity;
 
     // 7. Mega-Island interactive setpieces: Sky Boost Rings, Garages, Destructible Walls.
     if is_open_world {
@@ -1069,25 +1219,18 @@ fn drive_player_racer(
 
     // 9. Boost pads & Launch ramps.
     let pad_mult = res.city_trial.boost_pad_multiplier();
-    for (pad_tf, pad) in &boost_pads {
-        let delta = r.kin.position - pad_tf.translation;
-        if delta.x.abs() <= pad.half_extents.x + 1.0
-            && delta.z.abs() <= pad.half_extents.z + 1.0
-            && delta.y.abs() <= 2.8
-        {
-            r.kin
-                .apply_boost_pad(pad.impulse * pad_mult, spec.max_speed);
-        }
-    }
-    for (ramp_tf, ramp) in &ramps {
-        let delta = r.kin.position - ramp_tf.translation;
-        if delta.x.abs() <= ramp.half_extents.x + 1.0
-            && delta.z.abs() <= ramp.half_extents.z + 1.0
-            && delta.y.abs() <= 3.5
-        {
-            r.kin.launch_ramp(ramp.launch_velocity);
-            r.flight_state.on_ramp_launch();
-        }
+    if !recovered
+        && !r.cannon_state.is_controlling()
+        && !r.rail_state.is_grinding()
+        && course.cross(
+            &mut r.kin,
+            prev_pos,
+            &mut r.driving.contact,
+            spec.max_speed,
+            pad_mult,
+        )
+    {
+        r.flight_state.on_ramp_launch();
     }
 
     // 10. Record peak speed & step mode-specific progression (City Trial vs Air Ride Finish -> Results!).
@@ -1112,71 +1255,25 @@ fn drive_player_racer(
         }
         // Untimed sandbox: no round clock, no Stadium Finale, no results.
         TrackMode::FreeRun => {}
-        TrackMode::AirRide => match r
-            .race_progress
-            .update(r.kin.position, &track.checkpoints, dt)
-        {
-            RaceEvent::LapCompleted { .. } => {
+        TrackMode::AirRide => {
+            let event = r
+                .race_progress
+                .update_on_track(prev_pos, r.kin.position, track, dt);
+            if matches!(
+                event,
+                RaceEvent::LapCompleted { .. } | RaceEvent::RaceFinished { .. }
+            ) {
                 res.audio_queue.push(AudioCue::LapChime);
             }
-            RaceEvent::RaceFinished { total_time } => {
-                res.audio_queue.push(AudioCue::LapChime);
-                let player_rank = res.standings.player_rank.max(1);
-                let total_racers = res.standings.total_racers.max(1);
-                let podium: Vec<PodiumEntry> = if res.standings.entries.is_empty() {
-                    vec![PodiumEntry {
-                        rank: 1,
-                        name: res.game_data.active_character().name.clone(),
-                        machine_name: res.game_data.active_machine().name.clone(),
-                        metric_label: format_race_time(total_time),
-                        is_player: true,
-                    }]
-                } else {
-                    res.standings
-                        .entries
-                        .iter()
-                        .map(|e| PodiumEntry {
-                            rank: e.rank,
-                            name: e.name.clone(),
-                            machine_name: e.machine_name.clone(),
-                            metric_label: if e.is_player {
-                                format_race_time(total_time)
-                            } else if e.finished {
-                                format_race_time(e.total_time_secs)
-                            } else {
-                                format!("Lap {}", e.completed_laps + 1)
-                            },
-                            is_player: e.is_player,
-                        })
-                        .collect()
-                };
-                *res.summary = MatchSummary {
-                    headline: if player_rank == 1 {
-                        "1ST PLACE VICTORY!".to_string()
-                    } else {
-                        "RACE FINISHED!".to_string()
-                    },
-                    mode_label: "AIR RIDE".to_string(),
-                    track_name: track.name.clone(),
-                    player_rank,
-                    total_racers,
-                    total_time_secs: total_time,
-                    best_lap_secs: r.race_progress.best_lap_secs,
-                    stats: res.session_stats.clone(),
-                    podium,
-                };
-                res.next_state.set(AppState::Results);
-            }
-            RaceEvent::CheckpointReached(_) | RaceEvent::None => {}
-        },
+        }
     }
 
     // 11. Control snapshot + juice audio cues + root transform (non-uniform squash lives in animator.rs).
     r.ctrl_snapshot.steer = input.steer;
     r.ctrl_snapshot.pitch = input.pitch;
     r.ctrl_snapshot.action_held = input.action_held;
-    r.ctrl_snapshot.just_triggered_signature = sig_triggered;
-    r.ctrl_snapshot.surface_normal = surface_normal;
+    r.ctrl_snapshot.just_triggered_signature |= sig_triggered;
+    r.ctrl_snapshot.surface_normal = if recovered { Vec3::Y } else { surface_normal };
 
     let cues = r.juice_state.step_machine_juice(&r.kin, &spec, dt);
     res.audio_queue.extend(cues);
@@ -1190,16 +1287,20 @@ fn drive_player_racer(
     if r.spin_state.is_spinning() {
         rot *= Quat::from_rotation_y(r.spin_state.spin_angle);
     }
-    *r.transform = Transform {
+    r.pose.current = Transform {
         translation: r.kin.position,
         rotation: rot,
         scale: Vec3::ONE,
     };
+    if recovered {
+        *r.pose = DrivePose::new(r.pose.current);
+    }
 }
 
 /// World geometry the chase camera keeps clear of (colliders + terrain).
 #[derive(SystemParam)]
 struct CameraWorldParams<'w> {
+    dynamic_solids: Res<'w, DynamicSolidVolumes>,
     collision_map: Res<'w, WorldCollisionMap>,
     game_data: Res<'w, GameData>,
     terrain: Res<'w, TerrainField>,
@@ -1215,6 +1316,7 @@ fn update_follow_camera(
     mut racer_q: Query<
         (
             &HoverKinematics,
+            &Transform,
             &DriftPhysicsState,
             &RailGrindState,
             &RailFeelState,
@@ -1225,10 +1327,11 @@ fn update_follow_camera(
     >,
     mut camera_q: Query<
         (&mut Transform, &mut EnhancedCameraState, &mut Projection),
-        With<FollowCamera>,
+        (With<FollowCamera>, Without<PlayerRacer>),
     >,
 ) {
-    let Ok((kin, drift, rail_state, rail_feel, flight_assist, mut feedback)) = racer_q.single_mut()
+    let Ok((kin, pose, drift, rail_state, rail_feel, flight_assist, mut feedback)) =
+        racer_q.single_mut()
     else {
         return;
     };
@@ -1236,8 +1339,44 @@ fn update_follow_camera(
         return;
     };
 
-    // Scenic orbiting showcase camera on MainMenu & Results screens!
-    if matches!(state.get(), AppState::MainMenu | AppState::Results) {
+    if *state.get() == AppState::Paused {
+        return;
+    }
+
+    if *state.get() == AppState::MainMenu {
+        if let Projection::Perspective(lens) = projection.as_mut() {
+            let aspect = lens.aspect_ratio.clamp(0.38, 3.5);
+            let portrait = aspect < super::ui_style::PORTRAIT;
+            let swing = 0.23 * (time.elapsed_secs() * 0.49).sin();
+            let height = if portrait {
+                (5.0 / aspect).max(8.95)
+            } else {
+                (4.96 / aspect).max(3.78)
+            };
+            let (radius, elevation, shift) = if portrait {
+                // A shallow angle keeps the horizon behind the preview
+                // instead of filling narrow screens with the road surface.
+                (height * 1.18, 0.146, Vec3::new(0., -height * 0.224, 0.))
+            } else {
+                (
+                    4.48,
+                    0.22,
+                    Vec3::new(height * aspect * 0.218, height * 0.05, 0.),
+                )
+            };
+            // Compensate for the off-axis composition so the rider always
+            // looks toward the selector, even on ultrawide monitors.
+            let angle = kin.yaw - 0.52 - swing - (shift.x / radius).atan();
+            lens.fov = 2. * (height / (2. * radius)).atan();
+            let center = kin.position + Vec3::Y * 0.74;
+            let offset = Vec3::new(-angle.sin(), elevation, -angle.cos()).normalize() * radius;
+            let mut view = Transform::from_translation(center + offset).looking_at(center, Vec3::Y);
+            view.translation += view.rotation * shift;
+            *cam_tf = view;
+        }
+        return;
+    }
+    if *state.get() == AppState::Results {
         let angle = time.elapsed_secs() * 0.35;
         let offset = Vec3::new(angle.sin() * 11.5, 4.4, angle.cos() * 11.5);
         *cam_tf = Transform::from_translation(kin.position + offset)
@@ -1263,7 +1402,7 @@ fn update_follow_camera(
     let is_open_world = world.game_data.active_track().mode.is_open_world();
     let ground_under_eye = |eye: Vec3| -> f32 {
         if is_open_world {
-            world.mega_terrain.sample(eye).height
+            world.mega_terrain.camera_height(eye, pose.translation)
         } else {
             world
                 .terrain
@@ -1271,16 +1410,26 @@ fn update_follow_camera(
                 .height
         }
     };
-    let out = cam_state.step_in_world(
-        kin,
+    let mut visible = kin.clone();
+    visible.position = pose.translation;
+    let clearance = |pivot, eye, margin| {
+        world
+            .collision_map
+            .camera_clearance_with(pivot, eye, margin, &world.dynamic_solids.volumes)
+    };
+    let out = cam_state.step_with_clearance_and_ground(
+        &visible,
         active_spec.spec(),
         inputs,
-        Some(&world.collision_map),
+        Some(&clearance),
         Some(&ground_under_eye),
         time.delta_secs(),
     );
     *cam_tf = out.transform();
     if let Projection::Perspective(persp) = projection.as_mut() {
-        persp.fov = out.fov_radians();
+        // A tall display crops both edges of the road with a landscape lens.
+        // Widen the vertical field gradually as the window narrows.
+        let narrow = ((1. - persp.aspect_ratio) / 0.58).clamp(0., 1.);
+        persp.fov = out.fov_radians() + narrow * 18.0_f32.to_radians();
     }
 }

@@ -1,0 +1,13 @@
+{
+  "rider_scale": 1.27,
+  "machines": {
+    "comet_star":    { "seat": [0, 0.36, 0.05], "exhaust": [0.00, 0.13, 0.68] },
+    "zephyr_wing":   { "seat": [0, 0.48,-0.11], "exhaust": [0.00, 0.30, 0.96] },
+    "turbo_wedge":   { "seat": [0, 0.42, 0.09], "exhaust": [0.30, 0.19, 1.08] },
+    "anvil_cruiser": { "seat": [0, 0.69, 0.02], "exhaust": [0.42, 0.28, 1.03] },
+    "shadow_dart":   { "seat": [0, 0.33,-0.02], "exhaust": [0.00, 0.19, 1.06] },
+    "jet_skimmer":   { "seat": [0, 0.75, 0.05], "exhaust": [0.00, 0.38, 1.11] },
+    "swerve_blade":  { "seat": [0, 0.45, 0.41], "exhaust": [0.00, 0.24, 1.06] },
+    "sky_chariot":   { "seat": [0, 0.20, 0.14], "exhaust": [0.24, 0.11, 0.68] }
+  }
+}

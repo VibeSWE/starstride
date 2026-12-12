@@ -15,6 +15,7 @@ use super::racer::PlayerRacer;
 use super::rivals::LiveStandings;
 use super::schedule::{FramePerfTracker, StarstrideSet};
 use super::stadium::StadiumScoreboard;
+use super::ui_style::{panel_finish, shadow};
 use super::ui_text::ascii_ui;
 use crate::config::GameData;
 use crate::mechanics::flight_assist::{FlightAssistState, PreTouchdownReadiness};
@@ -56,6 +57,9 @@ pub struct FeedbackHudPlugin;
 
 impl Plugin for FeedbackHudPlugin {
     fn build(&self, app: &mut App) {
+        if app.world().contains_resource::<super::mobile::TouchInput>() {
+            return;
+        }
         app.init_resource::<FeedbackHudCache>()
             .add_systems(Startup, spawn_feedback_hud)
             .add_systems(
@@ -268,6 +272,7 @@ fn spawn_feedback_hud(mut commands: Commands) {
                 Node {
                     display: Display::None,
                     max_width: Val::Px(BANNER_MAX_WIDTH_PX),
+                    border_radius: BorderRadius::px(26., 11., 26., 11.),
                     padding: UiRect::axes(Val::Px(16.0), Val::Px(8.0)),
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
@@ -280,8 +285,16 @@ fn spawn_feedback_hud(mut commands: Commands) {
                 Visibility::Hidden,
             ))
             .with_children(|panel| {
-                panel.spawn((BannerHeadline, text_bundle("", 20.0, Color::NONE)));
-                panel.spawn((BannerDetail, text_bundle("", 12.0, Color::NONE)));
+                panel.spawn((
+                    BannerHeadline,
+                    TextLayout::justify(Justify::Center),
+                    text_bundle("", 22.0, Color::NONE),
+                ));
+                panel.spawn((
+                    BannerDetail,
+                    TextLayout::justify(Justify::Center),
+                    text_bundle("", 12.0, Color::NONE),
+                ));
             });
         });
 
@@ -293,6 +306,7 @@ fn spawn_feedback_hud(mut commands: Commands) {
                 display: Display::None,
                 position_type: PositionType::Absolute,
                 bottom: Val::Px(ALIGN_PILL_BOTTOM_PX),
+                border_radius: BorderRadius::MAX,
                 left: Val::Px(ALIGN_PILL_LEFT_PX),
                 padding: UiRect::axes(Val::Px(12.0), Val::Px(6.0)),
                 border: UiRect::all(Val::Px(2.0)),
@@ -313,7 +327,13 @@ fn spawn_feedback_hud(mut commands: Commands) {
             Node {
                 display: Display::None,
                 position_type: PositionType::Absolute,
-                top: Val::Px(POSITION_CARD_TOP_PX),
+                // Only the browser has a fullscreen control in this corner.
+                top: px(if cfg!(target_arch = "wasm32") {
+                    POSITION_CARD_TOP_PX
+                } else {
+                    14.
+                }),
+                border_radius: BorderRadius::px(10., 20., 10., 20.),
                 right: Val::Px(POSITION_CARD_RIGHT_PX),
                 padding: UiRect::axes(Val::Px(14.0), Val::Px(7.0)),
                 border: UiRect::all(Val::Px(2.0)),
@@ -321,6 +341,7 @@ fn spawn_feedback_hud(mut commands: Commands) {
                 align_items: AlignItems::FlexEnd,
                 ..default()
             },
+            panel_finish(),
             BackgroundColor(bg),
             BorderColor::all(rgba(COUNTDOWN_GOLD, 0.85)),
             Visibility::Hidden,
@@ -328,7 +349,8 @@ fn spawn_feedback_hud(mut commands: Commands) {
         .with_children(|card| {
             card.spawn((
                 PositionCardText,
-                text_bundle("", 18.0, Color::srgb(0.98, 0.95, 0.85)),
+                shadow(1., 2.),
+                text_bundle("", 23.0, Color::srgb(0.98, 0.95, 0.85)),
             ));
         });
 
@@ -340,7 +362,7 @@ fn spawn_feedback_hud(mut commands: Commands) {
                 display: Display::None,
                 position_type: PositionType::Absolute,
                 top: Val::Px(0.0),
-                bottom: Val::Px(0.0),
+                bottom: percent(25),
                 left: Val::Px(0.0),
                 right: Val::Px(0.0),
                 justify_content: JustifyContent::Center,
@@ -361,7 +383,8 @@ fn spawn_feedback_hud(mut commands: Commands) {
             .with_children(|panel| {
                 panel.spawn((
                     CountdownText,
-                    text_bundle("3", 148.0, rgba(COUNTDOWN_GOLD, 1.0)),
+                    shadow(4., 6.),
+                    text_bundle("3", 136.0, rgba(COUNTDOWN_GOLD, 1.0)),
                 ));
             });
         });
@@ -423,7 +446,7 @@ fn free_run_on(data: Option<&GameData>) -> bool {
 
 /// Banner content: touchdown / combo banners win; otherwise the Free Run
 /// biome-arrival / machine-swap banner. `(headline, detail, alpha, rgb)`.
-fn banner_content<'a>(
+pub(super) fn banner_content<'a>(
     touchdown: Option<&'a crate::mechanics::touchdown_feedback::FeedbackBanner>,
     free_run: Option<&'a FreeRunState>,
 ) -> Option<(&'a str, &'a str, f32, [f32; 3])> {
@@ -492,7 +515,9 @@ fn update_feedback_banner(
     if content_changed {
         cache.banner_key = Some((head.to_string(), body.to_string()));
         if let Ok((mut text, _)) = headline.single_mut() {
-            text.set_if_neq(Text::new(ascii_ui(head)));
+            text.set_if_neq(Text::new(ascii_ui(
+                head.strip_prefix("NOW ENTERING: ").unwrap_or(head),
+            )));
         }
         if let Ok((mut text, _)) = detail.single_mut() {
             text.set_if_neq(Text::new(ascii_ui(body)));
@@ -653,13 +678,13 @@ fn update_position_card(
 }
 
 /// `1st / 4` for the player, or `None` before standings are known.
-fn race_card_text(live: &LiveStandings) -> Option<String> {
+pub(super) fn race_card_text(live: &LiveStandings) -> Option<String> {
     let total = live.total_racers;
     let rank = live.player_rank;
     (total > 0 && rank > 0).then(|| format!("{} / {}", ordinal_badge(rank), total))
 }
 
-fn stadium_card_text(board: &StadiumScoreboard) -> String {
+pub(super) fn stadium_card_text(board: &StadiumScoreboard) -> String {
     ascii_ui(&format!(
         "{}\n{}  |  {}",
         board.event_title,
@@ -671,27 +696,44 @@ fn stadium_card_text(board: &StadiumScoreboard) -> String {
 fn update_countdown(
     mut cache: ResMut<FeedbackHudCache>,
     state: Option<Res<State<AppState>>>,
+    time: Res<Time>,
+    mut go_left: Local<f32>,
     timer: Option<Res<CountdownTimer>>,
-    mut panel: Query<(&mut Node, &mut Visibility), With<CountdownPanel>>,
+    mut panel: Query<(&mut Node, &mut Visibility, &mut UiTransform), With<CountdownPanel>>,
     mut text: Query<(&mut Text, &mut TextColor), With<CountdownText>>,
 ) {
-    let overlay_visible = cache.overlay_visible.unwrap_or(true);
-    let in_countdown =
-        overlay_visible && matches!(state.as_deref().map(State::get), Some(AppState::Countdown));
-    let key = match (in_countdown, timer.as_deref()) {
-        (true, Some(t)) => Some(t.current_cue_label()),
-        (true, None) => Some("3"),
-        _ => None,
+    const GO_SECS: f32 = 0.45;
+    // Carry GO through the transition. A countdown can otherwise spend only
+    // a single render frame on this cue before the drive clock starts.
+    let (key, scale) = match state.as_deref().map(State::get) {
+        Some(AppState::Countdown) => {
+            *go_left = GO_SECS;
+            let label = timer
+                .as_deref()
+                .map_or("3", CountdownTimer::current_cue_label);
+            let phase = timer.as_deref().map_or(0., |t| (3. * t.progress()).fract());
+            (Some(label), 0.87 + 0.34 * (1. - phase).powi(5))
+        }
+        Some(AppState::Playing) if *go_left > 0. => {
+            let fraction = *go_left / GO_SECS;
+            *go_left -= time.delta_secs();
+            (Some(GO_LABEL), 0.78 + 0.34 * fraction)
+        }
+        _ => {
+            *go_left = 0.;
+            (None, 1.)
+        }
+    };
+    let Ok((mut node, mut vis, mut transform)) = panel.single_mut() else {
+        return;
+    };
+    if key.is_some() {
+        transform.scale = Vec2::splat(scale);
     }
-    .filter(|label| !label.is_empty());
     if cache.countdown_key == Some(key) {
         return;
     }
     cache.countdown_key = Some(key);
-
-    let Ok((mut node, mut vis)) = panel.single_mut() else {
-        return;
-    };
     match key {
         None => {
             set_panel_visible(&mut node, &mut vis, false);

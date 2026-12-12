@@ -404,6 +404,45 @@ fn hit_damage(
     dmg / (1.0 + defender.defense.max(0.0) * 0.15)
 }
 
+/// Horizontal contact for two hover hulls. A rider flying over another
+/// gradually clears it rather than receiving a full side hit at the apex.
+#[derive(Debug, Clone, Copy)]
+pub struct HullContact {
+    pub normal: Vec3,
+    pub depth: f32,
+    pub share_a: f32,
+}
+
+impl HullContact {
+    pub fn between(
+        a: &CollisionParticipant,
+        b: &CollisionParticipant,
+        diameter: f32,
+    ) -> Option<Self> {
+        let delta = b.position - a.position;
+        let planar = Vec3::new(delta.x, 0., delta.z);
+        if !diameter.is_finite()
+            || !delta.is_finite()
+            || delta.length_squared() >= diameter * diameter
+            || diameter <= 0.
+        {
+            return None;
+        }
+        let rel = a.velocity - b.velocity;
+        let normal = planar
+            .try_normalize()
+            .or_else(|| Vec3::new(rel.x, 0., rel.z).try_normalize())
+            .unwrap_or(Vec3::X);
+        let wa = finite_or(a.weight, 1.).max(0.1);
+        let wb = finite_or(b.weight, 1.).max(0.1);
+        Some(Self {
+            normal,
+            depth: ((diameter * diameter - delta.y * delta.y).sqrt() - planar.length()).max(0.),
+            share_a: wb / (wa + wb),
+        })
+    }
+}
+
 /// Computes symmetric, arcade-punchy knockback and damage for two colliding riders.
 ///
 /// Heavier riders push lighter ones further; a Quick Spin amplifies outgoing knockback
@@ -606,6 +645,25 @@ mod tests {
         assert!(hit.knockback_b.length() > hit.knockback_a.length());
         assert!(hit.knockback_b.x > 0.0 && hit.knockback_a.x < 0.0);
         assert!(hit.damage_to_b > hit.damage_to_a);
+    }
+
+    #[test]
+    fn hulls_separate_by_weight_and_can_clear_one_another_in_flight() {
+        let a = rider(0., 8., 2.);
+        let mut b = rider(1., -8., 1.);
+        let flat = HullContact::between(&a, &b, 2.4).unwrap();
+        assert_eq!(flat.normal, Vec3::X);
+        assert!((flat.share_a - 1. / 3.).abs() < 1e-5);
+        assert!((flat.depth - 1.4).abs() < 1e-5);
+        b.position.y = 1.8;
+        let glancing = HullContact::between(&a, &b, 2.4).unwrap();
+        assert!(glancing.depth < flat.depth && glancing.depth > 0.);
+        b.position.y = 2.5;
+        assert!(HullContact::between(&a, &b, 2.4).is_none());
+        b.position = a.position;
+        let coincident = HullContact::between(&a, &b, 2.4).unwrap();
+        assert_eq!(coincident.normal, Vec3::X);
+        assert_eq!(coincident.depth, 2.4);
     }
 
     #[test]

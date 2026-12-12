@@ -51,6 +51,8 @@ fn headless_app_with(data: GameData) -> App {
         .init_asset::<Mesh>()
         .init_asset::<StandardMaterial>()
         .init_asset::<Image>()
+        .init_asset::<Font>()
+        .init_resource::<UiScale>()
         .init_asset::<AudioSource>()
         .init_asset::<WorldAsset>()
         .init_asset::<Gltf>()
@@ -141,26 +143,25 @@ fn every_stadium_finale_runs_and_reaches_results() {
 // Free Run
 // ---------------------------------------------------------------------------
 
-/// Keys pressed for exactly one frame, injected after Bevy's input systems so
-/// gameplay systems observe them as `just_pressed`.
+/// Queue keys after Bevy's input systems. Consecutive frames holding a
+/// button generate one press and one release, just like a physical key.
 #[derive(Resource, Default)]
 struct ScriptedKeys {
     queue: Vec<KeyCode>,
     held: Vec<KeyCode>,
 }
 
-fn inject_scripted_keys(
-    mut keys: ResMut<ButtonInput<KeyCode>>,
-    mut scripted: ResMut<ScriptedKeys>,
-) {
-    for key in scripted.held.drain(..) {
-        keys.release(key);
+fn inject_scripted_keys(mut keys: ResMut<ButtonInput<KeyCode>>, scripted: ResMut<ScriptedKeys>) {
+    let ScriptedKeys { queue, held } = scripted.into_inner();
+    for key in held.drain(..) {
+        if !queue.contains(&key) {
+            keys.release(key);
+        }
     }
-    let queued = std::mem::take(&mut scripted.queue);
-    for key in queued {
+    for &key in queue.iter() {
         keys.press(key);
-        scripted.held.push(key);
     }
+    std::mem::swap(held, queue);
 }
 
 fn press(app: &mut App, key: KeyCode) {
@@ -303,4 +304,444 @@ fn free_run_boots_swaps_machines_warps_and_never_ends() {
     press(&mut app, KeyCode::Tab);
     go_to(&mut app, AppState::Playing);
     go_to(&mut app, AppState::MainMenu);
+}
+
+/// Run the same two seconds of held inputs, changing direction every half
+/// second. Distribute fractional nanoseconds so every run covers identical time.
+fn drive_at(fps: u64) -> (Vec3, f32, f32, Vec3) {
+    let mut app = headless_app_with(free_run_data());
+    app.init_resource::<ScriptedKeys>().add_systems(
+        PreUpdate,
+        inject_scripted_keys.after(bevy::input::InputSystems),
+    );
+    step(&mut app, 5);
+    go_to(&mut app, AppState::Playing);
+    let mut last = Duration::ZERO;
+    for frame in 0..2 * fps {
+        let now = Duration::from_nanos((frame + 1) * 1_000_000_000 / fps);
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(now - last));
+        last = now;
+        match frame * 2 / fps {
+            1 => {
+                app.world_mut()
+                    .resource_mut::<ButtonInput<KeyCode>>()
+                    .press(KeyCode::KeyD);
+            }
+            2 => {
+                let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+                keys.release(KeyCode::KeyD);
+                keys.press(KeyCode::KeyA);
+                keys.press(KeyCode::Space);
+            }
+            3 if frame == 3 * fps / 2 => {
+                app.world_mut()
+                    .resource_mut::<ScriptedKeys>()
+                    .held
+                    .extend([KeyCode::KeyA, KeyCode::Space]);
+            }
+            _ => {}
+        }
+        app.update();
+    }
+    let (kin, pose) = app
+        .world_mut()
+        .query_filtered::<(&HoverKinematics, &Transform), With<PlayerRacer>>()
+        .single(app.world())
+        .unwrap();
+    assert!(kin.forward_speed > 0.0);
+    assert!(kin.position.distance(pose.translation) < 1.0);
+    (kin.position, kin.yaw, kin.forward_speed, pose.translation)
+}
+
+#[test]
+fn driving_matches_across_render_rates() {
+    let baseline = drive_at(60);
+    for fps in [30, 144] {
+        assert_eq!(drive_at(fps), baseline, "diverged at {fps} fps");
+    }
+}
+
+#[test]
+fn pad_impulse_fires_once_while_crossing() {
+    use starstride::game::world::BoostPad;
+
+    let mut app = headless_app_with(free_run_data());
+    step(&mut app, 5);
+    go_to(&mut app, AppState::Playing);
+    let pos = player_position(&mut app);
+    app.world_mut().spawn((
+        BoostPad {
+            half_extents: Vec3::splat(12.0),
+            impulse: 10.0,
+        },
+        Transform::from_translation(pos),
+    ));
+    app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+        50,
+    )));
+    app.update();
+    let kin = app
+        .world_mut()
+        .query_filtered::<&HoverKinematics, With<PlayerRacer>>()
+        .single(app.world())
+        .unwrap();
+    assert!(
+        (10.0..20.0).contains(&kin.forward_speed),
+        "speed {}",
+        kin.forward_speed
+    );
+}
+
+#[test]
+fn island_launch_decks_support_the_rider_until_takeoff() {
+    let mut app = headless_app_with(free_run_data());
+    app.init_resource::<ScriptedKeys>().add_systems(
+        PreUpdate,
+        inject_scripted_keys.after(bevy::input::InputSystems),
+    );
+    step(&mut app, 5);
+    go_to(&mut app, AppState::Playing);
+    for (key, launch, min_height) in [
+        (KeyCode::Digit6, Vec3::new(10., 63., -456.), 62.),
+        (KeyCode::Digit3, Vec3::new(373.1, 115.22, -318.95), 114.),
+    ] {
+        press(&mut app, key);
+        let mut launched = false;
+        for _ in 0..360 {
+            app.update();
+            let k = app
+                .world_mut()
+                .query_filtered::<&HoverKinematics, With<PlayerRacer>>()
+                .single(app.world())
+                .unwrap();
+            if !k.grounded {
+                assert!(
+                    k.vertical_velocity > 40.
+                        && k.position.y > min_height
+                        && k.position.xz().distance(launch.xz()) < 2.0,
+                    "{key:?} unexpected takeoff {k:?}"
+                );
+                launched = true;
+                break;
+            }
+        }
+        assert!(
+            launched,
+            "{key:?} never launched: {:?}",
+            player_position(&mut app)
+        );
+    }
+}
+
+fn circuit_data() -> impl Iterator<Item = GameData> {
+    let data = GameData::load_embedded();
+    (0..data.tracks.len())
+        .map(move |i| GameData {
+            active_track_index: i,
+            ..data.clone()
+        })
+        .filter(|d| d.active_track().mode == TrackMode::AirRide)
+}
+
+#[test]
+fn rivals_finish_every_circuit() {
+    use starstride::mechanics::racing::RaceProgress;
+    let mut report = Vec::new();
+    for data in circuit_data() {
+        let id = data.active_track().id.clone();
+        let mut app = headless_app_with(data);
+        step(&mut app, 5);
+        go_to(&mut app, AppState::Playing);
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+            100,
+        )));
+        for _ in 0..1100 {
+            app.update();
+            if app
+                .world_mut()
+                .query_filtered::<&RaceProgress, With<AiRival>>()
+                .iter(app.world())
+                .all(|r| r.finished)
+            {
+                break;
+            }
+        }
+        let mut q = app
+            .world_mut()
+            .query_filtered::<(&AiRival, &RaceProgress, &HoverKinematics), With<AiRival>>();
+        assert_eq!(
+            q.iter(app.world()).count(),
+            starstride::game::rivals::RIVAL_COUNT
+        );
+        for (r, p, k) in q.iter(app.world()) {
+            if !p.finished {
+                report.push(format!(
+                    "{id} {} gate {} at {:?} speed {:.1}",
+                    r.slot, p.next_checkpoint, k.position, k.forward_speed
+                ));
+            }
+        }
+    }
+    assert!(report.is_empty(), "{report:?}");
+}
+
+fn steer_key(app: &App, kin: &HoverKinematics) -> Option<KeyCode> {
+    use starstride::game::rivals::steer_toward;
+    use starstride::mechanics::circuit::Circuit;
+    let aim = app
+        .world()
+        .resource::<Circuit>()
+        .look_ahead(kin.position.xz(), 8. + 0.35 * kin.forward_speed)
+        .unwrap()
+        .center;
+    let steer = steer_toward(
+        kin.position,
+        kin.yaw,
+        Vec3::new(aim.x, kin.position.y, aim.y),
+        1.,
+    );
+    (steer.abs() > 0.07).then_some(if steer > 0. {
+        KeyCode::KeyD
+    } else {
+        KeyCode::KeyA
+    })
+}
+
+#[test]
+fn keyboard_pilot_can_finish_every_circuit() {
+    use starstride::mechanics::racing::RaceProgress;
+    let mut report = Vec::new();
+    for data in circuit_data() {
+        let id = data.active_track().id.clone();
+        let mut app = headless_app_with(data);
+        app.init_resource::<ScriptedKeys>().add_systems(
+            PreUpdate,
+            inject_scripted_keys.after(bevy::input::InputSystems),
+        );
+        step(&mut app, 5);
+        go_to(&mut app, AppState::Countdown);
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+            50,
+        )));
+        let mut query = app
+            .world_mut()
+            .query_filtered::<(&HoverKinematics, &RaceProgress), With<PlayerRacer>>();
+        let mut finish = false;
+        let mut peak = 0_f32;
+        for _ in 0..2400 {
+            let (kin, p) = query.single(app.world()).unwrap();
+            peak = peak.max(kin.position.y);
+            if current(&app) == AppState::Results {
+                finish = p.finished;
+                break;
+            }
+            if let Some(key) = steer_key(&app, kin) {
+                app.world_mut()
+                    .resource_mut::<ScriptedKeys>()
+                    .queue
+                    .push(key);
+            }
+            app.update();
+        }
+        // This driver never pulls back. A full-strength neutral glide used
+        // to carry it 36 m above the road for most of the lap.
+        assert!(
+            (4.0..18.0).contains(&peak),
+            "{id}: neutral jump reached {peak:.1}m"
+        );
+        if !finish {
+            let (k, p) = query.single(app.world()).unwrap();
+            report.push(format!(
+                "{id} {} laps, gate {} at {:?} speed {:.1}",
+                p.completed_laps(),
+                p.next_checkpoint,
+                k.position,
+                k.forward_speed
+            ));
+        }
+    }
+    assert!(report.is_empty(), "{report:?}");
+}
+
+#[test]
+fn neutral_ember_jump_keeps_the_rider_clear_of_the_canyon() {
+    use starstride::mechanics::circuit::Circuit;
+    let data = circuit_data()
+        .find(|d| d.active_track().id == "ember_caldera")
+        .unwrap();
+    let mut app = headless_app_with(data);
+    step(&mut app, 5);
+    go_to(&mut app, AppState::Playing);
+    app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+        50,
+    )));
+    let mut rider = app
+        .world_mut()
+        .query_filtered::<&HoverKinematics, With<PlayerRacer>>();
+    let mut took_off = false;
+    let mut landed = false;
+    let mut max_distance = 0.0_f32;
+    for _ in 0..100 {
+        app.update();
+        let kin = rider.single(app.world()).unwrap();
+        if !kin.grounded {
+            took_off = true;
+        }
+        if took_off {
+            let road = app
+                .world()
+                .resource::<Circuit>()
+                .project(kin.position.xz())
+                .unwrap();
+            max_distance = max_distance.max(road.distance);
+            if kin.grounded {
+                landed = true;
+                break;
+            }
+        }
+    }
+    assert!(took_off && landed);
+    assert!(
+        max_distance < 10.5,
+        "neutral flight reached {max_distance} m from center"
+    );
+}
+
+#[test]
+fn boosted_rail_exits_land_without_resets_including_across_the_finish() {
+    use starstride::mechanics::{racing::RaceProgress, rails::RailGrindState};
+    // Replay keyboard maneuvers that used to send a glider 14-16 m
+    // sideways in one frame when the game rescued a missed landing.
+    type Run = (
+        &'static str,
+        &'static str,
+        &'static str,
+        &'static [(u32, u32)],
+        u32,
+    );
+    let runs: [Run; 3] = [
+        (
+            "sky_meadow",
+            "comet_star",
+            "pip",
+            &[(52, 66), (110, 121)],
+            90,
+        ),
+        ("glacier_drift", "turbo_wedge", "nimba", &[(66, 79)], 0),
+        (
+            "nebula_rails",
+            "jet_skimmer",
+            "mr_flying_jelly_bean",
+            &[(58, 70)],
+            41,
+        ),
+    ];
+    for (id, machine, character, charges, spin) in runs {
+        let mut data = circuit_data().find(|d| d.active_track().id == id).unwrap();
+        data.active_machine_index = data.machines.iter().position(|m| m.id == machine).unwrap();
+        data.active_character_index = data
+            .characters
+            .iter()
+            .position(|c| c.id == character)
+            .unwrap();
+        let mut app = headless_app_with(data);
+        app.init_resource::<ScriptedKeys>().add_systems(
+            PreUpdate,
+            inject_scripted_keys.after(bevy::input::InputSystems),
+        );
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_nanos(
+            33_333_333,
+        )));
+        step(&mut app, 5);
+        go_to(&mut app, AppState::Countdown);
+        let mut rider = app.world_mut().query_filtered::<(&HoverKinematics,&RaceProgress,&RailGrindState),With<PlayerRacer>>();
+        let mut caught = false;
+        let mut landed = false;
+        let mut frame = 0;
+        for _ in 0..480 {
+            if current(&app) != AppState::Playing {
+                app.update();
+                continue;
+            }
+            frame += 1;
+            let (kin, progress, rail) = rider.single(app.world()).unwrap();
+            let pos = kin.position;
+            caught |= rail.is_grinding();
+            // An airborne lap can finish before the final landing.
+            if progress.current_lap > 1 && kin.grounded && !rail.is_grinding() {
+                landed = true;
+                break;
+            }
+            let key = steer_key(&app, kin);
+            let mut keys = app.world_mut().resource_mut::<ScriptedKeys>();
+            keys.queue.extend(key);
+            if charges
+                .iter()
+                .any(|&(start, end)| (start..end).contains(&frame))
+            {
+                keys.queue.push(KeyCode::Space);
+            }
+            if frame == spin {
+                keys.queue.push(KeyCode::KeyE);
+            }
+            app.update();
+            // Four 100 Hz ticks at 77 m/s plus some slack for rail capture.
+            let jump = pos
+                .xz()
+                .distance(rider.single(app.world()).unwrap().0.position.xz());
+            assert!(jump < 4.5, "{id} frame {frame}: rider moved {jump:.1} m");
+        }
+        assert!(caught && landed, "{id}: rail {caught}, landing {landed}");
+    }
+}
+
+#[test]
+fn podium_reflects_a_pass_on_the_finish_line() {
+    use starstride::game::{app_state::MatchSummary, rivals::LiveStandings};
+    use starstride::mechanics::{drift::DriftPhysicsState, racing::RaceProgress};
+    let data = circuit_data()
+        .find(|d| d.active_track().id == "sky_meadow")
+        .unwrap();
+    let gate = Vec3::from_array(data.active_track().checkpoints[0].position);
+    let mut app = headless_app_with(data);
+    step(&mut app, 5);
+    go_to(&mut app, AppState::Playing);
+    app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+        10,
+    )));
+    let mut riders = app.world_mut().query::<(
+        Option<&AiRival>,
+        &mut HoverKinematics,
+        &mut RaceProgress,
+        &mut DriftPhysicsState,
+    )>();
+    for (r, mut k, mut p, mut drift) in riders.iter_mut(app.world_mut()) {
+        if r.is_some_and(|r| r.slot != 0) {
+            continue;
+        }
+        p.current_lap = p.total_laps;
+        p.lap_times = vec![10.; (p.total_laps - 1) as usize];
+        p.next_checkpoint = 0;
+        p.elapsed_secs = 30.;
+        let (x, z, speed) = if r.is_none() {
+            (3., 0.8, 50.)
+        } else {
+            (0., 0.15, 1.)
+        };
+        k.position.x = gate.x + x;
+        k.position.z = gate.z + z;
+        k.yaw = 0.;
+        k.forward_speed = speed;
+        drift.sync_from_kinematics(&k);
+    }
+    // The other rider is ahead on the tick before the player crosses.
+    step(&mut app, 1);
+    assert_eq!(app.world().resource::<LiveStandings>().player_rank, 2);
+    step(&mut app, 4);
+    assert_eq!(current(&app), AppState::Results);
+    let result = app.world().resource::<MatchSummary>();
+    assert!(result.podium[0].is_player);
+    assert_eq!(result.player_rank, 1);
+    assert_eq!(result.total_racers, 4);
+    assert!((30.01..30.02).contains(&result.total_time_secs));
 }

@@ -20,6 +20,18 @@ pub struct MenuPlugin;
 
 impl Plugin for MenuPlugin {
     fn build(&self, app: &mut App) {
+        // The touch layout uses native browser buttons and the same actions.
+        if app.world().contains_resource::<super::mobile::TouchInput>() {
+            app.add_systems(
+                Update,
+                (
+                    main_menu_keyboard.run_if(in_state(AppState::MainMenu)),
+                    pause_keyboard.run_if(in_state(AppState::Paused)),
+                    results_keyboard.run_if(in_state(AppState::Results)),
+                ),
+            );
+            return;
+        }
         app.add_systems(OnEnter(AppState::MainMenu), spawn_main_menu)
             .add_systems(OnExit(AppState::MainMenu), despawn_with::<MainMenuRoot>)
             .add_systems(OnEnter(AppState::Paused), spawn_pause_overlay)
@@ -34,6 +46,7 @@ impl Plugin for MenuPlugin {
                         main_menu_buttons,
                         main_menu_keyboard,
                         refresh_selection_cards,
+                        fit_menu,
                     )
                         .chain()
                         .run_if(in_state(AppState::MainMenu)),
@@ -48,7 +61,6 @@ impl Plugin for MenuPlugin {
 // Palette
 // ---------------------------------------------------------------------------
 
-const NAVY_SCRIM: Color = Color::srgba(0.02, 0.04, 0.12, 0.55);
 const NAVY_CARD: Color = Color::srgba(0.04, 0.07, 0.17, 0.86);
 const FROSTED_CARD: Color = Color::srgba(0.05, 0.08, 0.18, 0.92);
 const GOLD: Color = Color::srgb(0.98, 0.80, 0.26);
@@ -248,8 +260,9 @@ struct MenuButton {
     primary: bool,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum MenuAction {
+#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) enum MenuAction {
     TrackPrev,
     TrackNext,
     RiderPrev,
@@ -277,7 +290,6 @@ enum CardText {
     RiderAbility,
     MachineName,
     MachineArchetype,
-    MachineStats,
     StartLabel,
 }
 
@@ -315,6 +327,7 @@ fn spawn_button(
             Node {
                 width,
                 padding: UiRect::axes(Val::Px(14.0), Val::Px(pad_y)),
+                border_radius: BorderRadius::px(18., 8., 18., 8.),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
                 border: UiRect::all(Val::Px(2.0)),
@@ -333,45 +346,6 @@ fn spawn_button(
         });
 }
 
-fn card_node(width: f32) -> impl Bundle {
-    (
-        Node {
-            width: Val::Px(width),
-            max_width: Val::Percent(100.0),
-            padding: UiRect::all(Val::Px(14.0)),
-            flex_direction: FlexDirection::Column,
-            row_gap: Val::Px(6.0),
-            border: UiRect::all(Val::Px(2.0)),
-            ..default()
-        },
-        BackgroundColor(NAVY_CARD),
-        BorderColor::all(GOLD_SOFT),
-    )
-}
-
-/// Column that holds a card's changing content. It (not a `Text` node) takes
-/// the spare height, spans the card width so text wraps inside it, and clips,
-/// so live text updates can never spill over the PREV/NEXT row or the border.
-fn card_body() -> Node {
-    Node {
-        flex_direction: FlexDirection::Column,
-        flex_grow: 1.0,
-        width: Val::Percent(100.0),
-        row_gap: Val::Px(6.0),
-        overflow: Overflow::clip(),
-        padding: UiRect::bottom(Val::Px(6.0)),
-        ..default()
-    }
-}
-
-/// Full-width wrapping text node for card content.
-fn wrap_node() -> Node {
-    Node {
-        width: Val::Percent(100.0),
-        ..default()
-    }
-}
-
 fn full_screen_root(scrim: Color) -> impl Bundle {
     (
         Node {
@@ -387,23 +361,6 @@ fn full_screen_root(scrim: Color) -> impl Bundle {
         BackgroundColor(scrim),
         GlobalZIndex(50),
     )
-}
-
-fn prev_next_row(parent: &mut ChildSpawnerCommands, prev: MenuAction, next: MenuAction) {
-    parent
-        .spawn(Node {
-            flex_direction: FlexDirection::Row,
-            justify_content: JustifyContent::SpaceBetween,
-            column_gap: Val::Px(8.0),
-            width: Val::Percent(100.0),
-            flex_shrink: 0.0,
-            margin: UiRect::top(Val::Px(4.0)),
-            ..default()
-        })
-        .with_children(|row| {
-            spawn_button(row, "< PREV", prev, false, Val::Auto);
-            spawn_button(row, "NEXT >", next, false, Val::Auto);
-        });
 }
 
 fn despawn_with<T: Component>(mut commands: Commands, roots: Query<Entity, With<T>>) {
@@ -429,20 +386,10 @@ fn card_text_value(data: &GameData, which: CardText) -> String {
         CardText::RiderName => rider.name.clone(),
         CardText::RiderTitle => rider.title.clone(),
         CardText::RiderAbility => {
-            format!("Signature: {}", humanize_id(&rider.signature_ability))
+            format!("Signature  /  {}", humanize_id(&rider.signature_ability))
         }
         CardText::MachineName => machine.name.clone(),
         CardText::MachineArchetype => humanize_id(&machine.archetype).to_uppercase(),
-        CardText::MachineStats => {
-            let r = &machine.stats_rating;
-            format!(
-                "Speed    {}\nBoost    {}\nHandling {}\nGlide    {}",
-                format_stat_bar(r.speed),
-                format_stat_bar(r.boost),
-                format_stat_bar(r.handling),
-                format_stat_bar(r.glide),
-            )
-        }
         CardText::StartLabel => start_label(track.mode).to_string(),
     };
     // Data-driven JSON text may contain typographic glyphs the default font
@@ -462,53 +409,221 @@ fn badge_color(mode: TrackMode) -> Color {
 // Main menu
 // ---------------------------------------------------------------------------
 
-fn spawn_main_menu(mut commands: Commands, data: Res<GameData>) {
-    let data = data.into_inner();
-    let value = |which| card_text_value(data, which);
-    let has_free_run = free_run_track_index(data).is_some();
+const CYAN: Color = Color::srgb(0.39, 0.94, 1.);
+const INK_BLUE: Color = Color::srgba(0.032, 0.068, 0.18, 0.95);
 
-    commands
-        .spawn((MainMenuRoot, full_screen_root(NAVY_SCRIM)))
-        .with_children(|root| {
-            // Header
-            root.spawn(Node {
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                row_gap: Val::Px(4.0),
+#[derive(Component)]
+struct StatPip {
+    stat: usize,
+    point: u8,
+}
+
+#[derive(Component, Clone, Copy)]
+enum MenuRegion {
+    Selectors,
+    Logo,
+    Mark,
+    Tip,
+}
+
+fn menu_placement(portrait: bool, region: MenuRegion) -> Node {
+    let base = Node {
+        position_type: PositionType::Absolute,
+        justify_content: JustifyContent::Center,
+        align_items: AlignItems::Center,
+        ..default()
+    };
+    match region {
+        MenuRegion::Logo => Node {
+            width: if portrait { percent(100) } else { percent(56) },
+            top: if portrait { px(-19) } else { px(10) },
+            left: px(0),
+            ..base
+        },
+        MenuRegion::Mark => {
+            let width = if portrait { 380. } else { 508. };
+            Node {
+                width: px(width),
+                height: px(width * 0.375),
                 ..default()
-            })
-            .with_children(|header| {
-                header.spawn(text("STARSTRIDE", 64.0, GOLD));
-                header.spawn(text(MENU_SUBTITLE, 18.0, TEXT_DIM));
-            });
+            }
+        }
+        MenuRegion::Tip => Node {
+            display: if portrait {
+                Display::None
+            } else {
+                Display::Flex
+            },
+            width: percent(56),
+            bottom: px(38),
+            left: px(0),
+            ..base
+        },
+        MenuRegion::Selectors => Node {
+            flex_direction: FlexDirection::Column,
+            row_gap: px(14),
+            width: px(498),
+            right: if portrait { Val::Auto } else { percent(4) },
+            bottom: if portrait { px(34) } else { Val::Auto },
+            ..base
+        },
+    }
+}
 
-            // Selector cards. Each card = small label + clipped body column
-            // (takes the spare height) + a non-shrinking PREV/NEXT row.
-            root.spawn(Node {
-                flex_direction: FlexDirection::Row,
-                flex_wrap: FlexWrap::Wrap,
+fn fit_menu(
+    window: Single<&Window, With<bevy::window::PrimaryWindow>>,
+    mut parts: Query<(&MenuRegion, &mut Node)>,
+) {
+    for (region, mut node) in &mut parts {
+        node.set_if_neq(menu_placement(
+            window.width() < window.height() * super::ui_style::PORTRAIT,
+            *region,
+        ));
+    }
+}
+
+fn selector_button(parent: &mut ChildSpawnerCommands, action: MenuAction, label: &str) {
+    parent
+        .spawn((
+            bevy::ui::FocusPolicy::Block,
+            Interaction::None,
+            MenuButton {
+                action,
+                primary: false,
+            },
+            Node {
+                width: px(47),
+                height: px(47),
+                border_radius: BorderRadius::MAX,
                 justify_content: JustifyContent::Center,
-                align_items: AlignItems::Stretch,
-                column_gap: Val::Px(14.0),
-                row_gap: Val::Px(14.0),
-                max_width: Val::Percent(96.0),
+                align_items: AlignItems::Center,
+                border: UiRect::all(px(1.5)),
+                flex_shrink: 0.,
+                ..default()
+            },
+            BorderColor::all(Color::srgba(0.43, 0.84, 1., 0.55)),
+            BackgroundColor(menu_button_color(Interaction::None, false)),
+        ))
+        .with_children(|btn| {
+            btn.spawn(text(label, 26., TEXT_MAIN));
+        });
+}
+
+fn ratings(parent: &mut ChildSpawnerCommands, data: &GameData) {
+    parent
+        .spawn(Node {
+            width: percent(100),
+            flex_wrap: FlexWrap::Wrap,
+            row_gap: px(4),
+            ..default()
+        })
+        .with_children(|grid| {
+            for (stat, label) in ["Speed", "Boost", "Handling", "Glide"]
+                .into_iter()
+                .enumerate()
+            {
+                grid.spawn(Node {
+                    width: percent(50),
+                    align_items: AlignItems::Center,
+                    column_gap: px(3),
+                    ..default()
+                })
+                .with_children(|row| {
+                    row.spawn((
+                        Node {
+                            width: px(68),
+                            ..default()
+                        },
+                        text(label, 13., TEXT_MAIN),
+                    ));
+                    for point in 1..=MAX_STAT_RATING {
+                        let pip = StatPip { stat, point };
+                        let color = rating_color(data, &pip);
+                        row.spawn((
+                            pip,
+                            Node {
+                                width: px(15),
+                                height: px(10),
+                                border_radius: BorderRadius::px(4., 1., 4., 1.),
+                                ..default()
+                            },
+                            BackgroundColor(color),
+                        ));
+                    }
+                });
+            }
+        });
+}
+
+fn rating_color(data: &GameData, pip: &StatPip) -> Color {
+    let r = &data.active_machine().stats_rating;
+    if pip.point <= [r.speed, r.boost, r.handling, r.glide][pip.stat] {
+        [CYAN, GOLD, FREE_RUN_TEXT, Color::srgb(1., 0.55, 0.81)][pip.stat]
+    } else {
+        Color::srgb(0.20, 0.27, 0.43)
+    }
+}
+
+fn selection(parent: &mut ChildSpawnerCommands, data: &GameData, title: CardText) {
+    let (label, previous, next, shortcut) = match title {
+        CardText::TrackName => (
+            "COURSE",
+            MenuAction::TrackPrev,
+            MenuAction::TrackNext,
+            "LEFT / RIGHT",
+        ),
+        CardText::RiderName => (
+            "RIDER",
+            MenuAction::RiderPrev,
+            MenuAction::RiderNext,
+            "UP / DOWN",
+        ),
+        _ => (
+            "MACHINE",
+            MenuAction::MachinePrev,
+            MenuAction::MachineNext,
+            "TAB   or   [  ]",
+        ),
+    };
+    let value = |field| card_text_value(data, field);
+    parent
+        .spawn((
+            Node {
+                width: percent(100),
+                align_items: AlignItems::Center,
+                column_gap: px(15),
+                padding: UiRect::axes(px(15), px(17)),
+                border: UiRect::all(px(2)),
+                border_radius: BorderRadius::px(27., 13., 27., 13.),
+                ..default()
+            },
+            BackgroundColor(INK_BLUE),
+            super::ui_style::panel_finish(),
+            BorderColor::all(Color::srgba(0.48, 0.84, 1., 0.68)),
+        ))
+        .with_children(|row| {
+            selector_button(row, previous, "<");
+            row.spawn(Node {
+                flex_direction: FlexDirection::Column,
+                width: px(340),
+                row_gap: px(3),
                 ..default()
             })
-            .with_children(|cards| {
-                // Track card
-                cards.spawn(card_node(330.0)).with_children(|card| {
-                    card.spawn(text("TRACK", 12.0, GOLD_SOFT));
-                    card.spawn(card_body()).with_children(|body| {
-                        body.spawn((
-                            CardText::TrackName,
-                            text(value(CardText::TrackName), 22.0, TEXT_MAIN),
-                            wrap_node(),
-                        ));
-                        body.spawn((
+            .with_children(|body| {
+                body.spawn(Node {
+                    width: percent(100),
+                    column_gap: px(9),
+                    align_items: AlignItems::Center,
+                    ..default()
+                })
+                .with_children(|line| {
+                    line.spawn(text(label, 14., CYAN));
+                    if title == CardText::TrackName {
+                        line.spawn((
                             TrackBadgeBox,
                             Node {
-                                align_self: AlignSelf::FlexStart,
-                                padding: UiRect::axes(Val::Px(8.0), Val::Px(3.0)),
+                                border_radius: BorderRadius::MAX,
+                                padding: UiRect::axes(px(9), px(1)),
                                 ..default()
                             },
                             BackgroundColor(badge_color(data.active_track().mode)),
@@ -516,135 +631,202 @@ fn spawn_main_menu(mut commands: Commands, data: Res<GameData>) {
                         .with_children(|badge| {
                             badge.spawn((
                                 CardText::TrackBadge,
-                                text(value(CardText::TrackBadge), 12.0, Color::WHITE),
+                                text(value(CardText::TrackBadge), 12., NAVY_INK),
                             ));
                         });
-                        body.spawn((
-                            CardText::TrackDescription,
-                            text(value(CardText::TrackDescription), 13.0, TEXT_DIM),
-                            wrap_node(),
-                        ));
-                    });
-                    prev_next_row(card, MenuAction::TrackPrev, MenuAction::TrackNext);
-                });
-
-                // Rider card
-                cards.spawn(card_node(240.0)).with_children(|card| {
-                    card.spawn(text("RIDER", 12.0, GOLD_SOFT));
-                    card.spawn(card_body()).with_children(|body| {
-                        body.spawn((
-                            CardText::RiderName,
-                            text(value(CardText::RiderName), 22.0, TEXT_MAIN),
-                            wrap_node(),
-                        ));
-                        body.spawn((
-                            CardText::RiderTitle,
-                            text(value(CardText::RiderTitle), 14.0, TEXT_DIM),
-                            wrap_node(),
-                        ));
-                        body.spawn((
-                            CardText::RiderAbility,
-                            text(value(CardText::RiderAbility), 13.0, GOLD),
-                            wrap_node(),
-                        ));
-                    });
-                    prev_next_row(card, MenuAction::RiderPrev, MenuAction::RiderNext);
-                });
-
-                // Machine card
-                cards.spawn(card_node(260.0)).with_children(|card| {
-                    card.spawn(text("MACHINE", 12.0, GOLD_SOFT));
-                    card.spawn(card_body()).with_children(|body| {
-                        body.spawn((
-                            CardText::MachineName,
-                            text(value(CardText::MachineName), 22.0, TEXT_MAIN),
-                            wrap_node(),
-                        ));
-                        body.spawn((
+                    } else if title == CardText::MachineName {
+                        line.spawn((
                             CardText::MachineArchetype,
-                            text(value(CardText::MachineArchetype), 12.0, TEXT_DIM),
-                            wrap_node(),
+                            text(value(CardText::MachineArchetype), 12., GOLD),
                         ));
-                        body.spawn((
-                            CardText::MachineStats,
-                            text(value(CardText::MachineStats), 13.0, TEXT_MAIN),
-                            wrap_node(),
-                        ));
-                    });
-                    prev_next_row(card, MenuAction::MachinePrev, MenuAction::MachineNext);
+                    }
+                    line.spawn((
+                        Node {
+                            margin: UiRect::left(Val::Auto),
+                            ..default()
+                        },
+                        text(shortcut, 11., TEXT_DIM),
+                    ));
                 });
-            });
-
-            // Start button + one-click Free Run shortcut
-            root.spawn(Node {
-                flex_direction: FlexDirection::Row,
-                flex_wrap: FlexWrap::Wrap,
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                column_gap: Val::Px(12.0),
-                row_gap: Val::Px(8.0),
-                margin: UiRect::top(Val::Px(6.0)),
-                max_width: Val::Percent(96.0),
-                ..default()
-            })
-            .with_children(|slot| {
-                spawn_button(
-                    slot,
-                    &value(CardText::StartLabel),
-                    MenuAction::Start,
-                    true,
-                    Val::Px(320.0),
-                );
-                if has_free_run {
-                    spawn_free_run_button(slot);
+                body.spawn((title, text(value(title), 26., Color::WHITE)));
+                if title == CardText::TrackName {
+                    body.spawn((
+                        CardText::TrackDescription,
+                        Node {
+                            width: percent(100),
+                            ..default()
+                        },
+                        text(value(CardText::TrackDescription), 14., TEXT_DIM),
+                    ));
+                } else if title == CardText::RiderName {
+                    body.spawn((
+                        CardText::RiderTitle,
+                        text(value(CardText::RiderTitle), 14., TEXT_DIM),
+                    ));
+                    body.spawn((
+                        CardText::RiderAbility,
+                        text(value(CardText::RiderAbility), 13., GOLD),
+                    ));
+                } else {
+                    ratings(body, data);
                 }
             });
-
-            // Clean single-line footer legend
-            root.spawn((
-                Node {
-                    padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::Center,
-                    max_width: Val::Percent(96.0),
-                    ..default()
-                },
-                BackgroundColor(Color::srgba(0.03, 0.05, 0.12, 0.68)),
-            ))
-            .with_children(|legend| {
-                legend.spawn(text(MENU_FOOTER_LEGEND, 12.0, TEXT_DIM));
-            });
+            selector_button(row, next, ">");
         });
 }
 
-/// Emerald-bordered secondary button that jumps straight into Free Run.
-fn spawn_free_run_button(parent: &mut ChildSpawnerCommands) {
+fn free_run_shortcut(data: &GameData) -> Display {
+    if data.active_track().mode.is_free_run() {
+        Display::None
+    } else {
+        Display::Flex
+    }
+}
+
+fn start_button(parent: &mut ChildSpawnerCommands, data: &GameData, primary: bool) {
+    let (label, key, action) = if primary {
+        (
+            start_label(data.active_track().mode),
+            "ENTER",
+            MenuAction::Start,
+        )
+    } else {
+        ("FREE RUN", "F", MenuAction::FreeRunIsland)
+    };
+    let ink = if primary { NAVY_INK } else { FREE_RUN_TEXT };
     parent
         .spawn((
             bevy::ui::FocusPolicy::Block,
             Interaction::None,
-            MenuButton {
-                action: MenuAction::FreeRunIsland,
-                primary: false,
-            },
+            MenuButton { action, primary },
             Node {
-                width: Val::Px(240.0),
-                padding: UiRect::axes(Val::Px(14.0), Val::Px(14.0)),
+                display: if primary {
+                    Display::Flex
+                } else {
+                    free_run_shortcut(data)
+                },
+                flex_grow: 1.,
+                height: px(66),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
-                border: UiRect::all(Val::Px(2.0)),
+                column_gap: px(14),
+                border_radius: BorderRadius::px(26., 12., 26., 12.),
+                border: UiRect::all(px(2)),
                 ..default()
             },
-            BackgroundColor(menu_button_color(Interaction::None, false)),
-            BorderColor::all(FREE_RUN_BADGE),
+            BackgroundColor(menu_button_color(Interaction::None, primary)),
+            BorderColor::all(if primary {
+                Color::srgb(1., 0.97, 0.77)
+            } else {
+                FREE_RUN_TEXT
+            }),
+            BoxShadow::new(
+                if primary {
+                    Color::srgb(0.81, 0.36, 0.07)
+                } else {
+                    NAVY_INK
+                },
+                px(0),
+                px(5),
+                px(0),
+                px(0),
+            ),
         ))
         .with_children(|button| {
-            button.spawn(text("FREE RUN ISLAND", 20.0, FREE_RUN_TEXT));
+            if primary {
+                button.spawn((CardText::StartLabel, text(label, 24., ink)));
+            } else {
+                button.spawn(text(label, 19., ink));
+            }
+            button
+                .spawn((
+                    Node {
+                        padding: UiRect::axes(px(7), px(3)),
+                        border: UiRect::all(px(1.5)),
+                        border_radius: BorderRadius::all(px(6)),
+                        ..default()
+                    },
+                    BorderColor::all(ink),
+                ))
+                .with_children(|cap| {
+                    cap.spawn(text(key, 12., ink));
+                });
+        });
+}
+
+fn spawn_main_menu(mut commands: Commands, data: Res<GameData>, server: Res<AssetServer>) {
+    commands
+        .spawn((
+            MainMenuRoot,
+            full_screen_root(Color::srgba(0.03, 0.09, 0.22, 0.055)),
+        ))
+        .with_children(|root| {
+            root.spawn((MenuRegion::Logo, menu_placement(false, MenuRegion::Logo)))
+                .with_children(|logo| {
+                    logo.spawn((
+                        ImageNode::new(server.load("ui/starstride_logo.png")),
+                        MenuRegion::Mark,
+                        menu_placement(false, MenuRegion::Mark),
+                    ));
+                });
+            root.spawn((MenuRegion::Tip, menu_placement(false, MenuRegion::Tip)))
+                .with_children(|tip| {
+                    tip.spawn((
+                        Node {
+                            align_items: AlignItems::Center,
+                            column_gap: px(11),
+                            padding: UiRect::axes(px(21), px(9)),
+                            border_radius: BorderRadius::MAX,
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgba(0.02, 0.07, 0.17, 0.84)),
+                    ))
+                    .with_children(|hint| {
+                        hint.spawn(text("Hold", 15., TEXT_MAIN));
+                        hint.spawn((
+                            Node {
+                                padding: UiRect::axes(px(10), px(3)),
+                                border_radius: BorderRadius::all(px(6)),
+                                ..default()
+                            },
+                            BackgroundColor(GOLD),
+                        ))
+                        .with_children(|key| {
+                            key.spawn(text("SPACE", 13., NAVY_INK));
+                        });
+                        hint.spawn(text("to charge. Release to boost!", 15., TEXT_MAIN));
+                    });
+                });
+            root.spawn((
+                MenuRegion::Selectors,
+                menu_placement(false, MenuRegion::Selectors),
+            ))
+            .with_children(|col| {
+                for field in [
+                    CardText::TrackName,
+                    CardText::RiderName,
+                    CardText::MachineName,
+                ] {
+                    selection(col, &data, field);
+                }
+                col.spawn(Node {
+                    width: percent(100),
+                    column_gap: px(13),
+                    margin: UiRect::top(px(7)),
+                    ..default()
+                })
+                .with_children(|go| {
+                    start_button(go, &data, true);
+                    if free_run_track_index(&data).is_some() {
+                        start_button(go, &data, false);
+                    }
+                });
+            });
         });
 }
 
 /// Applies a selection/navigation action from the main menu.
-fn apply_main_menu_action(
+pub(super) fn apply_main_menu_action(
     action: MenuAction,
     data: &mut GameData,
     reset: &mut PendingSessionReset,
@@ -744,16 +926,26 @@ fn main_menu_keyboard(
 fn refresh_selection_cards(
     data: Res<GameData>,
     mut texts: Query<(&CardText, &mut Text)>,
-    mut badges: Query<&mut BackgroundColor, With<TrackBadgeBox>>,
+    mut badges: Query<&mut BackgroundColor, (With<TrackBadgeBox>, Without<StatPip>)>,
+    mut pips: Query<(&StatPip, &mut BackgroundColor)>,
+    mut buttons: Query<(&MenuButton, &mut Node)>,
 ) {
     if !data.is_changed() {
         return;
+    }
+    for (button, mut layout) in &mut buttons {
+        if button.action == MenuAction::FreeRunIsland {
+            layout.display = free_run_shortcut(&data);
+        }
     }
     for (which, mut text) in &mut texts {
         let value = card_text_value(&data, *which);
         if text.0 != value {
             text.0 = value;
         }
+    }
+    for (pip, mut fill) in &mut pips {
+        fill.set_if_neq(BackgroundColor(rating_color(&data, pip)));
     }
     let color = badge_color(data.active_track().mode);
     for mut background in &mut badges {
@@ -762,9 +954,22 @@ fn refresh_selection_cards(
 }
 
 fn paint_menu_buttons(
-    mut buttons: Query<(&Interaction, &MenuButton, &mut BackgroundColor), Changed<Interaction>>,
+    mut buttons: Query<
+        (
+            &Interaction,
+            &MenuButton,
+            &mut BackgroundColor,
+            &mut UiTransform,
+        ),
+        Changed<Interaction>,
+    >,
 ) {
-    for (interaction, button, mut background) in &mut buttons {
+    for (interaction, button, mut background, mut ui) in &mut buttons {
+        ui.scale = Vec2::splat(match interaction {
+            Interaction::Pressed => 0.96,
+            Interaction::Hovered => 1.035,
+            Interaction::None => 1.,
+        });
         background.0 = menu_button_color(*interaction, button.primary);
     }
 }
@@ -790,9 +995,11 @@ fn spawn_pause_overlay(mut commands: Commands, data: Option<Res<GameData>>) {
                     align_items: AlignItems::Stretch,
                     row_gap: Val::Px(10.0),
                     border: UiRect::all(Val::Px(2.0)),
+                    border_radius: BorderRadius::px(30., 12., 30., 12.),
                     ..default()
                 },
                 BackgroundColor(FROSTED_CARD),
+                BoxShadow::new(NAVY_INK, px(0), px(5), px(0), px(0)),
                 BorderColor::all(GOLD_SOFT),
             ))
             .with_children(|card| {
@@ -862,7 +1069,7 @@ fn spawn_pause_overlay(mut commands: Commands, data: Option<Res<GameData>>) {
 }
 
 /// Pause overlay quick swap (Free Run only): next machine + banner + chime.
-fn pause_next_machine(
+pub(super) fn pause_next_machine(
     data: &mut GameData,
     free_run: Option<&mut FreeRunState>,
     audio: Option<&mut AudioCueQueue>,
@@ -884,7 +1091,7 @@ fn pause_next_machine(
 }
 
 /// Shared handler for pause/results navigation.
-fn apply_session_action(
+pub(super) fn apply_session_action(
     action: MenuAction,
     data: &GameData,
     reset: &mut PendingSessionReset,
@@ -1009,9 +1216,11 @@ fn spawn_results_overlay(mut commands: Commands, summary: Option<Res<MatchSummar
                     flex_direction: FlexDirection::Column,
                     row_gap: Val::Px(10.0),
                     border: UiRect::all(Val::Px(2.0)),
+                    border_radius: BorderRadius::px(30., 12., 30., 12.),
                     ..default()
                 },
                 BackgroundColor(FROSTED_CARD),
+                BoxShadow::new(NAVY_INK, px(0), px(5), px(0), px(0)),
                 BorderColor::all(GOLD_SOFT),
             ))
             .with_children(|card| {
@@ -1437,7 +1646,6 @@ mod tests {
                         CardText::RiderAbility,
                         CardText::MachineName,
                         CardText::MachineArchetype,
-                        CardText::MachineStats,
                         CardText::StartLabel,
                     ] {
                         labels.push(card_text_value(&data, which));
@@ -1560,10 +1768,21 @@ mod tests {
             assert_eq!(badge, mode_badge(data.tracks[i].mode));
             assert!(!card_text_value(&data, CardText::TrackName).is_empty());
         }
-        let stats = card_text_value(&data, CardText::MachineStats);
-        assert!(!stats.is_empty());
-        for label in ["Speed", "Boost", "Handling", "Glide"] {
-            assert!(stats.contains(label));
+        for i in 0..data.machines.len() {
+            data.active_machine_index = i;
+            let stats = &data.active_machine().stats_rating;
+            for (stat, value) in [stats.speed, stats.boost, stats.handling, stats.glide]
+                .into_iter()
+                .enumerate()
+            {
+                let count = (1..=MAX_STAT_RATING)
+                    .filter(|&point| {
+                        rating_color(&data, &StatPip { stat, point })
+                            != Color::srgb(0.20, 0.27, 0.43)
+                    })
+                    .count();
+                assert_eq!(count, value.min(MAX_STAT_RATING) as usize);
+            }
         }
     }
 }
