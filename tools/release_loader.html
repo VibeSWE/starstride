@@ -1,0 +1,32 @@
+<script type="application/json" id="engines">__ENGINES__</script>
+<script>
+  // Start only this device's download, before stylesheets or modules can block it.
+  const engine = (() => {
+    const builds = JSON.parse(document.querySelector("#engines").textContent);
+    const { js, jsIntegrity, wasm, wasmIntegrity } =
+      document.documentElement.classList.contains("touch") ? builds.touch : builds.desktop;
+    const bindings = document.createElement("link");
+    bindings.rel = "modulepreload";
+    bindings.href = js;
+    bindings.crossOrigin = "anonymous";
+    bindings.integrity = jsIntegrity;
+    document.head.append(bindings);
+
+    // Pass the actual Response to wasm-bindgen. No second fetch, ArrayBuffer
+    // copy, or JavaScript reassembly of the WebAssembly stream.
+    const download = fetch(wasm, { integrity: wasmIntegrity, priority: "high" })
+      .then(response => response.ok ? response : null, () => null);
+    return { js, download };
+  })();
+</script>
+<script type="module">
+  const [bindings, response] = await Promise.all([import(engine.js), engine.download]);
+  if (!response) {
+    fail("Starstride could not download the game. Check your connection and reload.");
+  } else {
+    initializing();
+    const wasm = await bindings.default({ module_or_path: response });
+    window.wasmBindings = bindings;
+    dispatchEvent(new CustomEvent("TrunkApplicationStarted", { detail: { wasm } }));
+  }
+</script>

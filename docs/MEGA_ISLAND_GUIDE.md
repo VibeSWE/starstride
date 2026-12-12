@@ -27,7 +27,7 @@ The field defines seven surface regions, a cavern underpass and the elevated cit
 
 ## Nine themed garages
 
-Approach an unlocked door and wait until it is at least 80% open. Drive onto a rotating turntable to swap to the displayed machine. The green repair ring is inside. The last column identifies garages with a rooftop launch pad for a flying exit. Hangar Bay and Energy Field describe entrance themes; the table gives each door's actual simulation style and initial lock state.
+Approach an unlocked door and wait until it is at least 80% open. Move near a turntable until the garage button shows the parked ride. Open it with a tap or `G` and confirm **Trade rides** to leave your old machine there. **Back** keeps both rides in place. The table lists the starting lineup for each session. The green repair ring is inside. The last column identifies garages with a rooftop launch pad for a flying exit. Hangar Bay and Energy Field describe entrance themes; the table gives each door's actual simulation style and initial lock state.
 
 | Garage and anchor ID | (X, Z) | Door | Turntable machine IDs | Roof launch |
 |---|---:|---|---|---|

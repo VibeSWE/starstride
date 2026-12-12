@@ -753,6 +753,17 @@ impl WorldCollisionMap {
     /// segment between them stays at least `margin` away from every obstacle.
     /// Obstacles containing `target` itself are ignored.
     pub fn raycast_camera_clearance(&self, target: Vec3, desired_eye: Vec3, margin: f32) -> Vec3 {
+        self.camera_clearance_with(target, desired_eye, margin, &[])
+    }
+
+    /// Include live garage doors and destructibles in the same occlusion query.
+    pub fn camera_clearance_with(
+        &self,
+        target: Vec3,
+        desired_eye: Vec3,
+        margin: f32,
+        extra: &[SolidVolume],
+    ) -> Vec3 {
         if !target.is_finite() {
             return if desired_eye.is_finite() {
                 desired_eye
@@ -771,8 +782,13 @@ impl WorldCollisionMap {
         let (a, b) = (xz(target), xz(desired_eye));
         let pad = Vec2::splat(margin);
         let mut t_hit = 1.0_f32;
-        self.for_each_candidate_xz(a.min(b) - pad, a.max(b) + pad, |i| {
-            let shape = &self.obstacles[i].shape;
+        let mut check = |shape: &ObstacleShape| {
+            // A low curb under an ascending boom should not zoom the camera
+            // into the rider just because the pivot is close to its top.
+            let top = shape.y_range().1;
+            if target.y > top + 0.25 && desired_eye.y > top + margin {
+                return;
+            }
             let Some((t0, t1)) = shape.ray_interval(target, seg, margin) else {
                 return;
             };
@@ -799,7 +815,13 @@ impl WorldCollisionMap {
                 }
             };
             t_hit = t_hit.min(t);
+        };
+        self.for_each_candidate_xz(a.min(b) - pad, a.max(b) + pad, |i| {
+            check(&self.obstacles[i].shape)
         });
+        for volume in extra {
+            check(&volume.shape);
+        }
         target + seg * t_hit.clamp(0.0, 1.0)
     }
 }

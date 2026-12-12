@@ -1,0 +1,4 @@
+# The release packager supplies the loader after optimizing both modules.
+[build]
+target = "../index.html"
+inject_scripts = false

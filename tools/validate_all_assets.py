@@ -207,6 +207,13 @@ def audit():
                     require(model.parts[:1] == ("models",) and ".." not in model.parts
                             and model.suffix == ".glb" and (ASSETS / model).is_file(),
                             "invalid or missing model")
+                if group == "machines":
+                    icon = ASSETS / "ui" / "garage" / (row["id"] + ".png")
+                    with icon.open("rb") as stream:
+                        header = stream.read(24)
+                    require(header.startswith(b"\x89PNG\r\n\x1a\n") and
+                            header[16:24] == struct.pack(">II", 168, 112),
+                            "expected a 168 x 112 garage thumbnail")
                 if group == "characters":
                     require(row["favorite_machine"] in ids["machines"], "unknown favorite machine")
                 if group == "biomes":
@@ -223,6 +230,9 @@ def audit():
                 issue(path, ValueError(f"{group}/{row['id']}: {exc}"))
 
     models = ASSETS / "models"
+    deck = models / "garage" / "service_deck.glb"
+    if not deck.is_file():
+        issue(deck, ValueError("missing garage service deck"))
     for path in sorted(models.rglob("*")):
         if not path.is_file():
             continue

@@ -117,18 +117,29 @@ def catmull_rom(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: float) -> Vec3:
     return (out[0], out[1], out[2])
 
 
-def sample_closed_spline(control_pts: list[Vec3], subdivs: int = 8) -> list[Vec3]:
-    n = len(control_pts)
-    samples: list[Vec3] = []
-    for i in range(n):
-        p0 = control_pts[(i - 1) % n]
-        p1 = control_pts[i]
-        p2 = control_pts[(i + 1) % n]
-        p3 = control_pts[(i + 2) % n]
-        for s in range(subdivs):
-            t = s / subdivs
-            samples.append(catmull_rom(p0, p1, p2, p3, t))
-    return samples
+def circuit_route(track, cfg):
+    """The same polar arcs and winding as Circuit::build in src/mechanics/circuit.rs."""
+    points = [track["spawn"]] + [
+        v["position"] for key in ("checkpoints", "ramps", "boost_pads") for v in track[key]
+    ]
+    anchors = sorted({(math.atan2(z, x), math.hypot(x, z)) for x, _, z in points})
+    route = []
+    for i, (a, r) in enumerate(anchors):
+        b, s = anchors[(i + 1) % len(anchors)]
+        if i == len(anchors) - 1:
+            b += math.tau
+        n = max(1, math.ceil((b - a) / cfg["segment_radians"]))
+        for j in range(n):
+            t = j / n
+            angle = a + (b - a) * t
+            radius = r + (s - r) * t
+            route.append((radius * math.cos(angle), -0.20, radius * math.sin(angle)))
+    yaw = math.radians(track["spawn_yaw_deg"])
+    x, _, z = track["spawn"]
+    winding = math.copysign(1, z * math.sin(yaw) - x * math.cos(yaw))
+    if winding < 0:
+        route.reverse()
+    return route, winding
 
 
 def sample_open_spline(control_pts: list[Vec3], subdivs: int = 8) -> list[Vec3]:
@@ -254,7 +265,7 @@ class MeshBuilder:
             yaw = math.pi * 0.5
             rx, rz = hz, hx
 
-        # Local wedge: low lip at +Z (height 0.16*size_y), tall lip at -Z (+hy)
+        # Keep the low lip height in sync with mechanics/launch.rs.
         low_y = -hy + min(0.28, size[1] * 0.14)
         verts = [
             (-rx, -hy, rz),   # 0: front-left bottom
@@ -468,56 +479,63 @@ class MeshBuilder:
         thickness: float,
         mat_main: str,
         mat_accent: str,
+        segments: int,
     ) -> None:
-        """Build a sculpted twin-pillar arch spanning `span` meters across a track."""
-        half_span = span * 0.5
-        pillar_w = thickness
-        pillar_h = height * 0.65
-        for sign in (-1.0, 1.0):
-            base_off = rot_y((sign * half_span, pillar_h * 0.5, 0.0), yaw)
-            self.add_box(v_add(center, base_off), (pillar_w, pillar_h, pillar_w * 1.15), mat_main, yaw)
-            plinth_off = rot_y((sign * half_span, 0.7, 0.0), yaw)
-            self.add_box(v_add(center, plinth_off), (pillar_w * 1.35, 1.4, pillar_w * 1.45), mat_accent, yaw)
+        """Sweep a two-tone arch, from a faceted orbital gate to a vaulted bridge."""
+        radius = span * 0.5
+        rise = height * 0.30
+        spring = height - rise
 
-        # Curved voussoir segments over top
-        arch_segs = 7
-        arch_r = half_span
-        for s in range(arch_segs):
-            a0 = (s / arch_segs) * math.pi
-            a1 = ((s + 1) / arch_segs) * math.pi
-            amid = 0.5 * (a0 + a1)
-            lx = math.cos(amid) * arch_r
-            ly = pillar_h + math.sin(amid) * (height - pillar_h)
-            seg_len = (math.pi / arch_segs) * arch_r * 1.08
-            pos = v_add(center, rot_y((lx, ly, 0.0), yaw))
-            seg_mat = mat_accent if s == arch_segs // 2 else mat_main
-            # Approximate curved arch block using oriented small boxes
-            self.add_box(pos, (max(seg_len, thickness), thickness * 0.9, thickness * 1.05), seg_mat, yaw)
+        def world(x, y, z=0):
+            return v_add(center, rot_y((x, y, z), yaw))
 
-    def add_hex_gate(
-        self,
-        center: Vec3,
-        yaw: float,
-        width: float,
-        height: float,
-        mat_frame: str,
-        mat_glow: str,
-    ) -> None:
-        """Build a cosmic hexagonal neon boost gate."""
-        hw = width * 0.5
-        for sign in (-1.0, 1.0):
-            p_low = v_add(center, rot_y((sign * hw, height * 0.35, 0.0), yaw))
-            self.add_box(p_low, (1.4, height * 0.7, 1.6), mat_frame, yaw)
-            g_low = v_add(center, rot_y((sign * (hw - 0.55), height * 0.38, 0.0), yaw))
-            self.add_box(g_low, (0.45, height * 0.62, 0.75), mat_glow, yaw)
-        # Angled shoulder beams + top lintel
-        for sign in (-1.0, 1.0):
-            sh = v_add(center, rot_y((sign * hw * 0.72, height * 0.82, 0.0), yaw))
-            self.add_box(sh, (width * 0.34, 1.35, 1.5), mat_frame, yaw)
-        top = v_add(center, rot_y((0.0, height, 0.0), yaw))
-        self.add_box(top, (width * 0.58, 1.45, 1.7), mat_frame, yaw)
-        top_glow = v_add(center, rot_y((0.0, height - 0.65, 0.0), yaw))
-        self.add_box(top_glow, (width * 0.52, 0.45, 0.85), mat_glow, yaw)
+        for sign in (-1, 1):
+            x = sign * radius
+            self.add_box(world(x, spring / 2), (thickness, spring, thickness), mat_main, yaw)
+            for y, h in [(0.68, 1.36), (1.83, 0.26), (spring - 0.35, 0.75)]:
+                self.add_box(world(x, y), (thickness * 1.25, h, thickness * 1.25), mat_accent, yaw)
+            self.add_box(
+                world(x - sign * thickness * 0.48, spring / 2),
+                (thickness * 0.16, spring - 1, thickness * 0.38),
+                mat_accent,
+                yaw,
+            )
+
+        def section(i, offset, depth):
+            a = math.pi * i / segments
+            return world(
+                (radius + offset) * math.cos(a),
+                spring + (rise + offset) * math.sin(a),
+                depth,
+            )
+
+        # Adjacent faces share the same end points, including on the inside
+        # of a turn where a low chase camera sees the back of the arch.
+        t = thickness / 2
+        for i in range(segments):
+            outer = self.prim(mat_accent if segments > 3 and i == segments // 2 else mat_main)
+            inner = self.prim(mat_accent)
+            for face in (-1, 1):
+                for lo, hi, mat in [(-t, -0.64 * t, inner), (-0.64 * t, t, outer)]:
+                    vertices = [
+                        section(i, hi, face * t),
+                        section(i + 1, hi, face * t),
+                        section(i + 1, lo, face * t),
+                        section(i, lo, face * t),
+                    ]
+                    mat.add_quad_flat(*(vertices if face > 0 else vertices[::-1]))
+            outer.add_quad_flat(
+                section(i, t, -t),
+                section(i + 1, t, -t),
+                section(i + 1, t, t),
+                section(i, t, t),
+            )
+            inner.add_quad_flat(
+                section(i, -t, t),
+                section(i + 1, -t, t),
+                section(i + 1, -t, -t),
+                section(i, -t, -t),
+            )
 
     def add_track_ribbon(
         self,
@@ -965,6 +983,75 @@ def nearest_spline_tangent(pos: Vec3, spline: list[Vec3]) -> Vec3:
     return v_norm((next_p[0] - prev_p[0], 0.0, next_p[2] - prev_p[2]), (0.0, 0.0, -1.0))
 
 
+def add_circuit(gltf, track):
+    cfg = json.loads((ASSETS_DIR / "data/circuit.json").read_text())
+    route, _ = circuit_route(track, cfg)
+    deck = MeshBuilder()
+    deck.add_track_ribbon(
+        route,
+        2 * cfg["half_width"],
+        0.2,
+        cfg["curb_width"],
+        cfg["curb_mesh_height"],
+        "Track",
+        "TrackCurb",
+    )
+    gltf.add_mesh_node("Collider_Track_Main", deck)
+    return route, cfg["half_width"] + cfg["curb_width"]
+
+
+def add_gateway(gltf, route, curb, name, anchor, height, thickness, main, accent, segments):
+    """Set both feet just outside the actual curbs, normal to the bend."""
+    p = min(route, key=lambda v: (v[0] - anchor[0]) ** 2 + (v[2] - anchor[2]) ** 2)
+    tangent = nearest_spline_tangent(p, route)
+    yaw = math.atan2(-tangent[0], -tangent[2])
+    arch = MeshBuilder()
+    span = 2 * (curb + 0.50 * thickness)
+    arch.add_arch((p[0], 0, p[2]), yaw, span, height, thickness, main, accent, segments)
+    gltf.add_mesh_node(name, arch)
+
+
+def deck_chevrons(mesh, width, length, heading, low, high, material):
+    """Three broad forward arrows, following the incline of a pad or jump."""
+
+    def point(side, depth):
+        pos = (side * width, low + (high - low) * depth, length * (0.5 - depth))
+        return rot_y(pos, heading)
+
+    for i in range(3):
+        d = 0.08 + 0.265 * i
+        for side in (-0.35, 0):
+            a = d if side < 0 else d + 0.13
+            b = d + 0.13 if side < 0 else d
+            mesh.prim(material).add_quad_flat(
+                point(side, a),
+                point(side + 0.35, b),
+                point(side + 0.35, b + 0.105),
+                point(side, a + 0.105),
+            )
+
+
+def circuit_pad(gltf, mesh, pad, track):
+    """Direction is the tangent in race order, including clockwise courses."""
+    sx, sy, sz = pad["size"]
+    x, _, z = pad["position"]
+    px, _, pz = track["spawn"]
+    yaw = math.radians(track["spawn_yaw_deg"])
+    winding = math.copysign(1, pz * math.sin(yaw) - px * math.cos(yaw))
+    if abs(x) >= abs(z):
+        heading = math.pi if winding * x > 0 else 0
+        w, length = sx, sz
+    else:
+        heading = math.copysign(math.pi / 2, winding * z)
+        w, length = sz, sx
+    gltf.add_material("PadGlass", (0.06, 0.24, 0.60), metallic=0.15, roughness=0.29)
+    gltf.add_material("PadArrow", (0.60, 1, 1), emissive=(0.22, 0.94, 1.0))
+    mesh.add_box((0, 0, 0), (sx, sy, sz), "BoostPadFrame")
+    mesh.add_box((0, sy * 0.42, 0), (w * 0.94, sy * 0.4, length * 0.96), "BoostPadGlow", heading)
+    mesh.add_box((0, sy * 0.60, 0), (w * 0.81, sy * 0.36, length * 0.9), "PadGlass", heading)
+    deck_chevrons(mesh, w, length, heading, sy * 0.92, sy * 0.92, "PadArrow")
+
+
 def add_common_gameplay_nodes(
     gltf: GltfBuilder,
     track: dict[str, Any],
@@ -984,7 +1071,10 @@ def add_common_gameplay_nodes(
     # BoostPad_* nodes
     for idx, pad in enumerate(track.get("boost_pads", []), start=1):
         mb = MeshBuilder()
-        mb.add_boost_pad(tuple(pad["size"]), "BoostPadGlow", "BoostPadFrame")
+        if track["mode"] == "air_ride":
+            circuit_pad(gltf, mb, pad, track)
+        else:
+            mb.add_boost_pad(tuple(pad["size"]), "BoostPadGlow", "BoostPadFrame")
         gltf.add_mesh_node(
             f"BoostPad_{idx:02d}",
             mb,
@@ -994,19 +1084,34 @@ def add_common_gameplay_nodes(
 
     # Ramp_* nodes
     for idx, ramp in enumerate(track.get("ramps", []), start=1):
-        if ramp_dirs is not None and idx - 1 < len(ramp_dirs):
-            sdir = ramp_dirs[idx - 1]
-        elif spline is not None:
-            tang = nearest_spline_tangent(tuple(ramp["position"]), spline)
-            sdir = infer_ramp_slope_dir(ramp, tang)
-        else:
-            sdir = infer_ramp_slope_dir(ramp)
         mb = MeshBuilder()
-        mb.add_wedge_ramp(tuple(ramp["size"]), "RampBody", "RampTrim", slope_dir=sdir)
+        rotation = None
+        if track["mode"] == "air_ride" and "takeoff" in ramp:
+            x, z = ramp["takeoff"]["forward"]
+            # Rotate the finished wedge and arrows together around the takeoff center.
+            gltf.add_material("JumpArrow", (1, 0.92, 0.34), emissive=(1, 0.59, 0.06))
+            sx, sy, sz = ramp["size"]
+            w = sz if abs(x) > abs(z) else sx
+            length = 2 * ramp["takeoff"]["lip"]
+            mb.add_wedge_ramp((w, sy, length), "RampBody", "RampTrim")
+            low = -sy / 2 + min(0.28, sy * 0.14)
+            deck_chevrons(mb, w, length, 0.0, low + 0.04, sy / 2 + 0.04, "JumpArrow")
+            half = math.atan2(-x, -z) * 0.5
+            rotation = (0, math.sin(half), 0, math.cos(half))
+        else:
+            if ramp_dirs is not None and idx - 1 < len(ramp_dirs):
+                sdir = ramp_dirs[idx - 1]
+            elif spline is not None:
+                tang = nearest_spline_tangent(tuple(ramp["position"]), spline)
+                sdir = infer_ramp_slope_dir(ramp, tang)
+            else:
+                sdir = infer_ramp_slope_dir(ramp)
+            mb.add_wedge_ramp(tuple(ramp["size"]), "RampBody", "RampTrim", slope_dir=sdir)
         gltf.add_mesh_node(
             f"Ramp_{idx:02d}",
             mb,
             translation=tuple(ramp["position"]),
+            rotation=rotation,
             extras={"launch_velocity": ramp["launch_velocity"], "size": ramp["size"]},
         )
 
@@ -1014,7 +1119,20 @@ def add_common_gameplay_nodes(
     for idx, rail in enumerate(track.get("rails", []), start=1):
         pts = [tuple(p) for p in rail["points"]]
         mb = MeshBuilder()
-        mb.add_tube_spline(pts, radius=0.38, radial_segs=10, mat_rail="RailGlow", mat_pillar="RailPillar")
+        # Magnetic rails float above the racing line. A solid stanchion here
+        # would run straight through the pads, ramps and riders beneath it.
+        circuit = track["mode"] == "air_ride"
+        mb.add_tube_spline(
+            pts,
+            radius=0.31 if circuit else 0.38,
+            radial_segs=10,
+            mat_rail="RailGlow",
+            mat_pillar=None if circuit else "RailPillar",
+        )
+        if circuit:
+            for x, y, z in (pts[0], pts[-1]):
+                mb.add_cylinder((x, y - 0.49, z), 0.0, 0.51, 0.49, 6, "RampTrim", cap_top=False)
+                mb.add_cylinder((x, y, z), 0.51, 0.0, 0.35, 6, "RailGlow", cap_bottom=False)
         gltf.add_mesh_node(
             f"Rail_{idx:02d}_{rail['id']}",
             mb,
@@ -1050,6 +1168,16 @@ def add_ground_slab(gltf: GltfBuilder, radius: float, mat_ground: str, thickness
 # ---------------------------------------------------------------------------
 
 
+SKY_MEADOW_HILLS = [
+    ((-16.0, 0.0, -16.0), 16.0, 8.5),
+    ((18.0, 0.0, 18.0), 14.0, 7.2),
+    ((82.0, 0.0, -40.0), 26.0, 15.0),
+    ((-84.0, 0.0, -34.0), 28.0, 17.0),
+    ((-78.0, 0.0, 64.0), 25.0, 14.0),
+    ((76.0, 0.0, 66.0), 24.0, 13.5),
+]
+
+
 def build_sky_meadow(track: dict[str, Any]) -> GltfBuilder:
     g = GltfBuilder(track["id"])
     g.add_material("Ground", track["ground_color"], roughness=0.92)
@@ -1070,25 +1198,7 @@ def build_sky_meadow(track: dict[str, Any]) -> GltfBuilder:
 
     add_ground_slab(g, radius=145.0, mat_ground="Ground")
 
-    # Closed oval/lobed meadow circuit
-    ctrl: list[Vec3] = [
-        (48.0, 0.0, 20.0),
-        (48.0, 0.0, -24.0),
-        (28.0, 0.0, -56.0),
-        (-4.0, 0.0, -62.0),
-        (-38.0, 0.0, -50.0),
-        (-48.0, 0.0, -18.0),
-        (-48.0, 0.0, 22.0),
-        (-32.0, 0.0, 54.0),
-        (4.0, 0.0, 62.0),
-        (38.0, 0.0, 48.0),
-    ]
-    spline = sample_closed_spline(ctrl, subdivs=8)
-    track_mb = MeshBuilder()
-    track_mb.add_track_ribbon(spline, width=16.0, thickness=0.14, curb_width=1.2, curb_height=0.28, mat_road="Track", mat_curb="TrackCurb")
-    # Start/finish banner bar on track surface
-    track_mb.add_box((48.0, 0.16, 14.0), (15.6, 0.08, 2.2), "Gold")
-    g.add_mesh_node("Collider_Track_Main", track_mb)
+    spline, curb = add_circuit(g, track)
 
     # Central Sunspire Bell Tower + floating gold halo
     spire_mb = MeshBuilder()
@@ -1098,27 +1208,27 @@ def build_sky_meadow(track: dict[str, Any]) -> GltfBuilder:
     spire_mb.add_torus((0.0, 24.5, 0.0), 6.8, 0.65, 24, 10, "Gold")
     g.add_mesh_node("Collider_Landmark_Sunspire", spire_mb)
 
-    # 3 Carved Stone Triumphal Arches spanning the circuit
-    arch_specs = [
-        ("Collider_Landmark_Arch_Start", (48.0, 0.0, 14.0), 0.0),
-        ("Collider_Landmark_Arch_North", (-4.0, 0.0, -62.0), math.pi * 0.5),
-        ("Collider_Landmark_Arch_South", (16.0, 0.0, 60.0), math.pi * 0.46),
-    ]
-    for name, pos, yaw in arch_specs:
-        amb = MeshBuilder()
-        amb.add_arch(pos, yaw, span=20.0, height=13.5, thickness=2.2, mat_main="Stone", mat_accent="Gold")
-        g.add_mesh_node(name, amb)
+    # The south arch spans the camera path after a boosted rail jump.
+    for suffix, pos, height in [
+        ("Start", (48, 0, 14), 16),
+        ("North", (-4, 0, -62), 17),
+        ("South", (16, 0, 60), 22),
+    ]:
+        add_gateway(
+            g,
+            spline,
+            curb,
+            f"Collider_Landmark_Arch_{suffix}",
+            pos,
+            height,
+            2.2,
+            "Stone",
+            "Gold",
+            15,
+        )
 
     # Rolling emerald meadow hills + cypress groves framing the circuit
-    hills = [
-        ((-16.0, 0.0, -16.0), 16.0, 8.5),
-        ((18.0, 0.0, 18.0), 14.0, 7.2),
-        ((82.0, 0.0, -40.0), 26.0, 15.0),
-        ((-84.0, 0.0, -34.0), 28.0, 17.0),
-        ((-78.0, 0.0, 64.0), 25.0, 14.0),
-        ((76.0, 0.0, 66.0), 24.0, 13.5),
-    ]
-    for idx, (pos, rad, h) in enumerate(hills, start=1):
+    for idx, (pos, rad, h) in enumerate(SKY_MEADOW_HILLS, start=1):
         hmb = MeshBuilder()
         hmb.add_dome(pos, rad, h, stacks=5, slices=14, mat="HillGreen")
         # Pair of stylized pine trees on each outer hill
@@ -1156,24 +1266,7 @@ def build_ember_caldera(track: dict[str, Any]) -> GltfBuilder:
 
     add_ground_slab(g, radius=160.0, mat_ground="Ground")
 
-    # Glowing volcanic caldera rim track (clockwise)
-    ctrl: list[Vec3] = [
-        (0.0, 0.0, 68.0),
-        (-42.0, 0.0, 62.0),
-        (-68.0, 0.0, 34.0),
-        (-70.0, 0.0, -14.0),
-        (-52.0, 0.0, -52.0),
-        (-14.0, 0.0, -66.0),
-        (28.0, 0.0, -64.0),
-        (60.0, 0.0, -40.0),
-        (70.0, 0.0, 4.0),
-        (56.0, 0.0, 48.0),
-    ]
-    spline = sample_closed_spline(ctrl, subdivs=8)
-    track_mb = MeshBuilder()
-    track_mb.add_track_ribbon(spline, width=15.5, thickness=0.18, curb_width=1.3, curb_height=0.36, mat_road="Track", mat_curb="TrackCurb")
-    track_mb.add_box((-4.0, 0.20, 68.0), (2.4, 0.08, 15.2), "Lava")
-    g.add_mesh_node("Collider_Track_Main", track_mb)
+    spline, curb = add_circuit(g, track)
 
     # Central molten lava lake + jagged volcanic caldera core
     volcano_mb = MeshBuilder()
@@ -1184,15 +1277,19 @@ def build_ember_caldera(track: dict[str, Any]) -> GltfBuilder:
     volcano_mb.add_torus((0.0, 27.5, 0.0), 12.5, 0.75, 24, 8, "Lava", tilt_x=0.18)
     g.add_mesh_node("Collider_Landmark_VolcanoCore", volcano_mb)
 
-    # Forged Obsidian Gate Arches
-    gate_specs = [
-        ("Collider_Landmark_ForgeArch_South", (0.0, 0.0, 68.0), math.pi * 0.5),
-        ("Collider_Landmark_ForgeArch_West", (-70.0, 0.0, -14.0), 0.0),
-    ]
-    for name, pos, yaw in gate_specs:
-        amb = MeshBuilder()
-        amb.add_arch(pos, yaw, span=20.0, height=14.0, thickness=2.4, mat_main="Obsidian", mat_accent="Lava")
-        g.add_mesh_node(name, amb)
+    for suffix, pos in [("South", (0, 0, 68)), ("West", (-70, 0, -14))]:
+        add_gateway(
+            g,
+            spline,
+            curb,
+            f"Collider_Landmark_ForgeArch_{suffix}",
+            pos,
+            21,
+            2.4,
+            "Obsidian",
+            "Lava",
+            7,
+        )
 
     # Hexagonal Basalt Canyon Pillars ringing the outer volcanic crater
     pillars = [
@@ -1239,24 +1336,7 @@ def build_glacier_drift(track: dict[str, Any]) -> GltfBuilder:
 
     add_ground_slab(g, radius=160.0, mat_ground="Ground")
 
-    # Sweeping alpine drift circuit (counter-clockwise)
-    ctrl: list[Vec3] = [
-        (-54.0, 0.0, -22.0),
-        (-56.0, 0.0, 26.0),
-        (-42.0, 0.0, 62.0),
-        (-4.0, 0.0, 70.0),
-        (38.0, 0.0, 54.0),
-        (62.0, 0.0, 16.0),
-        (62.0, 0.0, -26.0),
-        (38.0, 0.0, -64.0),
-        (-2.0, 0.0, -68.0),
-        (-38.0, 0.0, -54.0),
-    ]
-    spline = sample_closed_spline(ctrl, subdivs=8)
-    track_mb = MeshBuilder()
-    track_mb.add_track_ribbon(spline, width=16.5, thickness=0.16, curb_width=1.4, curb_height=0.32, mat_road="Track", mat_curb="TrackCurb")
-    track_mb.add_box((-54.0, 0.18, -14.0), (16.0, 0.08, 2.2), "CrystalGlow")
-    g.add_mesh_node("Collider_Track_Main", track_mb)
+    spline, curb = add_circuit(g, track)
 
     # Central Faceted Ice Spire + Aurora Halo
     spire_mb = MeshBuilder()
@@ -1267,12 +1347,19 @@ def build_glacier_drift(track: dict[str, Any]) -> GltfBuilder:
     spire_mb.add_torus((0.0, 26.0, 0.0), 10.0, 0.55, 24, 8, "CrystalGlow", tilt_z=0.22)
     g.add_mesh_node("Collider_Landmark_IceSpire", spire_mb)
 
-    # Crystal Tunnel Arches along the East straightaway
-    tunnel_z = [24.0, 10.0, -4.0, -18.0, -32.0]
-    for idx, tz in enumerate(tunnel_z, start=1):
-        amb = MeshBuilder()
-        amb.add_arch((62.0, 0.0, tz), 0.0, span=21.0, height=13.5, thickness=2.0, mat_main="GlacierIce", mat_accent="CrystalGlow")
-        g.add_mesh_node(f"Collider_Landmark_CrystalArch_{idx:02d}", amb)
+    for idx, tz in enumerate([24, 10, -4, -18, -32], start=1):
+        add_gateway(
+            g,
+            spline,
+            curb,
+            f"Collider_Landmark_CrystalArch_{idx:02d}",
+            (62, 0, tz),
+            21,
+            2.0,
+            "GlacierIce",
+            "CrystalGlow",
+            9,
+        )
 
     # Alpine Glacier Mountain Peaks around perimeter
     peaks = [
@@ -1317,24 +1404,7 @@ def build_nebula_rails(track: dict[str, Any]) -> GltfBuilder:
 
     add_ground_slab(g, radius=165.0, mat_ground="Ground")
 
-    # Starlight orbital skyway linking 4 cardinal decks (counter-clockwise)
-    ctrl: list[Vec3] = [
-        (0.0, 0.0, 64.0),
-        (44.0, 0.0, 54.0),
-        (66.0, 0.0, 20.0),
-        (66.0, 0.0, -20.0),
-        (44.0, 0.0, -54.0),
-        (0.0, 0.0, -66.0),
-        (-44.0, 0.0, -54.0),
-        (-66.0, 0.0, -20.0),
-        (-66.0, 0.0, 20.0),
-        (-44.0, 0.0, 54.0),
-    ]
-    spline = sample_closed_spline(ctrl, subdivs=8)
-    track_mb = MeshBuilder()
-    track_mb.add_track_ribbon(spline, width=16.0, thickness=0.20, curb_width=1.1, curb_height=0.30, mat_road="Track", mat_curb="TrackCurb")
-    track_mb.add_box((6.0, 0.22, 64.0), (2.2, 0.08, 15.4), "StarGold")
-    g.add_mesh_node("Collider_Track_Main", track_mb)
+    spline, curb = add_circuit(g, track)
 
     # Central Floating Cosmic Astrolabe Core
     core_mb = MeshBuilder()
@@ -1362,15 +1432,20 @@ def build_nebula_rails(track: dict[str, Any]) -> GltfBuilder:
         dmb.add_torus((bx, 18.0, bz), 3.8, 0.42, 16, 6, "NeonCyan")
         g.add_mesh_node(name, dmb)
 
-    # 6 Hexagonal Neon Boost Gates straddling each BoostPad
     for idx, pad in enumerate(track.get("boost_pads", []), start=1):
-        px, _, pz = pad["position"]
-        tang = nearest_spline_tangent((px, 0.0, pz), spline)
-        yaw = math.atan2(-tang[0], -tang[2])
-        gmb = MeshBuilder()
         glow = "NeonCyan" if idx % 2 == 1 else "NeonMagenta"
-        gmb.add_hex_gate((px, 0.0, pz), yaw, width=18.5, height=11.5, mat_frame="DeckMetal", mat_glow=glow)
-        g.add_mesh_node(f"Collider_Landmark_BoostGate_{idx:02d}", gmb)
+        add_gateway(
+            g,
+            spline,
+            curb,
+            f"Collider_Landmark_BoostGate_{idx:02d}",
+            pad["position"],
+            22,
+            1.7,
+            "DeckMetal",
+            glow,
+            3,
+        )
 
     add_common_gameplay_nodes(g, track, spline)
     return g

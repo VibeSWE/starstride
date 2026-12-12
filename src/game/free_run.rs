@@ -26,9 +26,7 @@ use crate::mechanics::{
     juice::{AudioCue, AudioCueQueue},
 };
 use crate::physics::HoverKinematics;
-use crate::world_interact::mega_terrain::{
-    MegaBiome, MegaTerrainField, SKY_CITADEL_DECK_Y, mega_terrain_height,
-};
+use crate::world_interact::mega_terrain::{MegaBiome, MegaTerrainField, SKY_CITADEL_DECK_Y};
 
 /// Number of explorable biomes (every [`MegaBiome`] except the open ocean).
 pub const FREE_RUN_BIOME_COUNT: usize = 9;
@@ -90,15 +88,13 @@ pub struct BiomeWarpHub {
 impl BiomeWarpHub {
     /// World-space arrival point (`HUB_HOVER_CLEARANCE` above the surface).
     pub fn spawn_position(&self) -> Vec3 {
-        let surface = if self.is_sky_deck {
+        let y = if self.is_sky_deck || matches!(self.biome, MegaBiome::Volcano | MegaBiome::Glacier)
+        {
             SKY_CITADEL_DECK_Y
         } else {
-            // Same surface the hover physics samples (terraces, plazas, Cavern floor).
-            let raw = mega_terrain_height(self.x, self.z);
-            MegaTerrainField
-                .sample(Vec3::new(self.x, raw + HUB_HOVER_CLEARANCE, self.z))
-                .height
+            0.
         };
+        let surface = MegaTerrainField.height_at(Vec3::new(self.x, y, self.z));
         Vec3::new(self.x, surface + HUB_HOVER_CLEARANCE, self.z)
     }
 
@@ -128,35 +124,35 @@ pub const BIOME_WARP_HUBS: [BiomeWarpHub; FREE_RUN_BIOME_COUNT] = [
         biome: MegaBiome::Forest,
     },
     BiomeWarpHub {
-        x: 405.0,
-        z: -320.0,
-        yaw_deg: -45.0,
+        x: 393.11,
+        z: -331.24,
+        yaw_deg: 121.53,
         name: "Magma Volcano Rim",
         tagline: "Thermal vents & caldera rails",
         is_sky_deck: false,
         biome: MegaBiome::Volcano,
     },
     BiomeWarpHub {
-        x: -405.0,
-        z: 320.0,
-        yaw_deg: 135.0,
+        x: -415.0,
+        z: 305.0,
+        yaw_deg: -65.0,
         name: "Redrock Canyon",
         tagline: "Mesa spirals & trestle coasters",
         is_sky_deck: false,
         biome: MegaBiome::Western,
     },
     BiomeWarpHub {
-        x: 405.0,
-        z: 330.0,
-        yaw_deg: -135.0,
+        x: 390.0,
+        z: 340.0,
+        yaw_deg: -128.0,
         name: "Grand Harbor Marina",
         tagline: "Boardwalk piers & suspension cables",
         is_sky_deck: false,
         biome: MegaBiome::Harbor,
     },
     BiomeWarpHub {
-        x: 0.0,
-        z: -515.0,
+        x: 10.0,
+        z: -561.0,
         yaw_deg: 180.0,
         name: "Frostpeak Ski-Jump",
         tagline: "Glacier crest & chairlift rails",
@@ -164,7 +160,8 @@ pub const BIOME_WARP_HUBS: [BiomeWarpHub; FREE_RUN_BIOME_COUNT] = [
         biome: MegaBiome::Glacier,
     },
     BiomeWarpHub {
-        x: 0.0,
+        // West of the Downtown Cannon barrel and clear of its launch trigger.
+        x: -16.0,
         z: 495.0,
         yaw_deg: 0.0,
         name: "Windmill Meadows",
@@ -482,14 +479,11 @@ pub fn warp_banner_text(
     (title, format!("{}  |  {progress}", ascii_ui(hub.tagline)))
 }
 
-/// `("MACHINE: <NAME>", "<ARCHETYPE> - [TAB] NEXT")`.
+/// Ride name and archetype, independent of input device.
 pub fn machine_banner_text(name: &str, archetype: &str) -> (String, String) {
     (
         format!("MACHINE: {}", ascii_ui(name).to_uppercase()),
-        format!(
-            "{} - [TAB] NEXT",
-            ascii_ui(&humanize_id(archetype)).to_uppercase()
-        ),
+        ascii_ui(&humanize_id(archetype)).to_uppercase(),
     )
 }
 
@@ -510,6 +504,10 @@ pub fn free_run_badge_text(discovered: usize) -> String {
 /// Returns the new machine index.
 pub fn swap_to_next_machine(data: &mut GameData, state: &mut FreeRunState) -> usize {
     data.cycle_machine();
+    record_swap(data, state)
+}
+
+pub(super) fn record_swap(data: &GameData, state: &mut FreeRunState) -> usize {
     let index = data.active_machine_index;
     state.mark_machine(index);
     let machine = data.active_machine();
@@ -668,7 +666,9 @@ mod tests {
         assert_eq!(names.len(), FREE_RUN_BIOME_COUNT);
         assert_eq!(BIOME_WARP_HUBS[8].biome, MegaBiome::SkyCitadel);
         assert!(BIOME_WARP_HUBS[8].is_sky_deck);
-        assert!((BIOME_WARP_HUBS[8].spawn_position().y - 167.5).abs() < 1e-4);
+        assert!(
+            (BIOME_WARP_HUBS[8].spawn_position().y - (168.36 + HUB_HOVER_CLEARANCE)).abs() < 1e-4
+        );
     }
 
     /// Every hub lands in its own biome, above water, hovering just over the
@@ -717,7 +717,7 @@ mod tests {
         let s = MegaTerrainField.sample(pos);
         assert_eq!(s.biome, MegaBiome::Cavern);
         assert!(pos.y > 5.0 && pos.y < 38.84, "Cavern warp at y = {}", pos.y);
-        assert!((s.height - mega_terrain_height(pos.x, pos.z)).abs() < 1e-4);
+        assert!((s.height - 8.80).abs() < 0.01);
 
         // Faces North toward the Turbo Bunker garage.
         let forward = Quat::from_rotation_y(hub.yaw_rad()) * Vec3::NEG_Z;
@@ -841,7 +841,8 @@ mod tests {
         assert_eq!(seen.len(), count);
         assert_eq!(s.machines_tested_count() as usize, count.min(8));
         assert!(s.biome_banner_title.starts_with("MACHINE: "));
-        assert!(s.biome_banner_detail.ends_with(" - [TAB] NEXT"));
+        assert!(!s.biome_banner_detail.is_empty());
+        assert!(!s.biome_banner_detail.contains("TAB"));
     }
 
     #[test]

@@ -2,6 +2,8 @@
 """Audit a completed Starstride Trunk build using only the standard library."""
 
 import argparse
+import base64
+import hashlib
 import json
 import os
 import re
@@ -11,7 +13,7 @@ from pathlib import Path
 from urllib.parse import unquote, urljoin, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
-ASSETS = ("models/**/*.glb", "audio/*.ogg", "ui/*.png", "data/*.json")
+ASSETS = ("models/**/*.glb", "audio/*.ogg", "ui/**/*.png", "data/*.json", "fonts/*.ttf", "fonts/OFL.txt")
 PRIVATE = re.compile(r"(?:/(?:home|Users)/[^/\s]+|[A-Z]:/+Users/+|file://|\b[\w.-]+\.ts\.net\b)", re.I)
 LITERAL = re.compile(r"""(["'`])([^"'\s`]+?\.(?:m?js|wasm)(?:[?#][^"'\s`]*)?)\1""", re.I)
 
@@ -21,6 +23,8 @@ class Index(HTMLParser):
         super().__init__()
         self.canvas = False
         self.script = False
+        self.engine_data = False
+        self.manifest = None
         self.base = None
         self.refs = set()
 
@@ -32,9 +36,10 @@ class Index(HTMLParser):
             self.base = attrs.get("href")
         if tag == "script":
             self.script = True
+            self.engine_data = attrs.get("id") == "engines"
             if "src" in attrs:
                 self.refs.add(attrs["src"])
-        if tag == "link" and "modulepreload" in attrs.get("rel", "").lower().split():
+        if tag == "link" and {"modulepreload", "preload", "stylesheet"}.intersection(attrs.get("rel", "").lower().split()):
             self.refs.add(attrs.get("href", ""))
         for value in attrs.values():
             if re.search(r"\.wasm(?:[?#]|$)", value, re.I):
@@ -43,8 +48,11 @@ class Index(HTMLParser):
     def handle_endtag(self, tag):
         if tag == "script":
             self.script = False
+            self.engine_data = False
 
     def handle_data(self, data):
+        if self.engine_data:
+            self.manifest = json.loads(data)
         if self.script:
             self.refs.update(match[2] for match in LITERAL.finditer(data))
 
@@ -52,6 +60,28 @@ class Index(HTMLParser):
 def require_file(path, dist):
     if not path.resolve().is_relative_to(dist) or not path.is_file():
         raise ValueError("Missing or out-of-bundle file")
+
+
+def audit_engines(dist, manifest, errors):
+    if not isinstance(manifest, dict) or set(manifest) != {"touch", "desktop"}:
+        raise ValueError("Expected a touch and desktop engine")
+    for name, engine in manifest.items():
+        for kind in ("wasm", "js"):
+            ref = engine.get(kind) if isinstance(engine, dict) else None
+            if not isinstance(ref, str) or not re.fullmatch(r"\./[a-z0-9_-]+\." + kind, ref):
+                raise ValueError(f"Invalid {name} {kind} path")
+            path = dist / ref
+            require_file(path, dist)
+            data = path.read_bytes()
+            digest = hashlib.sha384(data)
+            integrity = "sha384-" + base64.b64encode(digest.digest()).decode("ascii")
+            if engine.get(kind + "Integrity") != integrity:
+                errors.append(f"Integrity mismatch for {name} {kind}")
+            if kind == "wasm":
+                if path.name != f"starstride-{name}-{digest.hexdigest()[:16]}_bg.wasm":
+                    errors.append(f"Wrong cache fingerprint for {name} WASM")
+                if re.search(rb"/(?:home|Users)/[^/\s]+/|[A-Z]:/Users/[^/\s]+/", data.replace(b"\\", b"/")):
+                    errors.append(f"Private build path in {name} WASM")
 
 
 def audit(dist, errors, modules):
@@ -64,6 +94,8 @@ def audit(dist, errors, modules):
     html = index_path.read_text(encoding="utf-8")
     index.feed(html)
     index.close()
+    if index.manifest is not None or len(list(dist.glob("*.wasm"))) > 1:
+        audit_engines(dist, index.manifest, errors)
     if not index.canvas:
         errors.append("Missing canvas#starstride-canvas")
 
@@ -88,7 +120,17 @@ def audit(dist, errors, modules):
             if (Path(directory) / name).is_symlink():
                 errors.append("Unexpected symbolic link in bundle")
 
-    for path in [index_path, *sorted(dist.glob("*.js"))]:
+    # Trunk copies these modules without fingerprinting. A stale file can
+    # otherwise make wasm-bindgen fail on import even on a desktop browser.
+    for source in sorted((ROOT / "web").glob("*")):
+        if not source.is_file():
+            continue
+        relative = source.relative_to(ROOT)
+        copy = dist / relative
+        if not copy.resolve().is_relative_to(dist) or not copy.is_file() or copy.read_bytes() != source.read_bytes():
+            errors.append(f"Missing or stale web file: {relative}")
+
+    for path in [index_path, *sorted(dist.rglob("*.js"))]:
         require_file(path, dist)
         content = html if path == index_path else path.read_text(encoding="utf-8")
         if PRIVATE.search(unquote(content).replace("\\", "/")):

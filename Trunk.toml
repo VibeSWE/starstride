@@ -4,7 +4,7 @@ dist = "dist"
 public_url = "/"
 
 [watch]
-watch = ["src", "assets", "index.html", "Cargo.toml"]
+watch = ["src", "assets", "web", "index.html", "Cargo.toml"]
 ignore = ["target", "dist"]
 
 [serve]

@@ -5,7 +5,7 @@ WORKDIR /bundle
 COPY dist/ ./
 RUN find . -type f \( -name '*.wasm' -o -name '*.js' -o -name '*.mjs' \
         -o -name '*.html' -o -name '*.json' -o -name '*.glb' \
-        -o -name '*.css' -o -name '*.svg' \) \
+        -o -name '*.css' -o -name '*.svg' -o -name '*.ttf' \) \
     -exec sh -ec 'for file do brotli -f -k -q 11 "$file"; gzip -f -k -9 -n "$file"; done' sh {} +
 
 FROM alpine:3.21

@@ -15,6 +15,7 @@
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 
+use super::app_state::AppState;
 use super::model;
 use super::racer::PlayerRacer;
 use super::schedule::StarstrideSet;
@@ -108,7 +109,13 @@ impl Plugin for FeelVfxPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             Update,
-            (attach_feel_vfx_children, auto_spawn_setpieces).in_set(StarstrideSet::WorldSync),
+            (
+                attach_feel_vfx_children
+                    .run_if(not(in_state(AppState::MainMenu)))
+                    .run_if(not(in_state(AppState::Garage))),
+                auto_spawn_setpieces,
+            )
+                .in_set(StarstrideSet::WorldSync),
         )
         .add_systems(
             Update,
@@ -117,11 +124,16 @@ impl Plugin for FeelVfxPlugin {
                 sync_platform_visuals,
                 sync_turntable_pads,
             )
+                .run_if(not(in_state(AppState::Paused)))
+                .run_if(not(in_state(AppState::Garage)))
                 .in_set(StarstrideSet::Feedback),
         )
         .add_systems(
             Update,
-            drive_player_feel_vfx.in_set(StarstrideSet::Animation),
+            drive_player_feel_vfx
+                .run_if(not(in_state(AppState::Paused)))
+                .run_if(not(in_state(AppState::Garage)))
+                .in_set(StarstrideSet::Animation),
         );
     }
 }
@@ -432,12 +444,14 @@ fn attach_feel_vfx_children(
 
 fn drive_player_feel_vfx(
     time: Res<Time>,
+    mut clock: Local<f32>,
     racer: Query<&PlayerFeelVfxSignals, With<PlayerRacer>>,
     mut children: Query<(&mut FeelVfxChild, &mut Transform, &mut Visibility)>,
 ) {
     let signals = racer.single().copied().unwrap_or_default();
     let dt = time.delta_secs();
-    let t = time.elapsed_secs();
+    *clock += time.delta_secs();
+    let t = *clock;
     for (mut child, mut tf, mut vis) in &mut children {
         let target = match child.slot {
             FeelSlot::DriftSparks => sanitize_unit(signals.drift_sparks_intensity),
@@ -491,6 +505,7 @@ fn claim_slot(seen: &mut Vec<bool>, index: usize) -> bool {
 fn sync_sky_ring_visuals(
     mut commands: Commands,
     time: Res<Time>,
+    mut clock: Local<f32>,
     sky_rings: Option<Res<SkyRingNetwork>>,
     racer: Query<&Transform, (With<PlayerRacer>, Without<SkyBoostRingVisual>)>,
     mut visuals: Query<(Entity, &SkyBoostRingVisual, &mut Transform, &mut Visibility)>,
@@ -498,7 +513,8 @@ fn sync_sky_ring_visuals(
 ) {
     seen.clear();
     let player = racer.single().ok().map(|tf| tf.translation);
-    let t = time.elapsed_secs();
+    *clock += time.delta_secs();
+    let t = *clock;
     let rings = sky_rings
         .as_deref()
         .map(|r| r.rings.as_slice())

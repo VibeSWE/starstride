@@ -340,6 +340,10 @@ fn quick_start_stadium(
     let Some(mut city_trial) = city_trial else {
         return;
     };
+    start_finale(&mut city_trial);
+}
+
+pub(super) fn start_finale(city_trial: &mut CityTrialMatch) {
     if city_trial.is_round_running() {
         city_trial.remaining_secs = 0.0;
         // A zero-length step with the clock at zero enters StadiumFinale.

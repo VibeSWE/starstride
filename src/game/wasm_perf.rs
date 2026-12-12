@@ -149,10 +149,15 @@ pub struct WasmPerfPlugin;
 
 impl Plugin for WasmPerfPlugin {
     fn build(&self, app: &mut App) {
+        let phone = app.world().contains_resource::<super::mobile::TouchInput>();
         app.insert_resource(TerrainSampleCache::default())
             .insert_resource(HudUpdateThrottle::default())
             .insert_resource(DirectionalLightShadowMap {
-                size: recommended_shadow_map_size(),
+                size: if phone {
+                    512
+                } else {
+                    recommended_shadow_map_size()
+                },
             });
         let initial = app
             .world()

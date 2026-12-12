@@ -5,6 +5,7 @@ use super::{
     free_run::{FreeRunState, biome_label},
     racer::PlayerRacer,
     schedule::StarstrideSet,
+    ui_style::{panel_finish, shadow},
     ui_text::ascii_ui,
     wasm_perf::ActiveEffectiveSpec,
 };
@@ -26,7 +27,7 @@ use crate::world_interact::{
 };
 
 /// Top-left compact chip backdrop (dark translucent navy, crisp on bright sky and snow).
-pub const TELEMETRY_PANEL_BG: Color = Color::srgba(0.03, 0.06, 0.14, 0.76);
+pub const TELEMETRY_PANEL_BG: Color = Color::srgba(0.035, 0.065, 0.17, 0.89);
 /// Subtle gold border for Air Ride and City Trial chips.
 pub const TELEMETRY_BORDER_GOLD: Color = Color::srgba(0.95, 0.78, 0.28, 0.55);
 /// Subtle teal border for Free Run chips.
@@ -45,13 +46,14 @@ pub const HELP_PILL_TEXT_COLOR: Color = Color::srgba(0.94, 0.96, 1.0, 0.92);
 pub const HUD_HELP_PILL_TEXT: &str = "H Controls  |  ESC Pause";
 
 /// Core gameplay controls shown inside the toggleable `H` Controls Card.
-const CORE_CONTROLS: [(&str, &str); 7] = [
+const CORE_CONTROLS: [(&str, &str); 8] = [
     ("A / D", "Steer"),
     ("SPACE", "Charge / Boost & Level"),
     ("W / S", "Glide Pitch"),
     ("E", "Quick Spin"),
     ("SHIFT", "Signature Move"),
     ("V / F3", "Mute / Perf"),
+    ("G", "Garage"),
     ("ESC", "Pause"),
 ];
 
@@ -180,6 +182,9 @@ pub struct HudPlugin;
 
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
+        if super::mobile::uses_touch(app) {
+            return;
+        }
         app.init_resource::<ControlsHelpState>()
             .add_systems(Startup, setup_hud)
             .add_systems(
@@ -300,21 +305,25 @@ fn setup_hud(mut commands: Commands, server: Res<AssetServer>) {
                 top: Val::Px(14.0),
                 left: Val::Px(14.0),
                 max_width: Val::Px(TOP_CHIP_MAX_WIDTH_PX),
-                padding: UiRect::axes(Val::Px(12.0), Val::Px(7.0)),
+                padding: UiRect::axes(px(17), px(8)),
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(2.0),
-                border: UiRect::all(Val::Px(1.0)),
+                border: UiRect::all(px(2)),
+                border_radius: BorderRadius::px(20., 9., 20., 9.),
                 ..default()
             },
+            panel_finish(),
             BackgroundColor(TELEMETRY_PANEL_BG),
             BorderColor::all(TELEMETRY_BORDER_GOLD),
         ))
         .with_children(|panel| {
             panel.spawn((
                 TelemetryPrimaryText,
+                TextLayout::no_wrap(),
                 Text::new("LAP 1/3   0:00.0"),
+                shadow(1., 2.),
                 TextFont {
-                    font_size: FontSize::Px(15.0),
+                    font_size: FontSize::Px(20.0),
                     ..default()
                 },
                 TextColor(Color::srgb(0.96, 0.98, 1.0)),
@@ -343,7 +352,8 @@ fn setup_hud(mut commands: Commands, server: Res<AssetServer>) {
                 position_type: PositionType::Absolute,
                 bottom: Val::Px(12.0),
                 right: Val::Px(14.0),
-                padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)),
+                padding: UiRect::axes(px(13), px(6)),
+                border_radius: BorderRadius::MAX,
                 border: UiRect::all(Val::Px(1.0)),
                 ..default()
             },
@@ -354,7 +364,7 @@ fn setup_hud(mut commands: Commands, server: Res<AssetServer>) {
             pill.spawn((
                 Text::new(HUD_HELP_PILL_TEXT),
                 TextFont {
-                    font_size: FontSize::Px(11.0),
+                    font_size: FontSize::Px(12.0),
                     ..default()
                 },
                 TextColor(HELP_PILL_TEXT_COLOR),
@@ -371,14 +381,16 @@ fn setup_hud(mut commands: Commands, server: Res<AssetServer>) {
             Node {
                 position_type: PositionType::Absolute,
                 right: Val::Px(14.0),
-                bottom: Val::Px(44.0),
-                width: Val::Px(248.0),
+                bottom: px(52),
+                width: px(264),
+                border_radius: BorderRadius::px(18., 8., 18., 8.),
                 padding: UiRect::axes(Val::Px(12.0), Val::Px(10.0)),
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(4.0),
                 border: UiRect::all(Val::Px(1.0)),
                 ..default()
             },
+            panel_finish(),
             BackgroundColor(Color::srgba(0.04, 0.07, 0.16, 0.90)),
             BorderColor::all(Color::srgba(0.95, 0.78, 0.28, 0.65)),
         ))
@@ -444,105 +456,89 @@ fn setup_hud(mut commands: Commands, server: Res<AssetServer>) {
             });
         });
 
-    // Bottom-left: Kirby Air Ride-inspired Speedometer, Boost Charge & Finite Glide Endurance Cluster
+    // Keep speed, charge and glide in the same peripheral glance.
     commands
         .spawn((
             GameplayHudRoot,
             Visibility::Hidden,
             Node {
                 position_type: PositionType::Absolute,
-                bottom: Val::Px(18.0),
-                left: Val::Px(18.0),
-                width: Val::Px(286.0),
-                padding: UiRect::all(Val::Px(12.0)),
+                bottom: px(18),
+                left: px(16),
+                width: px(278),
+                padding: UiRect {
+                    left: px(15),
+                    right: px(15),
+                    top: px(6),
+                    bottom: px(12),
+                },
                 flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(8.0),
-                border: UiRect::all(Val::Px(2.0)),
+                row_gap: px(7),
+                border: UiRect::all(px(2)),
+                border_radius: BorderRadius::px(24., 10., 24., 10.),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.04, 0.07, 0.16, 0.88)),
-            BorderColor::all(Color::srgba(0.95, 0.78, 0.28, 0.85)),
+            panel_finish(),
+            BackgroundColor(TELEMETRY_PANEL_BG),
+            BorderColor::all(Color::srgba(0.42, 0.86, 1.0, 0.82)),
         ))
         .with_children(|cluster| {
-            // Top row: Circular speedometer dial emblem + huge km/h digital readout + status/altitude
             cluster
                 .spawn(Node {
-                    flex_direction: FlexDirection::Row,
+                    width: percent(100),
+                    height: px(55),
                     align_items: AlignItems::Center,
-                    column_gap: Val::Px(10.0),
+                    column_gap: px(7),
                     ..default()
                 })
                 .with_children(|row| {
-                    // Dial emblem frame
                     row.spawn((
-                        Node {
-                            width: Val::Px(56.0),
-                            height: Val::Px(56.0),
+                        SpeedDigitsText,
+                        Text::new("0"),
+                        TextFont {
+                            font_size: FontSize::Px(47.),
                             ..default()
                         },
-                        ImageNode::new(server.load("ui/speedometer_dial.png")),
+                        TextColor(Color::WHITE),
+                        shadow(2., 3.),
                     ));
-
-                    // Big Kirby-style digital speed readout
+                    row.spawn((
+                        Text::new("km/h"),
+                        Node {
+                            margin: UiRect::top(px(16)),
+                            ..default()
+                        },
+                        TextFont {
+                            font_size: FontSize::Px(13.),
+                            ..default()
+                        },
+                        TextColor(Color::srgb(0.82, 0.94, 1.)),
+                    ));
                     row.spawn(Node {
+                        flex_grow: 1.,
                         flex_direction: FlexDirection::Column,
-                        flex_grow: 1.0,
+                        align_items: AlignItems::FlexEnd,
                         ..default()
                     })
-                    .with_children(|speed_col| {
-                        speed_col
-                            .spawn(Node {
-                                flex_direction: FlexDirection::Row,
-                                align_items: AlignItems::Baseline,
-                                column_gap: Val::Px(5.0),
+                    .with_children(|meta| {
+                        meta.spawn((
+                            SpeedZoneBadgeText,
+                            Text::new("READY"),
+                            TextFont {
+                                font_size: FontSize::Px(13.),
                                 ..default()
-                            })
-                            .with_children(|digits_row| {
-                                digits_row.spawn((
-                                    SpeedDigitsText,
-                                    Text::new("0"),
-                                    TextFont {
-                                        font_size: FontSize::Px(38.0),
-                                        ..default()
-                                    },
-                                    TextColor(Color::srgb(0.22, 0.87, 1.0)),
-                                ));
-                                digits_row.spawn((
-                                    Text::new("km/h"),
-                                    TextFont {
-                                        font_size: FontSize::Px(14.0),
-                                        ..default()
-                                    },
-                                    TextColor(Color::srgba(0.86, 0.91, 1.0, 0.88)),
-                                ));
-                            });
-
-                        speed_col
-                            .spawn(Node {
-                                flex_direction: FlexDirection::Row,
-                                justify_content: JustifyContent::SpaceBetween,
+                            },
+                            TextColor(Color::srgb(1., 0.85, 0.27)),
+                        ));
+                        meta.spawn((
+                            AltitudeReadoutText,
+                            Text::new("ALT 0m"),
+                            TextFont {
+                                font_size: FontSize::Px(12.),
                                 ..default()
-                            })
-                            .with_children(|sub| {
-                                sub.spawn((
-                                    SpeedZoneBadgeText,
-                                    Text::new("CRUISING"),
-                                    TextFont {
-                                        font_size: FontSize::Px(11.5),
-                                        ..default()
-                                    },
-                                    TextColor(Color::srgb(0.95, 0.88, 0.45)),
-                                ));
-                                sub.spawn((
-                                    AltitudeReadoutText,
-                                    Text::new("ALT 0m"),
-                                    TextFont {
-                                        font_size: FontSize::Px(11.5),
-                                        ..default()
-                                    },
-                                    TextColor(Color::srgba(0.76, 0.88, 1.0, 0.90)),
-                                ));
-                            });
+                            },
+                            TextColor(Color::srgb(0.76, 0.88, 1.)),
+                        ));
                     });
                 });
 
@@ -560,6 +556,7 @@ fn setup_hud(mut commands: Commands, server: Res<AssetServer>) {
                         seg_row.spawn((
                             SpeedSegment(i),
                             Node {
+                                border_radius: BorderRadius::px(5., 1., 5., 1.),
                                 flex_grow: 1.0,
                                 height: Val::Percent(100.0),
                                 ..default()
@@ -579,9 +576,9 @@ fn setup_hud(mut commands: Commands, server: Res<AssetServer>) {
                 })
                 .with_children(|charge_row| {
                     charge_row.spawn((
-                        Text::new("BOOST"),
+                        Text::new("CHARGE"),
                         TextFont {
-                            font_size: FontSize::Px(11.0),
+                            font_size: FontSize::Px(12.0),
                             ..default()
                         },
                         TextColor(Color::srgb(1.0, 0.84, 0.25)),
@@ -591,6 +588,7 @@ fn setup_hud(mut commands: Commands, server: Res<AssetServer>) {
                             Node {
                                 flex_grow: 1.0,
                                 height: Val::Px(10.0),
+                                border_radius: BorderRadius::MAX,
                                 ..default()
                             },
                             BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.14)),
@@ -599,6 +597,7 @@ fn setup_hud(mut commands: Commands, server: Res<AssetServer>) {
                             track.spawn((
                                 ChargeBarFill,
                                 Node {
+                                    border_radius: BorderRadius::MAX,
                                     width: Val::Percent(0.0),
                                     height: Val::Percent(100.0),
                                     ..default()
@@ -630,6 +629,7 @@ fn setup_hud(mut commands: Commands, server: Res<AssetServer>) {
                             Node {
                                 flex_grow: 1.0,
                                 height: Val::Px(10.0),
+                                border_radius: BorderRadius::MAX,
                                 ..default()
                             },
                             BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.14)),
@@ -638,6 +638,7 @@ fn setup_hud(mut commands: Commands, server: Res<AssetServer>) {
                             track.spawn((
                                 GlideBarFill,
                                 Node {
+                                    border_radius: BorderRadius::MAX,
                                     width: Val::Percent(100.0),
                                     height: Val::Percent(100.0),
                                     ..default()
@@ -649,7 +650,7 @@ fn setup_hud(mut commands: Commands, server: Res<AssetServer>) {
                         GlideStatusText,
                         Text::new("GROUND"),
                         TextFont {
-                            font_size: FontSize::Px(11.0),
+                            font_size: FontSize::Px(12.0),
                             ..default()
                         },
                         TextColor(Color::srgb(0.65, 0.78, 0.90)),
@@ -668,7 +669,10 @@ fn update_top_telemetry(
     mut throttle: ResMut<HudUpdateThrottle>,
     racer_query: Query<(&CollectedPatches, &RaceProgress), With<PlayerRacer>>,
     mut panel_query: Query<&mut BorderColor, With<TelemetryPanel>>,
-    mut primary_query: Query<&mut Text, (With<TelemetryPrimaryText>, Without<TelemetrySubText>)>,
+    mut primary_query: Query<
+        (&mut Text, &mut TextFont),
+        (With<TelemetryPrimaryText>, Without<TelemetrySubText>),
+    >,
     mut sub_query: Query<
         (&mut Text, &mut Node),
         (With<TelemetrySubText>, Without<TelemetryPrimaryText>),
@@ -728,7 +732,18 @@ fn update_top_telemetry(
         return;
     }
 
-    if let Ok(mut primary) = primary_query.single_mut() {
+    if let Ok((mut primary, mut font)) = primary_query.single_mut() {
+        // Let the longest biome and event names share a line with the clock.
+        // The labels are ASCII, so the byte count is also the glyph count.
+        let size = match lines.primary.len() {
+            0..=21 => 20.,
+            22..=25 => 17.,
+            26..=30 => 15.,
+            _ => 13.,
+        };
+        if font.font_size != FontSize::Px(size) {
+            font.font_size = FontSize::Px(size);
+        }
         primary.set_if_neq(Text::new(lines.primary.as_str()));
     }
     if let Ok((mut sub, mut node)) = sub_query.single_mut() {
@@ -932,8 +947,12 @@ fn update_bottom_left_speedometer(
                 view.glide_label
             } else if kin.boost_flash > 0.25 {
                 "BOOST!"
+            } else if view.charge_full {
+                "RELEASE!"
             } else if kin.charge > 0.05 {
                 "CHARGING"
+            } else if view.zone == SpeedZone::Idle {
+                "READY"
             } else {
                 "CRUISING"
             }
@@ -974,7 +993,7 @@ fn update_bottom_left_speedometer(
             node.width = target_w;
         }
         let target_c = if view.charge_full {
-            Color::srgb(1.0, 0.30, 0.16)
+            Color::srgb(0.33, 1.0, 0.90)
         } else {
             Color::srgb(1.0, 0.82, 0.20)
         };

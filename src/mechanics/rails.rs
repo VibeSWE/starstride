@@ -173,6 +173,43 @@ impl RailNetwork {
         }
     }
 
+    /// Match the six Catmull-Rom spans per control interval exported by
+    /// MeshBuilder::add_tube_spline. Do this once at map load so attachment,
+    /// motion and the spatial index all use the visible centerline.
+    pub fn from_circuit_curves(specs: &[RailSpec]) -> Self {
+        const STEPS: usize = 6;
+        let rails = specs
+            .iter()
+            .map(|spec| {
+                let pts = &spec.points;
+                if pts.len() < 3 {
+                    return GrindRail::from_spec(spec);
+                }
+                let last = pts.len() - 1;
+                let mut points = Vec::with_capacity(last * STEPS + 1);
+                for i in 0..last {
+                    let [a, b, c, d] = [i.saturating_sub(1), i, i + 1, (i + 2).min(last)]
+                        .map(|j| Vec3::from_array(pts[j]));
+                    for step in 0..STEPS {
+                        let t = step as f32 / STEPS as f32;
+                        let p = b + 0.5
+                            * t
+                            * ((c - a)
+                                + t * ((2. * a - 5. * b + 4. * c - d)
+                                    + t * (3. * (b - c) + d - a)));
+                        points.push(p.to_array());
+                    }
+                }
+                points.push(pts[last]);
+                GrindRail::from_spec(&RailSpec {
+                    id: spec.id.clone(),
+                    points,
+                })
+            })
+            .collect();
+        Self { rails }
+    }
+
     pub fn rail_length(&self, rail_index: usize) -> f32 {
         self.rails.get(rail_index).map_or(0.0, |r| r.length)
     }
@@ -410,6 +447,23 @@ mod tests {
         let mut kin = HoverKinematics::at_spawn(pos, yaw);
         kin.forward_speed = speed;
         kin
+    }
+
+    #[test]
+    fn circuit_grind_follows_the_exported_curve_between_supports() {
+        let net = RailNetwork::from_circuit_curves(&[RailSpec {
+            id: "turn".into(),
+            points: vec![[0., 2., 0.], [10., 2., 0.], [10., 2., 10.]],
+        }]);
+        let rail = &net.rails[0];
+        // Midpoint of the first exported span bows outside the straight chord.
+        let p = Vec3::new(5., 2., -0.625);
+        let (index, d, dist) = net.nearest(p).unwrap();
+        assert!(dist < 1e-5);
+        assert!(net.sample_point_and_tangent(index, d).0.distance(p) < 1e-5);
+        assert_eq!(rail.points.len(), 13);
+        assert_eq!(rail.points[6], Vec3::new(10., 2., 0.));
+        assert!(rail.length > 20.);
     }
 
     #[test]

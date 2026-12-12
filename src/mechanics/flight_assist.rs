@@ -334,8 +334,11 @@ pub fn step_flight_assist(
         assist.align_lock_triggered = false;
     }
 
-    let in_window =
-        assist.time_to_ground_secs <= PREDICT_TIME_WINDOW_SECS || agl <= PREDICT_ALTITUDE_WINDOW_M;
+    // The low end of every takeoff is also close to the floor. Wait for
+    // descent before giving the rider a landing grade or an alignment cue.
+    let in_window = kin.vertical_velocity <= 0.0
+        && (assist.time_to_ground_secs <= PREDICT_TIME_WINDOW_SECS
+            || agl <= PREDICT_ALTITUDE_WINDOW_M);
     if in_window {
         let readiness = classify_alignment(kin.pitch, kin.roll, normal);
         let quality = match readiness {
@@ -344,11 +347,7 @@ pub fn step_flight_assist(
         };
         assist.readiness = readiness;
         assist.alignment_quality = quality;
-        let descending = kin.vertical_velocity <= DESCENT_REARM_CLIMB_SPEED;
-        if readiness == PreTouchdownReadiness::PerfectAligned
-            && descending
-            && !assist.align_lock_triggered
-        {
+        if readiness == PreTouchdownReadiness::PerfectAligned && !assist.align_lock_triggered {
             assist.align_lock_triggered = true;
             outcome.just_locked_perfect_align = true;
         }

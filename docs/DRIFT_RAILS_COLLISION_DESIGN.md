@@ -28,6 +28,8 @@ Compare at equal entry speed, steering input and charge. Yaw is the machine’s 
 
 ## Solid walls and arcade deflection
 
+Sweep each machine from its previous position to its proposed position before resolving overlap. The circuit road edges use the same centerline and width as the rendered deck. A brief brush redirects the rider, while sustained contact with a curb adds drag. After movement, check all six pairings in a four-racer field and resolve the displacement against nearby walls. [Circuit geometry](../src/mechanics/circuit.rs) · [Racer contact](../src/game/bumps.rs)
+
 Measure incidence from the **wall tangent** using incoming horizontal velocity. Zero degrees runs parallel and 90° drives straight in. A scrape below 45° should turn the nose toward the travel tangent, produce a contact-side spark trail and retain over 90% of incoming speed on an isolated hit. The solver redirects 91–97% along the tangent. Its normalized angle from the normal uses a 0.45 cutoff, which extends scraping through 49.5° from the tangent. A strict 45° split would require a 0.50 cutoff. [Wall collision solver](../src/mechanics/wall_collision.rs)
 
 A steep impact at 12 units/s or faster triggers a bumper bounce. Surface bounciness controls normal recoil, scaled by inverse square root of machine weight. A heavier machine rebounds less and retains more forward speed. A slow steep bump clears the wall with a small kick. Reserve the 22 ms hitstop and impact accent for a slam. Raycast from the camera target toward the desired eye and pull the eye in front of the nearest blocker with clearance for the camera.
@@ -53,6 +55,8 @@ Test a single shallow hit for retention, a square hit with Zephyr and Anvil for 
 
 ## Grind rails
 
+The rail mesh and contact path follow the same curves. On a catch, blend the remaining offset into the moving rail position over 0.12 s. This keeps the rider moving forward while closing the gap to the rail. Adjust `rail_feel.capture_secs` in [drift_and_rails.json](../assets/data/drift_and_rails.json).
+
 Approach the rail in the air. The outer funnel begins at 7 units and pulls progressively harder toward the nearest valid polyline. Within 2.5 units the machine locks on. Near the apex or descending (vertical speed below +2 units/s), the snap radius widens to 4.25. A faster climb gets 35% of the usual pull. This makes a falling catch forgiving while preserving the rider’s choice to jump across a rail. [Rail geometry and motion](../src/mechanics/rails.rs) · [Magnetism and combo tuning](../src/mechanics/rail_feel.rs)
 
 - **Ride.** Follow the tangent in the entry direction at a minimum of 24 units/s. Automatic acceleration adds 14 units/s² before slope adjustment. Blend tangents at joints so the nose reads the rail ahead.
@@ -61,6 +65,8 @@ Approach the rail in the air. The outer funnel begins at 7 units and pulls progr
 - **Late exit.** An endpoint pops the machine automatically. Preserve charge for 0.18 s so a just-late release can still jump, then consume the grace once. The 0.45 s reattach cooldown prevents an immediate recapture. Coyote grace governs the outgoing jump and the chain timer governs the next catch.
 
 ## Flight and touchdown
+
+Race ramps support the machine up to the visible lip. Neutral pitch produces a short arc, and pulling back (`S` or Down) gives full lift. Released steering follows the upcoming bend on a circuit. Deliberate steering overrides that correction. At cruise speed each machine keeps its own airborne turn rate. Across the next 25% of speed, the rate increases as needed to keep a boosted full-steer turn within a 36 m radius. Island flight keeps full lift at neutral pitch and has no circuit steering assist.
 
 A glide spends a finite energy reserve. In a stall, ease the nose toward −0.36 rad (about 21° down) and convert descent into forward speed with bounded acceleration. The rider pays for recovery in altitude. Holding Space in the air requests a fast drop with extra downward acceleration and eases pitch toward the local slope along travel. Pitching to world level on a downhill approach would teach the wrong landing angle. [Base kinematics](../src/physics.rs) · [Finite glide](../src/mechanics/flight.rs) · [Flight assists](../src/mechanics/flight_assist.rs)
 

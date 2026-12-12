@@ -20,7 +20,15 @@ Each entry in `machines.json` defines one playable hover-machine:
 | `charge_rate` | Fraction of full charge gained per second while holding the action button |
 | `boost_impulse` | Speed added when releasing a full charge (m/s) |
 | `glide_lift` / `gravity` | Controls airborne glide duration when pulling back |
-| `weight` | Relative mass for future collisions and City Trial knockback |
+| `weight` | Relative mass for drift response, wall recoil and racer-to-racer knockback |
+
+The garage reads the six `stats_rating` values directly from each machine. Rebuild the 168 × 112 transparent thumbnails under `assets/ui/garage/` after a machine model or ID changes. The turntable and surrounding service deck share a separate model. These assets load on first entry to the garage.
+
+```bash
+blender -b --factory-startup --python-exit-code 1 -P tools/render_garage_icons.py
+python3 -B tools/generate_garage.py
+python3 -B tools/validate_all_assets.py
+```
 
 ## 2. Authoring `.glb` Models in Blender
 
@@ -34,17 +42,31 @@ Each entry in `machines.json` defines one playable hover-machine:
 
 ### Catalogs and generation
 
-The runtime loads scene 0 of each catalog model. From the repository root, regenerate the shipped assets with:
+The runtime loads scene 0 of each catalog model. To rebuild the four race circuits and skies, run these commands at the repository root. Extract the solid obstacles **after** exporting the models so the collision catalog matches the new scenery.
+
+```sh
+python3 -B tools/generate_skies.py
+blender --background --factory-startup --python-exit-code 1 --python tools/generate_air_ride_tracks.py
+python3 -B tools/extract_solid_colliders.py
+python3 -B tools/validate_all_assets.py
+python3 -B tools/playability_smoke_test.py
+```
+
+The Blender exporter imports the mesh helpers in `generate_maps.py`. Running that helper directly also writes prototype maps and can overwrite the shipped island. Keep the island assets in place when rebuilding the circuits.
+
+The other art generators can be run separately.
 
 ```sh
 python3 tools/generate_characters_and_machines.py
-python3 tools/generate_maps.py
 python3 tools/generate_items.py
 blender --background --python tools/generate_mr_flying_jelly_bean.py
 ```
 
-- `machines.json` and `characters.json` describe 8 machines and 7 riders (including Blender-authored `mr_flying_jelly_bean`). Rider multipliers apply before collected patch deltas. Switch machines with Tab and riders with C.
-- `tracks.json` supplies spawn transforms, arena bounds, trigger sizes and pickup categories for 4 Air Ride circuits and the Sunport Trial arena. M cycles all 5 maps and clears the loadout.
+- `machines.json` and `characters.json` describe 8 machines and 7 riders (including Blender-authored `mr_flying_jelly_bean`). Rider multipliers apply before collected patch deltas. Open the garage with G, cycle machines with Tab and switch riders with C.
+- `tracks.json` describes the four circuits and two island modes. For each launch ramp, `takeoff.forward` gives the XZ direction of travel and `takeoff.lip` gives the distance from its center to the launch edge. The circuit exporter and simulation use the same values.
+- `circuit.json` sets road and curb dimensions, markings and scrape behavior. Rebuild the circuit models after editing geometry or paint. Tune steering, magnetic rail capture and boosted turns in `drift_and_rails.json`.
+- `rig_mounts.json` locates each machine’s seat and exhaust in local coordinates. Check rider placement in the menu and exhaust alignment through a turn.
+- `lighting.json` sets the sky model, sun, fill light, haze and airborne particles per course. The menu and HUD use Noto Sans subsets licensed under `assets/fonts/OFL.txt`.
 - `items.json` contains 23 models across 11 stat patches, 4 breakable boxes and 8 equippable abilities. Box loot tables determine the type and number of rewards.
 
 ## 3. Audio & Textures

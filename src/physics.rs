@@ -53,6 +53,20 @@ impl HoverKinematics {
         Transform::from_translation(self.position).with_rotation(rotation)
     }
 
+    /// A steep downhill can drop by more than the usual 15 cm per tick.
+    /// Stay supported within one step of a slope, never across a cliff edge.
+    pub fn follow_slope(&mut self, floor: f32, normal: Vec3, hover_height: f32, dt: f32) {
+        if !self.grounded || self.vertical_velocity > 0.0 {
+            return;
+        }
+        let slope = (normal.dot(self.forward_xz()) / normal.y.max(0.3)).clamp(0., 1.5);
+        let descent = self.forward_speed * dt * slope;
+        let gap = self.position.y - floor - hover_height;
+        if gap > 0.0 && gap <= 0.15 + descent {
+            self.position.y = floor + hover_height;
+        }
+    }
+
     /// Advances the hover-racer state by `dt` seconds against a floor elevation `ground_y`.
     pub fn step(&mut self, input: RiderInput, spec: &MachineSpec, ground_y: f32, dt: f32) {
         self.step_with_flight(input, spec, ground_y, dt, None);
@@ -80,7 +94,7 @@ impl HoverKinematics {
         } else if self.grounded {
             spec.turn_rate
         } else {
-            spec.turn_rate * 0.65
+            crate::mechanics::flight::AirHandling::get().turn_rate(spec, self.forward_speed)
         };
         self.yaw -= steer * active_turn_rate * dt;
 
@@ -98,6 +112,7 @@ impl HoverKinematics {
                     let boost = spec.boost_impulse * (0.35 + 0.65 * self.charge);
                     self.forward_speed = (self.forward_speed + boost).min(spec.max_speed);
                     self.boost_flash = self.charge;
+                    self.charge = 0.0;
                 }
                 self.charge = (self.charge - dt * 2.4).max(0.0);
 
@@ -116,9 +131,12 @@ impl HoverKinematics {
             let target_pitch = pitch_input * 0.42;
             self.pitch += (target_pitch - self.pitch) * (dt * 5.0).min(1.0);
 
+            // A launch deck may exceed normal glide lift. Let its impulse
+            // decay under gravity instead of clipping it one tick later.
+            let lift_limit = self.vertical_velocity.clamp(28., 60.);
             if let Some((net_vertical_accel, airspeed_drag)) = finite_flight {
                 self.vertical_velocity =
-                    (self.vertical_velocity + net_vertical_accel * dt).clamp(-40.0, 28.0);
+                    (self.vertical_velocity + net_vertical_accel * dt).clamp(-40.0, lift_limit);
                 self.forward_speed =
                     (self.forward_speed - airspeed_drag * dt).clamp(0.0, spec.max_speed * 1.15);
             } else {
@@ -130,7 +148,7 @@ impl HoverKinematics {
                 let net_vertical_accel = raw_lift.min(lift_cap) - spec.gravity;
 
                 self.vertical_velocity =
-                    (self.vertical_velocity + net_vertical_accel * dt).clamp(-35.0, 28.0);
+                    (self.vertical_velocity + net_vertical_accel * dt).clamp(-35.0, lift_limit);
                 self.forward_speed = (self.forward_speed - pitch_input * 6.5 * dt)
                     .clamp(spec.cruise_speed * 0.4, spec.max_speed);
             }
@@ -148,7 +166,11 @@ impl HoverKinematics {
 
         // Ground hover constraint.
         let hover_floor = ground_y + spec.hover_height;
-        if self.position.y <= hover_floor {
+        // Follow small downhill steps while supported. Leaving the old height
+        // unchanged would accumulate a gap and repeatedly trigger short flights.
+        let supported =
+            self.grounded && self.vertical_velocity <= 0.0 && self.position.y <= hover_floor + 0.15;
+        if supported || self.position.y <= hover_floor {
             self.position.y = hover_floor;
             self.vertical_velocity = 0.0;
             self.grounded = true;
@@ -224,6 +246,22 @@ mod tests {
         );
         assert!(kin.forward_speed > speed_while_braking + spec.boost_impulse * 0.5);
         assert!(kin.boost_flash > 0.5);
+        assert_eq!(kin.charge, 0.0, "spent charge cannot be tapped again");
+    }
+
+    #[test]
+    fn follows_a_descent_but_leaves_a_ledge() {
+        let data = GameData::load_embedded();
+        let spec = data.active_machine();
+        let mut kin = HoverKinematics::at_spawn(Vec3::Y * spec.hover_height, 0.0);
+        for tick in 1..=20 {
+            let floor = -0.08 * tick as f32;
+            kin.step(default(), spec, floor, 0.01);
+            assert!(kin.grounded);
+            assert_eq!(kin.position.y, floor + spec.hover_height);
+        }
+        kin.step(default(), spec, -4.0, 0.01);
+        assert!(!kin.grounded);
     }
 
     #[test]

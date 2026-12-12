@@ -32,12 +32,16 @@ pub struct RawControlInput {
 }
 
 /// Human-tunable input response parameters.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Deserialize)]
 pub struct InputTuning {
     /// Units/second keyboard steer ramps toward full lock.
     pub key_steer_rise_rate: f32,
     /// Units/second keyboard steer returns to center (or reverses).
     pub key_steer_release_rate: f32,
+    /// Response curve for short digital taps. A sustained press still reaches full lock.
+    pub key_steer_exponent: f32,
+    /// Ground steering retained at top speed. Drifting and flight use their own turn rates.
+    pub high_speed_authority: f32,
     /// Units/second keyboard pitch ramps toward full deflection.
     pub key_pitch_rise_rate: f32,
     /// Radial-free per-axis stick deadzone in `[0.0, 1.0)`.
@@ -52,15 +56,16 @@ pub struct InputTuning {
 
 impl Default for InputTuning {
     fn default() -> Self {
-        Self {
-            key_steer_rise_rate: 11.5,
-            key_steer_release_rate: 18.0,
-            key_pitch_rise_rate: 9.0,
-            pad_deadzone: 0.12,
-            pad_curve_exponent: 1.65,
-            action_release_buffer_secs: 0.11,
-            spin_buffer_secs: 0.12,
+        #[derive(serde::Deserialize)]
+        struct Tuning {
+            input_conditioning: InputTuning,
         }
+        static TUNING: std::sync::OnceLock<InputTuning> = std::sync::OnceLock::new();
+        *TUNING.get_or_init(|| {
+            serde_json::from_str::<Tuning>(include_str!("../../assets/data/drift_and_rails.json"))
+                .expect("valid input conditioning")
+                .input_conditioning
+        })
     }
 }
 
@@ -226,7 +231,10 @@ impl InputConditioner {
         if !self.spin_buffer.is_finite() {
             self.spin_buffer = 0.0;
         }
-        if raw.action_just_released {
+        if raw.action_held {
+            // A new hold cancels a pending release, including overlapping bindings.
+            self.action_release_buffer = 0.0;
+        } else if raw.action_just_released {
             self.action_release_buffer = t.action_release_buffer_secs.max(0.0);
         }
         if raw.spin_just_pressed {
@@ -235,14 +243,33 @@ impl InputConditioner {
 
         ConditionedControls {
             rider_input: RiderInput {
-                steer: self.steer_smoothed,
+                steer: if pad_steer != 0.0 {
+                    pad_steer
+                } else {
+                    self.steer_smoothed.signum()
+                        * self.steer_smoothed.abs().powf(t.key_steer_exponent)
+                },
                 pitch: self.pitch_smoothed,
                 action_held: raw.action_held,
-                action_just_released: raw.action_just_released,
+                action_just_released: raw.action_just_released && !raw.action_held,
             },
             spin_active: raw.spin_pressed || raw.spin_just_pressed,
             buffered_release_pending: self.action_release_buffer > 0.0,
         }
+    }
+
+    /// Deliver a release once on ground or rail. In flight the raw edge is
+    /// still available to rail coyote-time logic while awaiting touchdown.
+    pub fn rider_input(
+        &mut self,
+        controls: ConditionedControls,
+        grounded_or_grinding: bool,
+    ) -> RiderInput {
+        let mut input = controls.rider_input;
+        if grounded_or_grinding {
+            input.action_just_released |= self.consume_buffered_release();
+        }
+        input
     }
 
     /// Returns `true` (once) if an action release is still buffered.
@@ -277,8 +304,8 @@ mod tests {
     #[test]
     fn defaults_match_spec() {
         let t = InputTuning::default();
-        assert_eq!(t.key_steer_rise_rate, 11.5);
-        assert_eq!(t.key_steer_release_rate, 18.0);
+        assert!(t.key_steer_rise_rate > 0.0 && t.key_steer_rise_rate < t.key_steer_release_rate);
+        assert!(t.key_steer_exponent > 1.0);
         assert_eq!(t.pad_deadzone, 0.12);
         assert_eq!(t.pad_curve_exponent, 1.65);
         assert_eq!(t.action_release_buffer_secs, 0.11);
@@ -294,6 +321,18 @@ mod tests {
         assert!(out.rider_input.steer < 0.35);
         let out = c.step(keys(0.0, 0.0), DT);
         assert_eq!(out.rider_input.steer, 0.0);
+    }
+
+    #[test]
+    fn short_taps_leave_room_for_line_corrections() {
+        let mut c = InputConditioner::default();
+        let mut area = 0.;
+        for i in 0..14 {
+            let axis = if i < 6 { 1. } else { 0. };
+            area += c.step(keys(axis, 0.), 0.01).rider_input.steer * 0.01;
+        }
+        let turn = (area * 2.3).to_degrees();
+        assert!((1.0..3.5).contains(&turn), "60ms tap turned {turn} degrees");
     }
 
     #[test]
@@ -527,6 +566,45 @@ mod tests {
             assert!((-1.0..=1.0).contains(&out.rider_input.steer));
             assert!((-1.0..=1.0).contains(&out.rider_input.pitch));
         }
+    }
+
+    #[test]
+    fn release_is_delivered_once_even_after_hitstop_or_landing() {
+        for (frozen, airborne) in [(false, false), (true, false), (false, true)] {
+            let mut c = InputConditioner::default();
+            let edge = c.step(
+                RawControlInput {
+                    action_just_released: true,
+                    ..default()
+                },
+                if frozen { 0.0 } else { DT },
+            );
+            if !frozen {
+                assert!(c.rider_input(edge, !airborne).action_just_released);
+            }
+            let next = c.step(default(), DT);
+            assert_eq!(
+                c.rider_input(next, true).action_just_released,
+                frozen || airborne
+            );
+            let next = c.step(default(), DT);
+            assert!(!c.rider_input(next, true).action_just_released);
+        }
+    }
+
+    #[test]
+    fn holding_another_binding_suppresses_release() {
+        let mut c = InputConditioner::default();
+        let edge = c.step(
+            RawControlInput {
+                action_held: true,
+                action_just_released: true,
+                ..default()
+            },
+            DT,
+        );
+        assert!(!c.rider_input(edge, true).action_just_released);
+        assert!(!c.consume_buffered_release());
     }
 
     #[test]

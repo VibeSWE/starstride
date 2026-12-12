@@ -35,8 +35,8 @@ pub const DECK_CATCH_BELOW: f32 = 4.0;
 /// Crystal Cavern corridor footprint: `|x| <= CAVERN_HALF_X` and
 /// `CAVERN_Z_MIN <= z <= CAVERN_Z_MAX`. The Cavern is a sculpted canyon /
 /// bunker corridor built ON the real terrain (`assets/models/mega/cavern.glb`
-/// spans `y = 2.12 .. 38.84 m`), so riders in it sample the ordinary terrain
-/// height (≈ 6.8 .. 9.5 m) rather than a phantom underground floor.
+/// spans `y = 2.12 .. 38.84 m`). Its raised roadbed sits up to 2.3 m above
+/// that terrain at the south entrance.
 pub const CAVERN_HALF_X: f32 = 170.0;
 pub const CAVERN_Z_MIN: f32 = -345.0;
 pub const CAVERN_Z_MAX: f32 = -215.0;
@@ -447,6 +447,72 @@ pub fn mega_terrain_height(x: f32, z: f32) -> f32 {
     terrain_height_f64(x as f64, z as f64).0 as f32
 }
 
+/// Match build_continuous_terrain in build_mega_island.py. On the steep
+/// switchbacks the continuous noise field can be metres inside a triangle.
+/// Cache only vertices we visit. This also keeps camera and normal probes cheap.
+fn mesh_height(x: f32, z: f32) -> f32 {
+    use std::sync::OnceLock;
+    const N: usize = 152;
+    const EXTENT: f64 = 840.0;
+    const STEP: f64 = EXTENT * 2.0 / N as f64;
+    static VERTICES: [[OnceLock<f32>; N + 1]; N + 1] =
+        [const { [const { OnceLock::new() }; N + 1] }; N + 1];
+    let grid = |v: f32| (v as f64 + EXTENT) / STEP;
+    let (u, v) = (grid(x), grid(z));
+    if !(0.0..=N as f64).contains(&u) || !(0.0..=N as f64).contains(&v) {
+        return OCEAN_FLOOR_Y;
+    }
+    let (i, j) = ((u as usize).min(N - 1), (v as usize).min(N - 1));
+    let (s, t) = ((u - i as f64) as f32, (v - j as f64) as f32);
+    let vertex = |i: usize, j: usize| {
+        *VERTICES[j][i].get_or_init(|| {
+            terrain_height_f64(i as f64 * STEP - EXTENT, j as f64 * STEP - EXTENT).0 as f32
+        })
+    };
+    // Each quad in the GLB splits along v00 -> v11.
+    let diagonal = vertex(i, j) * (1.0 - s.max(t)) + vertex(i + 1, j + 1) * s.min(t);
+    diagonal
+        + if s > t {
+            vertex(i + 1, j) * (s - t)
+        } else {
+            vertex(i, j + 1) * (t - s)
+        }
+}
+
+/// Cross-sections of the exported cavern road at the 15.2 m mesh joints,
+/// from the rotunda out to each portal (region_cavern.py).
+fn cavern_road(x: f32, z: f32, raw: f32) -> f32 {
+    const WEST: [f32; 11] = [
+        8.72, 8.95, 9.63, 9.35, 9.00, 8.80, 8.82, 9.05, 8.94, 8.51, 8.67,
+    ];
+    const EAST: [f32; 11] = [
+        8.70, 8.33, 8.69, 9.11, 9.50, 9.55, 9.34, 9.46, 10.39, 11.88, 13.70,
+    ];
+    let dx = x.abs();
+    let dz = z + 280.0;
+    let fade = |a, b, v| smoothstep(a, b, v as f64) as f32;
+    let mut floor = raw;
+    if dx < 206.0 && dz.abs() < 14.0 {
+        let profile = if x < 0.0 { WEST } else { EAST };
+        let s = ((dx - 28.0) / 15.2).clamp(0.0, 10.0);
+        let i = (s as usize).min(9);
+        let y = profile[i].lerp(profile[i + 1], s - i as f32);
+        floor = floor.max(raw.lerp(y, fade(206., 180., dx) * fade(14., 11.5, dz.abs())));
+    }
+    let r = dx.hypot(dz);
+    // The central garage turntable sits slightly above the rotunda floor.
+    floor = floor.max(raw.lerp(8.80 + 0.35 * fade(8., 5., r), fade(32., 30.5, r)));
+    if dx < 11.0 && (22.0..62.0).contains(&dz) {
+        let y = 8.80_f32.lerp(7.55, fade(22., 40., dz));
+        floor = floor.max(raw.lerp(y, fade(62., 48., dz) * fade(11., 9., dx)));
+    }
+    if dx < 14.0 && (-53.0..-27.0).contains(&dz) {
+        let y = 8.80_f32.lerp(9.69, fade(-27., -32., dz));
+        floor = floor.max(raw.lerp(y, fade(-53., -51.5, dz) * fade(14., 12., dx)));
+    }
+    floor
+}
+
 /// Result of sampling the Mega-Island at a rider position.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MegaTerrainSample {
@@ -461,6 +527,7 @@ pub struct MegaTerrainSample {
 enum Layer {
     Deck(f32),
     ConnectorBridge { height: f32, normal: Vec3 },
+    Runway(MegaTerrainSample),
     Ground,
 }
 
@@ -585,10 +652,26 @@ impl MegaTerrainField {
 
     fn deck_at(pos: Vec3) -> Option<f32> {
         let p = Vec2::new(pos.x, pos.z);
-        if p.distance(SKY_CITADEL_CENTER) <= SKY_CITADEL_RADIUS
-            && pos.y >= SKY_CITADEL_DECK_Y - DECK_CATCH_BELOW
-        {
-            return Some(SKY_CITADEL_DECK_Y);
+        let offset = p - SKY_CITADEL_CENTER;
+        let r = offset.length();
+        if r <= SKY_CITADEL_RADIUS && pos.y >= SKY_CITADEL_DECK_Y - DECK_CATCH_BELOW {
+            // Marble plaza, sloping cathedral approaches and the gold inlay.
+            // The lawn remains at deck level. The south promenade continues
+            // past the plaza all the way to the dive ring.
+            let fade = |outer, inner, v| smoothstep(outer, inner, v as f64) as f32;
+            let south =
+                fade(90., 86., offset.y) * fade(11., 9., offset.x.abs()) * fade(0., 10., offset.y);
+            let north = fade(-70., -66., offset.y)
+                * fade(13., 11., offset.x.abs())
+                * fade(0., -10., offset.y);
+            let plaza = (1.5 * fade(58., 54., r))
+                .max(1.50 * south)
+                .max(1.12 * north);
+            let dais = 1.50 * fade(27.75, 19.5, r)
+                + 0.14 * fade(20., 18., r)
+                + 0.10 * fade(9., 7., r)
+                + 0.12 * fade(5., 4., r);
+            return Some(SKY_CITADEL_DECK_Y + plaza + dais);
         }
         SKY_ISLETS
             .iter()
@@ -640,9 +723,66 @@ impl MegaTerrainField {
         best.map(|(_, h, n)| (h, n))
     }
 
+    /// The Olympic jump and summit deck are elevated. A rider approaching
+    /// below them can still use the valley, including the frozen lake.
+    fn runway(pos: Vec3) -> Option<MegaTerrainSample> {
+        let dx = (pos.x - 10.0).abs();
+        if (-575.0..=-456.0).contains(&pos.z) && dx <= 10.0 {
+            // Top of the 20 exported runway sections in region_glacier.py.
+            const SKI: [f32; 21] = [
+                120.04, 119.03, 116.474, 112.676, 107.882, 102.336, 96.283, 89.974, 83.651, 77.547,
+                71.878, 66.836, 62.587, 59.261, 56.959, 55.740, 55.602, 56.299, 57.771, 60.018,
+                63.04,
+            ];
+            let t = (pos.z + 568.) / 5.6;
+            let w = if t < 0. {
+                10.
+            } else {
+                6.8 + (t - 16.8).max(0.) * 0.34
+            };
+            if dx > w {
+                return None;
+            }
+            let i = (t as usize).min(19);
+            let height = SKI[i].lerp(SKI[i + 1], (t - i as f32).clamp(0., 1.));
+            let slope = if t < 0. {
+                0.
+            } else {
+                (SKI[i + 1] - SKI[i]) / 5.6
+            };
+            return (pos.y >= height - DECK_CATCH_BELOW).then_some(MegaTerrainSample {
+                height,
+                normal: Vec3::new(0., 1., -slope).normalize(),
+                biome: MegaBiome::Glacier,
+                surface: SurfaceKind::Ice,
+            });
+        }
+        // The summit deck looks from the caldera towards the floating island.
+        let delta = pos.xz() - Vec2::new(379.91, -323.13);
+        let forward = Vec2::new(-440., 270.).normalize();
+        let s = delta.dot(forward);
+        let width = delta.dot(forward.perp()).abs();
+        if !(-17.6..=8.0).contains(&s) || width > 9.5 {
+            return None;
+        }
+        let (height, slope) = if s >= -8. && width <= 6.75 {
+            (110.67 + (s + 8.) * (4.55 / 16.), 4.55 / 16.)
+        } else {
+            (110.55, 0.)
+        };
+        (pos.y >= height - DECK_CATCH_BELOW).then_some(MegaTerrainSample {
+            height,
+            normal: Vec3::new(-slope * forward.x, 1., -slope * forward.y).normalize(),
+            biome: MegaBiome::Volcano,
+            surface: SurfaceKind::LavaRock,
+        })
+    }
+
     fn layer(pos: Vec3) -> Layer {
         if let Some(y) = Self::deck_at(pos) {
             Layer::Deck(y)
+        } else if let Some(road) = Self::runway(pos) {
+            Layer::Runway(road)
         } else if let Some((height, normal)) = Self::connector_bridge_at(pos) {
             Layer::ConnectorBridge { height, normal }
         } else {
@@ -685,6 +825,12 @@ impl MegaTerrainField {
     /// terraces and the Sunport Showroom Plaza. Returns `(height, paved)`; the
     /// overlays only ever raise the surface.
     fn paved_overlay(x: f32, z: f32, raw: f32) -> (f32, bool) {
+        if x.abs() < 206.0 && (-333.0..-218.0).contains(&z) {
+            let road = cavern_road(x, z, raw);
+            if road > raw {
+                return (road, true);
+            }
+        }
         if let Some(tier) = Self::spire_terrace_height(x, z, raw)
             && tier > raw + 1e-4
         {
@@ -710,12 +856,34 @@ impl MegaTerrainField {
         (raw, false)
     }
 
+    /// On the Olympic descent a full-length boom can extend below the
+    /// runway behind the machine. Keep the probe on the rider's layer.
+    pub fn camera_height(&self, eye: Vec3, rider: Vec3) -> f32 {
+        if Self::runway(rider).is_some()
+            && let Some(road) = Self::runway(eye + Vec3::Y * 15.)
+        {
+            return road.height;
+        }
+        self.height_at(eye)
+    }
+
+    /// Sample only the surface height for line-of-sight probes, skipping the
+    /// four normal probes and biome lookup used by driving.
+    pub fn height_at(&self, pos: Vec3) -> f32 {
+        match Self::layer(pos) {
+            Layer::Runway(road) => road.height,
+            Layer::Deck(y) | Layer::ConnectorBridge { height: y, .. } => y,
+            Layer::Ground => Self::paved_overlay(pos.x, pos.z, mesh_height(pos.x, pos.z)).0,
+        }
+    }
+
     /// Ground height, normal, biome and surface under `pos`, including the
     /// floating Sky Citadel decks, the Starlight Spire terraces, the Showroom
     /// Plaza terrace, the 4 elevated inter-biome connector bridges, and the
     /// at-grade Crystal Cavern corridor.
     pub fn sample(&self, pos: Vec3) -> MegaTerrainSample {
         let (height, normal, biome, surface) = match Self::layer(pos) {
+            Layer::Runway(road) => return road,
             Layer::Deck(y) => (
                 y,
                 Vec3::Y,
@@ -728,19 +896,18 @@ impl MegaTerrainField {
             }
             Layer::Ground => {
                 let (x, z) = (pos.x, pos.z);
-                let (raw, shore_t) = terrain_height_f64(x as f64, z as f64);
-                let (height, paved) = Self::paved_overlay(x, z, raw as f32);
+                let (height, paved) = Self::paved_overlay(x, z, mesh_height(x, z));
                 let e = Self::NORMAL_EPS as f32;
                 let h_at = |dx: f32, dz: f32| {
                     let (xx, zz) = (x + dx, z + dz);
-                    Self::paved_overlay(xx, zz, mega_terrain_height(xx, zz)).0
+                    Self::paved_overlay(xx, zz, mesh_height(xx, zz)).0
                 };
                 let dhdx = (h_at(e, 0.0) - h_at(-e, 0.0)) / (2.0 * e);
                 let dhdz = (h_at(0.0, e) - h_at(0.0, -e)) / (2.0 * e);
                 let normal = Vec3::new(-dhdx, 1.0, -dhdz)
                     .try_normalize()
                     .unwrap_or(Vec3::Y);
-                let biome = if shore_t <= 0.001 {
+                let biome = if height <= OCEAN_FLOOR_Y + 0.01 {
                     MegaBiome::Ocean
                 } else {
                     ground_biome_at(x as f64, z as f64, pos.y as f64)
@@ -763,7 +930,7 @@ impl MegaTerrainField {
 
     /// Convenience: ground height only.
     pub fn height(&self, x: f32, z: f32) -> f32 {
-        mega_terrain_height(x, z)
+        Self::paved_overlay(x, z, mesh_height(x, z)).0
     }
 }
 
@@ -890,7 +1057,14 @@ mod tests {
     fn sky_citadel_catches_high_gliders_only() {
         let f = MegaTerrainField;
         let high = f.sample(Vec3::new(0.0, 166.0, -90.0));
-        assert_eq!(high.height, SKY_CITADEL_DECK_Y);
+        assert!(close(high.height, 168.36, 0.01));
+        for (x, z, y) in [
+            (0.0, -47.0, 166.5),
+            (0.0, -12.0, 166.5),
+            (67.0, -90.0, 165.0),
+        ] {
+            assert!(close(f.height_at(Vec3::new(x, 170., z)), y, 0.01));
+        }
         assert_eq!(high.biome, MegaBiome::SkyCitadel);
         assert_eq!(high.surface, SurfaceKind::SkyDeck);
         assert_eq!(high.normal, Vec3::Y);
@@ -916,22 +1090,46 @@ mod tests {
     }
 
     #[test]
+    fn driving_and_camera_match_exported_terrain_triangles() {
+        // Vertical ray intersections with Collider_Ground_MegaIsland in mega_base.glb.
+        for (x, z, y) in [
+            (-405., 320., 13.49),
+            (0., -515., 66.56),
+            (405., -320., 101.09),
+            (-405., -320., 36.95),
+        ] {
+            let pos = Vec3::new(x, 120., z);
+            let h = MegaTerrainField.height_at(pos);
+            assert!(close(h, y, 0.02), "({x}, {z}) -> {h}");
+            assert_eq!(h, MegaTerrainField.sample(pos).height);
+        }
+        assert_eq!(mesh_height(-901., 1.), OCEAN_FLOOR_Y);
+    }
+
+    #[test]
     fn cavern_corridor_sits_on_real_rendered_ground() {
         // cavern.glb renders at y = 2.12 .. 38.84 m; the bunker garage is at
         // (0, 9.155, -280) and the west boost lane at (-148, 9.074, -280).
         let f = MegaTerrainField;
-        for (x, z) in [
-            (0.0, -280.0),
-            (-148.0, -280.0),
-            (0.0, -260.0),
-            (148.0, -280.0),
+        for (x, z, road) in [
+            (0.0, -280.0, 9.15),
+            (-149.6, -280.0, 8.94),
+            (0.0, -260.0, 8.80),
+            (149.6, -280.0, 10.39),
+            (0., -240., 7.55),
+            (0., -325., 9.69),
         ] {
             assert_eq!(dominant_biome(x, z, 10.0), MegaBiome::Cavern, "({x},{z})");
             let ground = mega_terrain_height(x, z);
             let s = f.sample(Vec3::new(x, ground + 2.0, z));
             assert_eq!(s.biome, MegaBiome::Cavern, "({x},{z})");
             assert_eq!(s.surface, SurfaceKind::Road);
-            assert_eq!(s.height, ground, "Cavern floor is the real terrain");
+            assert!(
+                close(s.height, road, 0.02),
+                "({x},{z}): {} vs {road}",
+                s.height
+            );
+            assert_eq!(s.height, f.height_at(Vec3::new(x, ground + 2.0, z)));
             assert!((5.0..12.0).contains(&s.height), "({x},{z}): {}", s.height);
             assert!(s.normal.y > 0.7);
         }
@@ -982,7 +1180,7 @@ mod tests {
         // Aprons blend back down to the raw terrain past r = 62 m.
         let (x, z) = (0.0, 63.0);
         let outside = f.sample(Vec3::new(x, 6.0, z));
-        assert_eq!(outside.height, mega_terrain_height(x, z));
+        assert_eq!(outside.height, mesh_height(x, z));
         // The Python height reference stays untouched underneath the dais.
         assert!(close(
             mega_terrain_height(0.0, 0.0),

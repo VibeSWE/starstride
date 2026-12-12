@@ -43,5 +43,15 @@ jobs:
       - name: Run unit tests
         run: cargo test
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Test touch input and mobile graphics settings
+        run: node --test tools/mobile_controls.test.mjs
+
       - name: Check WebAssembly target
         run: cargo check --target wasm32-unknown-unknown
+
+      - name: Check touch-only WebAssembly target
+        run: cargo check --target wasm32-unknown-unknown --features touch-only

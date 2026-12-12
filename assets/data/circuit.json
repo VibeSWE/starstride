@@ -1,0 +1,17 @@
+{
+  "half_width": 10.5,
+  "curb_width": 1.1,
+  "curb_height": 1.65,
+  "curb_mesh_height": 0.65,
+  "segment_radians": 0.08,
+  "restitution": 0.32,
+  "slide_grip": 0.16,
+  "sustained_scrape_drag": 1.25,
+  "neutral_lift_fraction": 0.45,
+  "paint": {
+    "sky_meadow":    { "stripe": [0.98, 0.26, 0.27], "rim": [0.03, 0.56, 0.62] },
+    "ember_caldera": { "stripe": [1.00, 0.66, 0.05], "rim": [0.93, 0.25, 0.09] },
+    "glacier_drift": { "stripe": [0.16, 0.41, 0.97], "rim": [0.09, 0.28, 0.62] },
+    "nebula_rails":  { "stripe": [0.91, 0.14, 0.74], "rim": [0.15, 0.82, 1.00] }
+  }
+}

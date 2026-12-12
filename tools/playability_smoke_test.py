@@ -9,15 +9,22 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "assets"
-REFERENCE = re.compile(r'"(audio/[^"\n]+?\.ogg|models/[^"\n]+?\.glb|ui/[^"\n]+?\.png)"')
+REFERENCE = re.compile(r'"(audio/[^"\n]+?\.ogg|models/[^"\n]+?\.glb|ui/[^"\n]+?\.png|fonts/[^"\n]+?\.ttf)"')
 CANVAS_ID = "starstride-canvas"
 
 
 class CanvasFinder(HTMLParser):
     found = False
+    copies_web = False
+    links_controls = False
 
     def handle_starttag(self, tag, attrs):
-        if tag == "canvas" and dict(attrs).get("id") == CANVAS_ID:
+        attrs = dict(attrs)
+        if tag == "link" and attrs.get("rel") == "copy-dir" and "data-trunk" in attrs and attrs.get("href") == "web":
+            self.copies_web = True
+        if tag == "link" and attrs.get("rel") == "stylesheet" and attrs.get("href") == "web/touch.css":
+            self.links_controls = True
+        if tag == "canvas" and attrs.get("id") == CANVAS_ID:
             self.found = True
 
 
@@ -104,6 +111,12 @@ def main():
     finder.close()
     if not finder.found:
         errors.append(f"index.html: missing canvas with id {CANVAS_ID}")
+    if not (finder.copies_web and finder.links_controls):
+        errors.append("index.html must copy web/ and load web/touch.css")
+    for name in ("device.js", "touch.css", "touch.js", "controls.js", "view.js"):
+        path = ROOT / "web" / name
+        if not path.is_file() or not path.stat().st_size:
+            errors.append(f"Missing or empty web/{name}")
 
     if errors:
         print("\n".join(errors), file=sys.stderr)
@@ -112,7 +125,8 @@ def main():
     counts = Counter(path.suffix for path in verified)
     print("Verified            Count")
     for label, count in (("GLBs", counts[".glb"]), ("OGGs", counts[".ogg"]),
-                         ("UI PNGs", counts[".png"]), ("JSONs", len(catalogs)),
+                         ("UI PNGs", counts[".png"]), ("Fonts", counts[".ttf"]),
+                         ("JSONs", len(catalogs)),
                          ("Source references", references)):
         print(f"{label:<18} {count:>6}")
     return 0

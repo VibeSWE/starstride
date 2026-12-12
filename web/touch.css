@@ -1,0 +1,768 @@
+@font-face {
+  font-family: Stride;
+  src: url("../assets/fonts/NotoSans-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: Stride;
+  src: url("../assets/fonts/NotoSans-BlackItalic.ttf") format("truetype");
+  font-style: italic;
+  font-weight: 900;
+  font-display: swap;
+}
+
+html.touch, .touch body { overscroll-behavior: none; }
+.touch #game-container { display: block; height: 100vh; height: 100dvh; overflow: hidden; }
+.touch #fullscreen { display: none; }
+.touch #status { z-index: 25; pointer-events: none; }
+.touch #scene { position: absolute; top: 0; left: 0; transform-origin: top left; }
+.touch canvas { min-width: 0 !important; min-height: 0 !important; }
+.touch #loading { background: radial-gradient(ellipse at 50% 60%, #1d6590, #102e54 55%, #101b3a); }
+
+#touch-ui {
+  --ink: #101f40;
+  --deep: #0b1330;
+  --frost: #c0ddff;
+  --aqua: #61edff;
+  --gold: #ffcf37;
+  --mint: #72ffc4;
+  --surface: linear-gradient(115deg, rgb(11 47 89 / 96%), rgb(13 23 55 / 95%));
+  --edge: clamp(8px, 2.5vmin, 22px);
+  --left: max(var(--edge), env(safe-area-inset-left));
+  --top: max(var(--edge), env(safe-area-inset-top));
+  --right: max(var(--edge), env(safe-area-inset-right));
+  --bottom: max(calc(var(--edge) + 4px), env(safe-area-inset-bottom));
+  --heading: italic 900;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: white;
+  font: 700 14px/1.25 Stride, system-ui, sans-serif;
+  text-size-adjust: 100%;
+  -webkit-text-size-adjust: 100%;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+#touch-ui *, #touch-ui *::before, #touch-ui *::after { box-sizing: border-box; }
+#touch-ui [hidden] { display: none !important; }
+#touch-ui :is(button,select) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  gap: 6px;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 85ms ease-out;
+}
+#touch-ui button:active, #touch-ui button.down { transform: translateY(2px) scale(0.96); }
+#touch-ui :focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+#touch-ui svg { width: 22px; height: 22px; pointer-events: none; flex-shrink: 0; }
+#touch-ui .screen, #touch-ui .tools {
+  position: absolute;
+  inset: var(--top) var(--right) var(--bottom) var(--left);
+}
+#touch-ui :is(.round,.stamp,[id="tip"]) {
+  background: rgb(9 24 57 / 88%);
+  border: 1.5px solid #94e6ff;
+  box-shadow: 0 3px 0 rgb(4 18 45 / 72%), inset 0 2px 1px rgb(255 255 255 / 12%);
+}
+#touch-ui .round { width: 46px; height: 46px; border-radius: 50%; }
+#touch-ui .tools { display: flex; gap: 8px; pointer-events: none; }
+#touch-ui .tools button { pointer-events: auto; }
+#touch-ui .tools svg { width: 20px; height: 20px; }
+
+/* Showroom and selection controls */
+#phone-menu { display: flex; align-items: stretch; justify-content: space-between; }
+#touch-ui .showroom {
+  flex: 1;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-direction: column;
+  min-width: 0;
+}
+#touch-ui .showroom img { position: absolute; top: 2%; width: 68%; max-height: 23%; object-fit: contain; }
+#touch-ui #tip {
+  gap: 7px;
+  font-size: clamp(10px, 2.6vmin, 15px);
+  border-radius: 24px;
+  min-height: 44px;
+  padding: 5px 14px;
+  margin-bottom: 2.5%;
+}
+#touch-ui #tip svg { width: 18px; color: var(--gold); }
+#touch-ui .selector-list {
+  width: min(48%, 550px);
+  margin-inline: 2% 3.5%;
+  display: grid;
+  grid-template-rows: 0.95fr 1.06fr 1.46fr 0.95fr;
+  gap: clamp(6px, 2vh, 14px);
+  height: min(96%, 500px);
+  align-self: center;
+}
+#touch-ui .selector {
+  display: grid;
+  grid-template-columns: clamp(48px, 7vw, 72px) 1fr clamp(48px, 7vw, 72px);
+  align-items: center;
+  border-radius: 24px 10px;
+  box-shadow: inset 0 1px 0 #89dcff50, 0 3px 0 #07183ab3;
+  border: 1.5px solid #85dbff;
+  background: var(--surface);
+  min-height: 0;
+}
+#touch-ui .selector > div { min-width: 0; }
+#touch-ui .selector :is(small,em,strong) { display: block; }
+#touch-ui .selector small {
+  color: var(--aqua);
+  font-size: clamp(10px, min(1.6vw, 3.1vh), 14px);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+#touch-ui .selector strong {
+  font: var(--heading) clamp(15px, min(2.6vw, 5.4vh), 28px)/1.14 Stride, sans-serif;
+  white-space: nowrap;
+  letter-spacing: -0.025em;
+}
+#touch-ui .selector em { color: var(--gold); font: inherit; font-size: clamp(10px, 2.85vh, 15px); }
+#touch-ui .selector button { height: 100%; min-height: 44px; }
+#touch-ui .selector svg {
+  width: clamp(32px, 9vmin, 46px);
+  height: clamp(32px, 9vmin, 46px);
+  border-radius: 50%;
+  padding: 7px;
+  background: #214479;
+  border: 1px solid #80dfff;
+  box-shadow: inset 0 -3px 0 #142f5a;
+}
+#touch-ui .selector button:last-child svg { transform: scaleX(-1); }
+#touch-ui .stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 5%;
+  margin-top: clamp(4px, 1.1vh, 7px);
+  font-size: clamp(9px, min(1.5vw, 2.75vh), 14px);
+  color: var(--frost);
+}
+#touch-ui .stats div { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+#touch-ui .stats b { text-transform: capitalize; }
+#touch-ui .stats i {
+  --color: var(--aqua);
+  flex: 0 1 51%;
+  height: 0.72em;
+  transform: skew(-9deg);
+  background: linear-gradient(to right, var(--color) calc(var(--rating) * 20%), #3b5075 0);
+  --bars: repeating-linear-gradient(90deg, black 0% 17%, transparent 17% 20%);
+  -webkit-mask: var(--bars);
+  mask: var(--bars);
+}
+#touch-ui .stats div:nth-child(2) i { --color: var(--mint); }
+#touch-ui .stats div:nth-child(3) i { --color: var(--gold); }
+#touch-ui .stats div:nth-child(4) i { --color: #ff85b3; }
+#touch-ui .starts { display: flex; gap: 10px; margin-top: 3px; }
+#touch-ui .cta {
+  background: #1c3868;
+  border: 1.5px solid #94dfff;
+  box-shadow: 0 4px 0 var(--deep), inset 0 2px 0 #ffffff25;
+  border-radius: 18px 8px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  font: var(--heading) clamp(13px, 2.8vmin, 19px)/1.06 Stride, sans-serif;
+  min-height: 44px;
+  flex: 1;
+  padding: 0 6px;
+}
+#touch-ui .cta svg { width: 1.1em; height: 1.1em; }
+#touch-ui .mint { color: var(--mint); border-color: var(--mint); background: #10294b; }
+#touch-ui .gold {
+  color: var(--ink);
+  background: linear-gradient(#ffe568, #ffc135);
+  border: 2px solid #fff3a3;
+  box-shadow: 0 4px 0 #cd590d, 0 5px 0 #612c0c;
+}
+#touch-ui .starts .gold { flex: 1.48; font-size: clamp(15px, min(2.55vw, 4.6vh), 25px); }
+
+#touch-ui .starts .gold:disabled { cursor: wait; }
+#touch-ui .starts .gold:disabled svg { display: none; }
+#touch-ui .starts .gold:disabled::before {
+  content: "";
+  width: 1em;
+  height: 1em;
+  border: 0.13em solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin .8s linear infinite;
+}
+
+@media (min-aspect-ratio: 118/100) {
+  #touch-ui .tools { flex-direction: column; }
+  #touch-ui .showroom img { left: max(52px, 20%); width: min(76%, 100% - 56px); max-width: 450px; }
+  #touch-ui .showroom { padding-left: 3%; }
+}
+@media (max-aspect-ratio: 11799/10000) {
+  #phone-menu { flex-direction: column; }
+  #touch-ui .tools { justify-content: space-between; }
+  #touch-ui .showroom img { max-height: 24%; max-width: min(390px, 100% - 104px); }
+  #touch-ui .selector-list {
+    width: min(95%, 525px);
+    height: min(49%, 466px);
+    min-height: min(266px, 55%);
+    margin: 0 0 2%;
+    gap: clamp(6px, 1.25vh, 15px);
+    grid-template-rows: 0.96fr 1.15fr 1.5fr 0.98fr;
+  }
+  #touch-ui .selector { grid-template-columns: clamp(49px, 15vw, 75px) 1fr clamp(49px, 15vw, 75px); }
+  #touch-ui .selector small { font-size: clamp(10px, min(2.95vw, 2.1vh), 15px); }
+  #touch-ui .selector strong { font-size: clamp(15px, min(5.1vw, 3.5vh), 25px); }
+  #touch-ui .selector em { font-size: clamp(10px, min(3.1vw, 2.15vh), 14px); }
+  #touch-ui .stats { font-size: clamp(9px, min(2.9vw, 1.9vh), 14px); }
+  #touch-ui .starts .gold { font-size: clamp(14px, 4.6vw, 25px); }
+  #touch-ui #tip { margin-bottom: 2%; background: #081937dc; font-size: clamp(10px, 3vw, 15px); }
+}
+@media (max-height: 345px) and (min-aspect-ratio: 118/100),
+       (max-width: 519px) and (min-aspect-ratio: 118/100) {
+  #touch-ui .selector-list { gap: 5px; height: 100%; margin-inline: 1% 1%; width: 50%; }
+  #touch-ui .stats { gap: 1px 4%; margin-top: 2px; }
+  #touch-ui .selector strong { font-size: min(2.75vw, 5.15vh); }
+  #touch-ui .selector small, #touch-ui .selector em { font-size: 10px; }
+  #touch-ui .starts { margin-top: 0; }
+}
+
+/* Keep the race line clear. On narrow screens the speedometer tucks
+   under the clock, leaving the whole bottom strip for both thumbs. */
+#touch-ui #phone-drive {
+  --stick-size: clamp(110px, min(35vmin, 21vw), 172px);
+  --power: clamp(78px, 23vmin, 122px);
+  --pad: clamp(48px, 14.5vmin, 76px);
+  --gutter: clamp(4px, 3.5vmin, 25px);
+  touch-action: none;
+}
+#phone-drive * { pointer-events: none; }
+#touch-ui #phone-drive :is(button,#steer) { touch-action: none; pointer-events: auto; }
+#touch-ui .stamp {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  border-radius: 17px 7px;
+  padding: 5px 12px;
+  font: var(--heading) clamp(13px, 3.5vmin, 21px)/1.15 Stride, sans-serif;
+  min-height: 36px;
+  white-space: pre-line;
+}
+#touch-ui #left-score { position: absolute; top: 1px; left: 0; max-width: 45%; }
+#touch-ui #left-score strong { font-weight: 900; }
+#touch-ui .stamp small {
+  font: 700 clamp(10px, 2.7vmin, 15px)/1.25 Stride, sans-serif;
+  color: var(--frost);
+}
+#touch-ui #right-score { position: absolute; top: 0; right: 0; display: flex; gap: 10px; align-items: center; }
+#touch-ui #rank { color: #ffdb55; border-color: #ffe184; text-align: center; }
+#touch-ui #rank:empty, #touch-ui #feedback small:empty { display: none; }
+#touch-ui #race-cue {
+  position: absolute;
+  top: 30%;
+  left: 50%;
+  translate: -50% -50%;
+  font: var(--heading) clamp(70px, 20vmin, 122px)/1 Stride,sans-serif;
+  color: var(--gold);
+  -webkit-text-stroke: 5px var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 0 5px var(--deep), 0 8px 0 #0004;
+}
+#touch-ui #race-cue.go { color: var(--mint); }
+#touch-ui #feedback {
+  position: absolute;
+  left: 50%;
+  top: 2%;
+  translate: -50%;
+  text-align: center;
+  width: fit-content;
+  max-width: 42%;
+  padding: 5px 16px;
+  color: var(--accent);
+  background: #081836e8;
+  box-shadow: 0 3px 0 #0004;
+  border-radius: 19px 7px;
+  border: 1.5px solid;
+  font: var(--heading) clamp(13px, 3.6vmin, 24px)/1.15 Stride,sans-serif;
+}
+#touch-ui #feedback small {
+  display: block;
+  margin-top: 2px;
+  color: white;
+  font: 700 clamp(10px, 2.45vmin, 14px)/1.2 Stride,sans-serif;
+}
+#touch-ui #steer, #touch-ui #actions {
+  position: absolute;
+  bottom: var(--gutter);
+  left: var(--gutter);
+  width: var(--stick-size);
+  height: var(--stick-size);
+  cursor: grab;
+}
+#touch-ui .compass {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, #0e235642 0 47%, #0d214877 48% 49%, #0c1b429c 50%);
+  box-shadow: 0 3px 0 #0a214773, inset 0 2px 0 #ffffff30;
+  border: 2px solid #e1f9ffce;
+  display: grid;
+  place-items: center;
+}
+#touch-ui .compass svg { position: absolute; width: 16%; height: 16%; color: white; }
+#touch-ui .compass svg:nth-child(1) { left: 2%; }
+#touch-ui .compass svg:nth-child(2) { right: 2%; transform: rotate(180deg); }
+#touch-ui .compass svg:nth-child(3) { top: 2%; transform: rotate(90deg); }
+#touch-ui .compass svg:nth-child(4) { bottom: 2%; transform: rotate(-90deg); }
+#touch-ui #stick {
+  width: 46%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 2px solid #c4f6ff;
+  background: radial-gradient(ellipse at 50% 25%, #81f9ff, #27aae8 50%, #1d65be);
+  box-shadow: 0 4px 0 #12376d, 0 6px 8px #041b4855, inset 0 3px #ffffff69;
+  transition: transform 90ms ease-out;
+}
+#touch-ui #stick::before {
+  content: "";
+  display: block;
+  margin: 20%;
+  height: 60%;
+  border-radius: 50%;
+  background: linear-gradient(#1164b855, #44d7ff7f);
+  border: 1px solid #185e9d80;
+}
+#touch-ui #steer.down { cursor: grabbing; }
+#touch-ui #steer.down #stick { transition: none; }
+#touch-ui #steer.down .compass { border-color: var(--aqua); }
+#touch-ui #actions {
+  left: auto;
+  right: var(--gutter);
+  width: var(--power);
+  height: var(--power);
+  cursor: auto;
+}
+#touch-ui .pad {
+  --color: var(--aqua);
+  position: absolute;
+  flex-direction: column;
+  gap: 1px;
+  width: var(--pad);
+  height: var(--pad);
+  color: white;
+  border: 1.75px solid var(--color);
+  background: linear-gradient(155deg, #204d80ed, #091638ee);
+  font: var(--heading) clamp(10px, 2.8vmin, 15px)/1 Stride,sans-serif;
+  box-shadow: inset 0 2px #fff4, 0 3px #091434cc, 0 4px 7px #131f4440;
+}
+#touch-ui .pad svg { color: var(--color); width: 42%; height: 42%; }
+#touch-ui .pad.cooling { --color: #c3cddb; filter: saturate(0.5); opacity: 0.75; }
+#touch-ui .pad.down { background: #157ccd; }
+#touch-ui [data-control=spin] { right: 112%; bottom: 7%; }
+#touch-ui [data-control=signature] { --color: var(--gold); bottom: 84%; right: 78%; }
+#touch-ui [data-control=ability] { --color: #ffb1d8; bottom: 115%; right: 2%; }
+#touch-ui [data-control=charge] {
+  --color: #182344;
+  width: var(--power);
+  height: var(--power);
+  bottom: 0;
+  right: 0;
+  color: var(--color);
+  border: 3px solid #fff8ac;
+  background: linear-gradient(#ffe96c, #ffbc23);
+  box-shadow: inset 0 4px 1px #fff8, 0 5px #cf560d, 0 7px 0 #3a253a99;
+  font-size: clamp(14px, 3.85vmin, 21px);
+}
+#touch-ui [data-control=charge]::after {
+  content: "";
+  position: absolute;
+  inset: -9px;
+  border-radius: 50%;
+  background: conic-gradient(#55ffff var(--charge, 0deg), transparent 0deg);
+  --ring: radial-gradient(closest-side, transparent calc(100% - 5px), black calc(100% - 4px));
+  -webkit-mask: var(--ring);
+  mask: var(--ring);
+}
+#touch-ui [data-control=charge].down { background: #ffea6a; box-shadow: inset 0 3px 3px #d48205, 0 2px #b44007; }
+#touch-ui #gauges {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  translate: -50%;
+  background: var(--surface);
+  border: 1px solid #bce6ff;
+  box-shadow: 0 3px 0 #0d153a87;
+  border-radius: 16px 6px;
+  padding: 4px 12px 8px;
+  min-width: clamp(110px, 30vmin, 164px);
+}
+#touch-ui .velocity { display: flex; align-items: center; justify-content: center; gap: 6px; }
+#touch-ui #speed { font: var(--heading) clamp(25px, 7vmin, 43px)/1.1 Stride, sans-serif; color: var(--gold); }
+#touch-ui .velocity div { display: grid; font: 700 clamp(10px, 2.5vmin, 14px)/1.1 Stride, sans-serif; }
+#touch-ui #motion { font-size: inherit; color: var(--aqua); }
+#touch-ui .boost #speed { color: var(--aqua); }
+#touch-ui .energy { margin-top: 3px; height: 5px; border-radius: 3px; background: #e1faff47; overflow: hidden; }
+#touch-ui .energy i { display: block; width: 100%; height: 100%; background: var(--gold); transform-origin: left; transform: scaleX(var(--fill,0)); }
+#touch-ui .glide i { background: var(--aqua); }
+#touch-ui #flight-note {
+  font-size: clamp(10px, 2.6vmin, 14px);
+  text-align: center;
+  color: var(--mint);
+}
+@media (max-aspect-ratio: 14/10), (max-width: 650px) {
+  #touch-ui #phone-drive {
+    --stick-size: clamp(96px, min(32vw, 36vmin), 172px);
+    --gutter: clamp(3px, 1.2vw, 12px);
+    /* A long event or biome can wrap. Let it move the instruments down. */
+    display: grid;
+    grid-template-columns: 100%;
+    align-content: start;
+    place-items: start;
+    row-gap: 9px;
+  }
+  #touch-ui #left-score { position: static; grid-area: 1 / 1; max-width: 54%; }
+  #touch-ui #right-score { position: static; grid-area: 1 / 1; justify-self: end; gap: 5px; }
+  #touch-ui #gauges { position: static; grid-area: 2 / 1; translate: none; min-width: 97px; padding: 4px 9px 7px; }
+  #touch-ui #feedback { position: static; grid-area: 2 / 1; justify-self: end; translate: none; max-width: 57%; text-align: right; }
+  #touch-ui .stamp { padding: 4px 9px; font-size: clamp(12px, 3.6vmin, 18px); }
+}
+@media (max-width: 380px) {
+  #touch-ui #phone-drive { --pad: 46px; --power: 72px; --stick-size: 100px; --gutter: 3px; }
+  #touch-ui .stamp { padding-inline: 7px; font-size: 12px; }
+  #touch-ui #left-score { max-width: 50%; }
+  #touch-ui [data-control=charge] { font-size: 13px; }
+}
+
+@media (max-width: 302px) {
+  #touch-ui #rank { font-size: 10px; }
+  #touch-ui #left-score { max-width: 45%; }
+}
+
+/* Overlays can scroll inside the safe area when browser bars leave very
+   little vertical space. The game itself never scrolls with a drag. */
+#touch-ui .shade {
+  position: absolute;
+  inset: 0;
+  padding: var(--top) var(--right) var(--bottom) var(--left);
+  background: #07143283;
+  display: grid;
+  place-items: center;
+  grid-template-rows: minmax(0, 1fr);
+}
+#touch-ui .panel {
+  width: min(430px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  background: var(--surface);
+  border: 2px solid #9de8ff;
+  box-shadow: 0 5px 0 #091c41b3;
+  padding: clamp(14px, 4vmin, 26px);
+  border-radius: 28px 11px;
+  text-align: center;
+}
+#touch-ui .panel h1 {
+  margin: 0;
+  color: var(--gold);
+  font: var(--heading) clamp(22px, 6vmin, 36px)/1.15 Stride, sans-serif;
+}
+#touch-ui .panel p { color: var(--frost); margin: 5px 0 14px; font-size: clamp(12px, 3vmin, 15px); }
+#touch-ui .rows { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; }
+#touch-ui .wide { grid-column: span 2; }
+#touch-ui .panel .cta { min-height: clamp(44px, 11.5vmin, 58px); }
+#touch-ui .utilities {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 14px;
+  color: var(--frost);
+  font-size: clamp(12px, 3vmin, 16px);
+}
+#touch-ui .utilities label { display: flex; align-items: center; gap: 6px; }
+#touch-ui .utilities button, #touch-ui .utilities select { min-height: 44px; }
+#touch-ui .utilities select { border-radius: 11px; color: white; background: #243e66; padding: 5px 6px; }
+#touch-ui .sheet-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+#touch-ui #warps { display: grid; grid-template-columns: repeat(2,1fr); gap: 6px; }
+#touch-ui #warps button { border-radius: 14px 6px; min-height: 46px; background: #244875; padding: 6px; font-size: 13px; }
+#touch-ui #warps button.visited { color: var(--mint); }
+#touch-ui #help {
+  display: grid;
+  grid-template-columns: min-content auto;
+  align-items: start;
+  text-align: left;
+  margin: 0;
+  gap: 12px;
+  font-size: clamp(12px, 3vmin, 16px);
+}
+#touch-ui #help dt { color: var(--aqua); }
+#touch-ui #help dd { margin: 0; }
+#touch-ui #podium { list-style: none; padding: 0; margin: 0 auto; }
+#touch-ui #podium li {
+  display: grid;
+  grid-template-columns: 1.8em auto max-content;
+  text-align: left;
+  border-radius: 10px 5px;
+  padding: 7px 9px;
+  font-size: clamp(12px, 3.25vmin, 16px);
+  font-variant-numeric: tabular-nums;
+}
+#touch-ui #podium .you { color: var(--deep); background: var(--gold); }
+#touch-ui #result-stats { margin: 10px 0 14px; }
+#touch-ui[data-screen=paused] .tools { justify-content: space-between; }
+@media (max-width: 459px), (max-aspect-ratio: 11799/10000) {
+  #touch-ui[data-screen=paused] .tools { top: max(var(--top), 12px); bottom: auto; flex-direction: row; }
+  #touch-ui #phone-pause { padding-top: calc(var(--top) + 54px); }
+}
+@media (max-aspect-ratio: 11799/10000) and (max-height: 525px) {
+  #touch-ui .panel { padding: 12px; }
+  #touch-ui .panel .cta { min-height: 44px; }
+  #touch-ui .rows { gap: 8px; }
+  #touch-ui .utilities { margin-top: 7px; }
+}
+@media (min-width: 460px) and (max-height: 420px) and (min-aspect-ratio: 118/100) {
+  #touch-ui .panel { padding: 10px 13px; width: min(490px, 79%); }
+  #touch-ui #phone-pause { padding-top: var(--top); padding-inline: calc(var(--left) + 47px) var(--right); }
+  #touch-ui[data-screen=paused] .tools { flex-direction: column; }
+  #touch-ui #phone-pause .panel { width: min(490px, 98%); }
+  #touch-ui .panel .cta { font-size: clamp(11px, 2.3vw, 14px); gap: 3px; }
+  #touch-ui[data-mode=air_ride] #phone-pause .wide { grid-column: auto; }
+  #touch-ui #warps { grid-template-columns: repeat(3,1fr); }
+  #touch-ui .panel p { margin: 3px 0 9px; }
+  #touch-ui .utilities { margin-top: 8px; }
+  #touch-ui .rows { gap: 8px; }
+  #touch-ui[data-mode=free_run] #phone-pause .rows { grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  #touch-ui[data-mode=free_run] .wide { grid-column: auto; }
+  #touch-ui #podium li { padding-block: 4px; }
+  #touch-ui #result-stats { margin: 4px 0 7px; }
+}
+@media (max-height: 318px) and (min-width: 460px) {
+  #touch-ui .panel { padding: 7px 12px 9px; }
+  #touch-ui .panel h1 { font-size: 20px; }
+  #touch-ui .utilities { margin-top: 6px; }
+  #touch-ui #result-course { margin-bottom: 2px; }
+  #touch-ui #podium li { padding-block: 3px; }
+  #touch-ui #feedback { top: 49px; justify-self: center; text-align: center; max-width: 53%; }
+  #touch-ui #phone-drive { --gutter: 5px; }
+}
+@media (min-aspect-ratio: 14/10) and (min-width: 651px) {
+  #touch-ui:not([data-mode=air_ride]) #feedback { top: 55px; max-width: 50%; }
+}
+/* The pit button sits just beyond the steering thumb. */
+#touch-ui .pit-tools {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 2%;
+}
+#touch-ui .pit-tools .cta {
+  flex: none;
+  min-width: 114px;
+  padding-inline: 14px;
+  font-size: clamp(15px, 3.5vmin, 21px);
+  min-height: clamp(44px, 11vmin, 56px);
+}
+#touch-ui .pit-tools #tip { margin: 0; }
+#touch-ui #pit-stop {
+  position: absolute;
+  bottom: calc(var(--gutter) + var(--stick-size) + 13px);
+  left: var(--gutter);
+  min-height: 44px;
+  max-width: min(40%, 195px);
+  padding: 3px 12px;
+  font-size: clamp(13px, 3vmin, 16px);
+  border-color: var(--mint);
+  color: var(--mint);
+  flex-direction: row;
+  gap: 7px;
+}
+#touch-ui #pit-stop.nearby { color: var(--gold); border-color: var(--gold); }
+#touch-ui #pit-stop svg { width: 18px; }
+@media (max-width: 1080px), (max-aspect-ratio: 11799/10000) {
+  #touch-ui .pit-tools #tip { width: 44px; padding: 0; }
+  #touch-ui .pit-tools #tip span { display: none; }
+  #touch-ui .pit-tools #tip svg { width: 24px; height: 24px; }
+}
+
+@media (max-height: 305px) and (max-width: 650px) {
+  /* Short browser windows need the space above the stick for speed. */
+  #touch-ui #pit-stop {
+    bottom: var(--gutter);
+    left: calc(var(--gutter) + var(--stick-size) + 12px);
+    max-width: min(37%, 172px);
+  }
+}
+
+/* Camera leaves the right side of the deck free for the rack. */
+#touch-ui #phone-garage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) min(49%, 606px);
+  grid-template-rows: min-content 1fr min-content;
+  column-gap: 2%;
+  margin-inline: 1% 2%;
+}
+#phone-garage header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+#phone-garage :is(h1,h2,p) { margin: 0; }
+#phone-garage h1, #phone-garage h2 {
+  font: var(--heading) clamp(25px, 6.6vmin, 49px)/1 Stride, sans-serif;
+  letter-spacing: -0.03em;
+  text-shadow: 0 3px 0 #102457, 1px 1px 12px #081839;
+  -webkit-text-stroke: 4px #102457;
+  paint-order: stroke fill;
+}
+#phone-garage h1 {
+  text-transform: uppercase;
+  color: var(--gold);
+}
+#phone-garage .ride-name {
+  grid-area: 3 / 1;
+  align-self: end;
+  text-align: center;
+  position: relative;
+  padding: 0 3% 2%;
+  isolation: isolate;
+}
+#phone-garage .ride-name::before {
+  content: "";
+  position: absolute;
+  inset: -40% -8% -30%;
+  background: linear-gradient(transparent, #071337cc 42%, #071337 95%);
+  z-index: -1;
+}
+#phone-garage .ride-name small {
+  color: var(--aqua);
+  font-size: clamp(11px, 2.8vmin, 16px);
+  text-shadow: 0 1px 2px #061431;
+}
+#phone-garage h2 { margin: 3px auto 7px; }
+#phone-garage .ride-name p {
+  margin: auto;
+  max-width: 42ch;
+  color: var(--frost);
+  text-wrap: balance;
+  font-size: clamp(11px, 2.75vmin, 16px);
+}
+#touch-ui .hangar {
+  grid-area: 1 / 2 / -1;
+  z-index: 1;
+  align-self: center;
+  width: 100%;
+  height: min(98%, 620px);
+  padding: clamp(9px, 3vmin, 24px);
+  display: grid;
+  grid-template-rows: minmax(92px, 1.5fr) minmax(68px, 1fr) clamp(44px, 12vmin, 66px);
+  gap: clamp(8px, 2.3vmin, 17px);
+  border: 1.5px solid #85dbff;
+  background: var(--surface);
+  border-radius: 26px 10px;
+  box-shadow: inset 0 2px 1px #ffffff26, 0 4px 0 #061431b3;
+}
+#ride-options {
+  display: grid;
+  grid-template: repeat(2, minmax(0, 1fr)) / repeat(4, minmax(0, 1fr));
+  gap: clamp(4px, 1.6vmin, 10px);
+}
+#touch-ui #ride-options button {
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: 100%;
+  gap: 0;
+  padding: 1px 1px 5px;
+  border-radius: 15px 6px;
+  border: 1px solid #4781ae;
+  background: linear-gradient(150deg, #295085, #15315f);
+  color: #d9eeff;
+  font-size: clamp(9px, min(1.24vw, 2.6vh), 14px);
+  letter-spacing: -0.03em;
+  line-height: 1.12;
+}
+#ride-options img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 1px #06143188);
+}
+#touch-ui #ride-options [aria-pressed=true] {
+  background: linear-gradient(150deg, #2468a1, #193c70);
+  color: var(--gold);
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px var(--gold), inset 0 0 15px #ffaa1840;
+}
+#ride-options :is(.equipped,.offer)::after {
+  content: "✓";
+  position: absolute;
+  top: -2px;
+  left: -2px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: clamp(16px, 4.5vmin, 23px);
+  aspect-ratio: 1;
+  font: 900 clamp(11px, 3vmin, 15px)/1 system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--mint);
+  box-shadow: 0 1px 2px #07132b;
+}
+#ride-options .offer::after { content: "⇄"; background: var(--gold); }
+#touch-ui .hangar .cta { margin-bottom: 3px; min-height: 44px; font-size: clamp(15px, 4vmin, 24px); }
+#touch-ui .comparison {
+  align-self: center;
+  font-size: clamp(11px, 2.95vmin, 16px);
+  color: var(--aqua);
+}
+#touch-ui #ride-stats {
+  font-size: clamp(10px, min(1.7vw, 2.95vh), 15px);
+  gap: clamp(3px, 0.95vmin, 8px) 5%;
+}
+#touch-ui #ride-stats div { gap: 3px; }
+#touch-ui #ride-stats i { flex-basis: 44%; margin-left: auto; }
+#touch-ui #ride-stats em { min-width: 1.4em; text-align: right; font-style: normal; color: var(--mint); }
+#touch-ui #ride-stats em.lower { color: #ff98aa; }
+#touch-ui #ride-stats div:nth-child(5) i { --color: #b39bff; }
+#touch-ui #ride-stats div:nth-child(6) i { --color: #ff9d57; }
+@media (max-aspect-ratio: 11799/10000) {
+  #touch-ui #phone-garage {
+    grid-template-columns: 100%;
+    grid-template-rows: min-content 1fr min-content clamp(257px, 52%, 580px);
+    margin-inline: 1%;
+  }
+  #touch-ui .hangar { grid-area: 4 / 1; max-width: 570px; justify-self: center; }
+  #phone-garage .ride-name { padding-bottom: 1.8vh; }
+  #phone-garage .ride-name p { display: none; }
+  #touch-ui #ride-options button { font-size: clamp(9px, 2.6vw, 14px); }
+  #touch-ui #ride-stats { font-size: clamp(11px, 3.1vw, 15px); }
+}
+@media (max-height: 350px) and (min-aspect-ratio: 118/100) {
+  #touch-ui .hangar { height: 100%; gap: 7px; padding: 8px; }
+  #phone-garage .ride-name p { display: none; }
+}
+@media (max-width: 490px) and (min-aspect-ratio: 118/100) {
+  #touch-ui #phone-garage { grid-template-columns: minmax(0, 1fr) max(212px, 49%); }
+  #touch-ui #ride-options span { display: none; }
+  #touch-ui #ride-options button { grid-template-rows: minmax(0, 1fr); padding: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #touch-ui :is(button,#stick) { transition: none; }
+  #touch-ui .starts .gold:disabled::before { animation: none; }
+}

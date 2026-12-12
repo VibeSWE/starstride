@@ -10,10 +10,6 @@ use bevy::prelude::*;
 
 /// Turntable spin rate in radians per second.
 pub const TURNTABLE_SPIN_RATE: f32 = 0.6;
-/// Horizontal radius (m) of a turntable bay pad the rider can drive onto.
-pub const BAY_PAD_RADIUS: f32 = 3.0;
-/// Seconds before a bay can swap machines again.
-pub const BAY_SWAP_COOLDOWN: f32 = 2.5;
 /// Door open fraction at which the doorway is considered passable.
 pub const DOOR_PASSABLE_FRACTION: f32 = 0.8;
 /// Default doorway width (m), matching `models/interact/garage_door.glb`.
@@ -79,7 +75,6 @@ pub struct TurntableBay {
     pub offset: Vec3,
     pub machine_id: String,
     pub spin_angle: f32,
-    pub swap_cooldown: f32,
 }
 
 impl TurntableBay {
@@ -89,7 +84,6 @@ impl TurntableBay {
             offset,
             machine_id: machine_id.to_string(),
             spin_angle: 0.0,
-            swap_cooldown: 0.0,
         }
     }
 }
@@ -118,6 +112,16 @@ pub struct InteractiveGarage {
 }
 
 impl InteractiveGarage {
+    pub fn in_trigger(&self, pos: Vec3) -> bool {
+        pos.distance(self.position) <= self.trigger_radius
+            || pos.distance(self.door_position) <= DOOR_APPROACH_RADIUS
+    }
+
+    /// A machine parked here can be exchanged only after the door has opened.
+    pub fn allows_trade(&self, position: Vec3) -> bool {
+        !self.door.locked && self.door.is_passable() && self.in_trigger(position)
+    }
+
     /// World-space position of a bay pad.
     pub fn bay_world_position(&self, bay: &TurntableBay) -> Vec3 {
         self.position + bay.offset
@@ -149,7 +153,6 @@ pub enum GarageEvent {
     DoorStartedClosing,
     DoorFullyOpen,
     DoorFullyClosed,
-    SwapRequested { bay_id: String, machine_id: String },
 }
 
 /// Result of a single garage simulation step.
@@ -160,32 +163,12 @@ pub struct GarageStepOutcome {
     pub events: Vec<GarageEvent>,
 }
 
-impl GarageStepOutcome {
-    /// Machine id of the first swap request this step, if any.
-    pub fn swap_machine(&self) -> Option<&str> {
-        self.events.iter().find_map(|e| match e {
-            GarageEvent::SwapRequested { machine_id, .. } => Some(machine_id.as_str()),
-            _ => None,
-        })
-    }
-}
-
-fn horizontal_distance(a: Vec3, b: Vec3) -> f32 {
-    Vec2::new(a.x - b.x, a.z - b.z).length()
-}
-
-/// Advance a garage by `dt` seconds given the rider position and swap button.
-pub fn step_garage(
-    garage: &mut InteractiveGarage,
-    rider_pos: Vec3,
-    hold_swap: bool,
-    dt: f32,
-) -> GarageStepOutcome {
+/// Doors, repairs and pad motion advance independently of deliberate swaps.
+pub fn step_garage(garage: &mut InteractiveGarage, rider_pos: Vec3, dt: f32) -> GarageStepOutcome {
     let mut out = GarageStepOutcome::default();
     let dt = dt.max(0.0);
     let dist = rider_pos.distance(garage.position);
-    let in_trigger = dist <= garage.trigger_radius
-        || rider_pos.distance(garage.door_position) <= DOOR_APPROACH_RADIUS;
+    let in_trigger = garage.in_trigger(rider_pos);
 
     // Door.
     let door = &mut garage.door;
@@ -207,51 +190,16 @@ pub fn step_garage(
     } else if before > 0.0 && door.open_fraction <= 0.0 {
         out.events.push(GarageEvent::DoorFullyClosed);
     }
-    let passable = door.is_passable();
     let locked = door.locked;
 
     // Turntables.
     for bay in &mut garage.bays {
         bay.spin_angle = (bay.spin_angle + TURNTABLE_SPIN_RATE * dt).rem_euclid(TAU);
-        bay.swap_cooldown = (bay.swap_cooldown - dt).max(0.0);
     }
 
     // Repair ring.
     if !locked && dist <= garage.repair_radius {
         out.heal_hp = garage.repair_hp_per_sec.max(0.0) * dt;
-    }
-
-    // Machine swap: drive onto an open bay, or hold swap anywhere inside the trigger.
-    if passable {
-        let origin = garage.position;
-        let on_pad = garage.bays.iter().position(|b| {
-            b.swap_cooldown <= 0.0
-                && horizontal_distance(rider_pos, origin + b.offset) <= BAY_PAD_RADIUS
-        });
-        let chosen = on_pad.or_else(|| {
-            if !(hold_swap && in_trigger) {
-                return None;
-            }
-            garage
-                .bays
-                .iter()
-                .enumerate()
-                .filter(|(_, b)| b.swap_cooldown <= 0.0)
-                .min_by(|(_, a), (_, b)| {
-                    let da = rider_pos.distance_squared(origin + a.offset);
-                    let db = rider_pos.distance_squared(origin + b.offset);
-                    da.total_cmp(&db)
-                })
-                .map(|(i, _)| i)
-        });
-        if let Some(i) = chosen {
-            let bay = &mut garage.bays[i];
-            bay.swap_cooldown = BAY_SWAP_COOLDOWN;
-            out.events.push(GarageEvent::SwapRequested {
-                bay_id: bay.bay_id.clone(),
-                machine_id: bay.machine_id.clone(),
-            });
-        }
     }
 
     out
@@ -440,9 +388,9 @@ mod tests {
             .clone()
     }
 
-    fn run(g: &mut InteractiveGarage, pos: Vec3, swap: bool, secs: f32) -> Vec<GarageStepOutcome> {
+    fn run(g: &mut InteractiveGarage, pos: Vec3, secs: f32) -> Vec<GarageStepOutcome> {
         let steps = (secs / 0.1).round() as usize;
-        (0..steps).map(|_| step_garage(g, pos, swap, 0.1)).collect()
+        (0..steps).map(|_| step_garage(g, pos, 0.1)).collect()
     }
 
     const FAR: Vec3 = Vec3::new(10_000.0, 0.0, 10_000.0);
@@ -451,7 +399,7 @@ mod tests {
     fn door_opens_when_rider_approaches() {
         let mut g = city();
         let near = g.position + Vec3::new(0.0, 0.0, 15.0);
-        let outs = run(&mut g, near, false, 2.0);
+        let outs = run(&mut g, near, 2.0);
         assert!((g.door.open_fraction - 1.0).abs() < 1e-5);
         assert!(
             outs.iter()
@@ -467,7 +415,7 @@ mod tests {
     fn door_opens_smoothly_not_instantly() {
         let mut g = city();
         let p = g.position;
-        step_garage(&mut g, p, false, 0.1);
+        step_garage(&mut g, p, 0.1);
         assert!(g.door.open_fraction > 0.0 && g.door.open_fraction < 0.2);
     }
 
@@ -475,8 +423,8 @@ mod tests {
     fn door_closes_when_rider_leaves() {
         let mut g = city();
         let p = g.position;
-        run(&mut g, p, false, 2.0);
-        let outs = run(&mut g, FAR, false, 2.0);
+        run(&mut g, p, 2.0);
+        let outs = run(&mut g, FAR, 2.0);
         assert_eq!(g.door.open_fraction, 0.0);
         assert!(
             outs.iter()
@@ -488,7 +436,7 @@ mod tests {
     fn rider_outside_trigger_keeps_door_shut() {
         let mut g = city();
         let edge = g.position + Vec3::new(g.trigger_radius + 1.0, 0.0, 0.0);
-        run(&mut g, edge, false, 3.0);
+        run(&mut g, edge, 3.0);
         assert_eq!(g.door.open_fraction, 0.0);
     }
 
@@ -499,11 +447,11 @@ mod tests {
         assert_eq!(g.door_style, GarageDoorStyle::BlastDoor);
         assert!(g.door.locked);
         let p = g.position;
-        run(&mut g, p, true, 5.0);
+        run(&mut g, p, 5.0);
         assert_eq!(g.door.open_fraction, 0.0);
         unlock_garage(&mut g);
         let p = g.position;
-        run(&mut g, p + Vec3::X * 15.0, false, 5.0);
+        run(&mut g, p + Vec3::X * 15.0, 5.0);
         assert!((g.door.open_fraction - 1.0).abs() < 1e-5);
     }
 
@@ -514,76 +462,55 @@ mod tests {
             .unwrap()
             .clone();
         let p = g.position;
-        let out = step_garage(&mut g, p, true, 0.5);
+        let out = step_garage(&mut g, p, 0.5);
         assert_eq!(out.heal_hp, 0.0);
-        assert!(out.swap_machine().is_none());
+        assert!(!g.allows_trade(p));
     }
 
     #[test]
     fn turntables_rotate_and_wrap() {
         let mut g = city();
-        step_garage(&mut g, FAR, false, 1.0);
+        step_garage(&mut g, FAR, 1.0);
         for bay in &g.bays {
             assert!((bay.spin_angle - TURNTABLE_SPIN_RATE).abs() < 1e-5);
         }
-        run(&mut g, FAR, false, 30.0);
+        run(&mut g, FAR, 30.0);
         for bay in &g.bays {
             assert!((0.0..TAU).contains(&bay.spin_angle));
         }
     }
 
     #[test]
-    fn driving_onto_open_bay_requests_swap_with_cooldown() {
+    fn a_bay_becomes_available_only_when_the_door_opens() {
         let mut g = city();
-        let p = g.position;
-        run(&mut g, p, false, 2.0);
-        assert!(g.door.is_passable());
-        let bay_pos = g.bay_world_position(&g.bays[1]);
-        let expected = g.bays[1].machine_id.clone();
-        let out = step_garage(&mut g, bay_pos, false, 0.1);
-        assert_eq!(out.swap_machine(), Some(expected.as_str()));
-        assert!(g.bays[1].swap_cooldown > 0.0);
-        // Still on the pad: no repeat swap during cooldown.
-        let out = step_garage(&mut g, bay_pos, false, 0.1);
-        assert!(out.swap_machine().is_none());
-        // After cooldown expires it can swap again.
-        let outs = run(&mut g, bay_pos, false, BAY_SWAP_COOLDOWN + 0.2);
-        assert!(
-            outs.iter()
-                .any(|o| o.swap_machine() == Some(expected.as_str()))
-        );
+        let p = g.bay_world_position(&g.bays[1]);
+        step_garage(&mut g, p, 0.1);
+        assert!(!g.allows_trade(p));
+        run(&mut g, p, 1.0);
+        assert!(g.allows_trade(p));
+        assert!(!g.allows_trade(FAR));
+        g.door.locked = true;
+        assert!(!g.allows_trade(p));
     }
 
     #[test]
-    fn bay_does_not_swap_while_door_closed() {
+    fn sitting_on_a_pad_never_changes_a_machine() {
         let mut g = city();
-        let bay_pos = g.bay_world_position(&g.bays[0]);
-        let out = step_garage(&mut g, bay_pos, false, 0.1);
-        assert!(out.swap_machine().is_none());
-    }
-
-    #[test]
-    fn hold_swap_picks_nearest_ready_bay() {
-        let mut g = city();
-        let p = g.position;
-        run(&mut g, p, false, 2.0);
-        let near_bay2 = g.bay_world_position(&g.bays[2]) + Vec3::new(0.0, 0.0, 5.0);
-        let out = step_garage(&mut g, near_bay2, true, 0.1);
-        assert_eq!(out.swap_machine(), Some(g.bays[2].machine_id.as_str()));
-        // Bay 2 cooling down: next hold falls back to another bay.
-        let out = step_garage(&mut g, near_bay2, true, 0.1);
-        let m = out.swap_machine().unwrap().to_string();
-        assert_eq!(m, g.bays[1].machine_id);
+        let p = g.bay_world_position(&g.bays[2]);
+        let initial = g.bays[2].machine_id.clone();
+        run(&mut g, p, 12.0);
+        assert_eq!(g.bays[2].machine_id, initial);
+        assert!(g.allows_trade(p));
     }
 
     #[test]
     fn repair_ring_heals_inside_only() {
         let mut g = city();
         let p = g.position;
-        let out = step_garage(&mut g, p + Vec3::X * 5.0, false, 0.5);
+        let out = step_garage(&mut g, p + Vec3::X * 5.0, 0.5);
         assert!((out.heal_hp - g.repair_hp_per_sec * 0.5).abs() < 1e-5);
         let outside = g.position + Vec3::X * (g.repair_radius + 1.0);
-        let out = step_garage(&mut g, outside, false, 0.5);
+        let out = step_garage(&mut g, outside, 0.5);
         assert_eq!(out.heal_hp, 0.0);
     }
 
@@ -651,7 +578,7 @@ mod tests {
         // 8 m west of the west bay: 35 m from the garage origin.
         let outside_bay = g.door_position - Vec3::X * 8.0;
         assert!(outside_bay.distance(g.position) > g.trigger_radius);
-        run(&mut g, outside_bay, false, 2.0);
+        run(&mut g, outside_bay, 2.0);
         assert!(g.door.is_passable());
     }
 
@@ -659,7 +586,7 @@ mod tests {
     fn negative_dt_is_ignored() {
         let mut g = city();
         let p = g.position;
-        step_garage(&mut g, p, false, -1.0);
+        step_garage(&mut g, p, -1.0);
         assert_eq!(g.door.open_fraction, 0.0);
     }
 }

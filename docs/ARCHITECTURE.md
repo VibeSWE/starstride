@@ -4,19 +4,40 @@
 
 ```text
 src/
-  lib.rs          -> App bootstrap (DefaultPlugins, WASM canvas/asset config, PhysicsPlugins)
+  lib.rs          -> Native, browser and touch renderer setup
+  web_scenes.rs   -> glTF component registrations for browser builds
   config.rs       -> GameData resource + serde schemas for machines.json / tracks.json
   physics.rs      -> Pure deterministic HoverKinematics simulation + headless unit tests
   game/
     mod.rs        -> StarstrideGamePlugin
     world.rs      -> Sky Meadow track geometry, lighting, boost pads, ramps, static colliders
-    racer.rs      -> Player input (keyboard + gamepad), HoverKinematics stepping, follow camera
+    racer.rs      -> Keyboard, gamepad and touch input, hover movement and follow camera
+    garage.rs     -> Shared ride selection, confirmation and session rules
+    garage/       -> Parked machines, service deck camera and desktop controls
+    mobile.rs     -> Browser input packets, menu actions, course readiness and shadow settings
+    mobile/       -> Touch telemetry, scenery visibility and headless tests
     hud.rs        -> Speed, machine, flight state, and boost charge gauge overlay
+web/
+  device.js       -> One startup decision for touch layout and release engine
+  controls.js     -> Pointer ownership, latched taps and pixel budgets
+  touch.js        -> Browser events, layout, rendering scale and HUD updates
+  view.js         -> Touch menu, garage, driving controls, pause and results markup
+  touch.css       -> Safe areas, portrait and landscape layouts
 ```
+
+## Phone browser
+
+Trunk inlines `web/device.js` in the page head. An optimized release selects a touch or desktop engine before fetching WebAssembly. The touch build omits Bevy's UI, sprite and text plugins. Both browser variants use static reflection registration for the glTF components in `web_scenes.rs`. Its headless test loads every shipped model into an empty registry configured with that list.
+
+The menu loads the current rider, machine and course. Rival models and driving effects load at session entry, so changing courses in the menu does not load a new group of opponents.
+
+Touch mode keeps the native simulation, camera and session state and replaces the Bevy UI with a screen-resolution HTML overlay. In `PreUpdate`, the game reads held axes and one-shot commands before the state transition. It waits for the chosen course mesh or its fallback to load before launching. The UI stage sends selection changes, results, and driving telemetry back to the browser. Blurring the page cancels both pointers and queues a pause.
+
+Run `node --test tools/mobile_controls.test.mjs` for input ownership and resolution behavior. Run `cargo test game::mobile` for packet handling, navigation and scenery visibility.
 
 ## Physics Philosophy
 
-Realistic wheeled-vehicle physics feels stiff for a *Kirby Air Ride*-style game. Starstride instead layers a **tunable arcade kinematic hover controller** (`HoverKinematics`) over Avian3D world geometry:
+Native and browser builds share a fixed-step hover controller (`HoverKinematics`) and the same track, terrain, wall and rival collision code. Native builds also install Avian and its static floor. Browser builds skip this unused simulation.
 
 1. **Auto-acceleration:** Machines naturally cruise forward without needing a throttle key.
 2. **One-button charge/drift:** Holding the single action button brakes, sharpens turn rate for carving corners, and builds charge; releasing fires a directional speed burst.

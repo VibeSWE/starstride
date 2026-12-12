@@ -62,12 +62,12 @@ AIR_RIDE_GLBS = [
 FREE_RUN_WARP_HUBS = [
     ("city_showroom", 0.0, 128.0, False, False),
     ("forest_world_tree", -405.0, -320.0, False, False),
-    ("volcano_rim", 405.0, -320.0, False, False),
-    ("western_canyon", -405.0, 320.0, False, False),
-    ("harbor_marina", 405.0, 330.0, False, False),
-    ("glacier_ski_jump", 0.0, -515.0, False, False),
-    ("meadows_hub", 0.0, 495.0, False, False),
-    ("cavern_hub", 0.0, -280.0, False, True),
+    ("volcano_rim", 393.11, -331.24, False, False),
+    ("western_canyon", -415.0, 305.0, False, False),
+    ("harbor_marina", 390.0, 340.0, False, False),
+    ("glacier_ski_jump", 10.0, -561.0, False, False),
+    ("meadows_hub", -16.0, 495.0, False, False),
+    ("cavern_hub", 0.0, -260.0, False, True),
     ("sky_citadel_hub", 0.0, -90.0, True, False),
 ]
 

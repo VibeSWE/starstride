@@ -2,8 +2,10 @@ use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 
 use super::{
+    app_state::AppState,
     model,
     racer::{MachineModelRoot, PlayerRacer, RacerControlSnapshot, RiderModelRoot},
+    rivals::AiRival,
     schedule::StarstrideSet,
     wasm_perf::ActiveEffectiveSpec,
 };
@@ -20,6 +22,7 @@ use crate::animation::{
     machine_profiles::{
         MachinePartRole, classify_machine_node, compute_part_transform_delta, machine_profile,
     },
+    mount::{FollowThrough, Sockets},
     pose::{CombinedAnimPose, PartDelta},
     secondary_motion::SecondaryMotionState,
     state_machine::{AnimInputs, AnimStateMachine, PlayerAnimState},
@@ -43,14 +46,76 @@ impl Plugin for AnimatorPlugin {
         app.add_systems(
             Update,
             (
-                ensure_vfx_children,
+                ensure_vfx_children.run_if(not(in_state(AppState::MainMenu))),
                 bind_articulated_rig_nodes,
                 step_player_animation,
                 apply_rig_and_vfx_transforms,
+                animate_rivals,
             )
                 .chain()
+                .run_if(not(in_state(AppState::Paused)))
+                .run_if(not(in_state(AppState::Garage)))
                 .in_set(StarstrideSet::Animation),
         );
+    }
+}
+
+#[derive(Component)]
+pub(super) enum RivalPart {
+    Deck,
+    Rider,
+}
+
+/// Rivals share the player's rig mounts and silhouette cues. A small phase
+/// offset keeps the starting grid from bobbing in perfect unison.
+fn animate_rivals(
+    time: Res<Time>,
+    data: Res<GameData>,
+    mut elapsed: Local<f32>,
+    rivals: Query<(&AiRival, &HoverKinematics, &super::bumps::BumpMotion)>,
+    mut parts: Query<(&ChildOf, &RivalPart, &mut Transform)>,
+) {
+    *elapsed += time.delta_secs().min(0.1);
+    for (parent, part, mut tf) in &mut parts {
+        let Ok((r, k, bump)) = rivals.get(parent.parent()) else {
+            continue;
+        };
+        let spec = &data.machines[r.machine_index];
+        let phase = *elapsed * 4.7 + r.slot as f32 * 2.2;
+        let speed = (k.forward_speed / spec.max_speed).clamp(0., 1.);
+        let thrust = k.boost_flash;
+        let lift = (k.vertical_velocity / 24.).clamp(-1., 1.);
+        let mut deck = Transform::from_xyz(0., phase.sin() * 0.055 - k.charge * 0.14, 0.);
+        deck.scale = Vec3::new(
+            1. + k.charge * 0.09,
+            1. - k.charge * 0.15,
+            1. + thrust * 0.18,
+        );
+        deck.rotation = Quat::from_euler(
+            EulerRot::YXZ,
+            0.,
+            -0.08 * speed + 0.15 * lift + 0.10 * thrust,
+            k.roll * 0.35 + bump.bank(k),
+        );
+        *tf = match *part {
+            RivalPart::Deck => deck,
+            RivalPart::Rider => Sockets::get(&spec.id).seated(
+                deck,
+                PartDelta {
+                    rotation_euler: Vec3::new(
+                        -0.28 * speed + 0.3 * thrust,
+                        k.roll * 0.72 + phase.cos() * 0.06,
+                        k.roll * 0.6,
+                    ),
+                    scale_mult: Vec3::new(
+                        1. + k.charge * 0.08,
+                        1. - k.charge * 0.18 + thrust * 0.07,
+                        1.,
+                    ),
+                    ..PartDelta::IDENTITY
+                },
+            ),
+        };
     }
 }
 
@@ -71,6 +136,9 @@ pub struct PlayerAnimRuntime {
     pub charge_sfx_cd: f32,
     pub rail_sfx_cd: f32,
     pub vfx_spawned: bool,
+    pub follow: FollowThrough,
+    pub elapsed: f32,
+    pub base_pose: CombinedAnimPose,
 }
 
 impl Default for PlayerAnimRuntime {
@@ -90,6 +158,9 @@ impl Default for PlayerAnimRuntime {
             charge_sfx_cd: 0.0,
             rail_sfx_cd: 0.0,
             vfx_spawned: false,
+            follow: FollowThrough::default(),
+            elapsed: 0.,
+            base_pose: CombinedAnimPose::IDENTITY,
         }
     }
 }
@@ -108,6 +179,7 @@ struct BoundMachinePart {
 #[derive(Component, Clone, Copy)]
 struct BoundRiderPart {
     role: RiderPartRole,
+    blink: bool,
     rest: Transform,
     pivot: Vec3,
 }
@@ -155,6 +227,18 @@ fn pivot_for_rider_node(character_id: &str, node: &str) -> Vec3 {
         ("pip", "antenna" | "antenna_star") => Vec3::new(0.0, 0.620, 0.0),
         ("blitz", "tail" | "tail_tip") => Vec3::new(0.0, 0.220, 0.340),
         ("blitz" | "vesper", "ears" | "ear_tips") => Vec3::new(0.0, 0.580, 0.0),
+        (_, "eyes" | "eye_highlights") => {
+            let h = match character_id {
+                "tock" => 0.58,
+                "blitz" => 0.49,
+                "bolder" => 0.46,
+                "nimba" => 0.40,
+                "mr_flying_jelly_bean" => 0.55,
+                "vesper" => 0.48,
+                _ => 0.43,
+            };
+            Vec3::Y * h
+        }
         (_, "hands" | "fists") => Vec3::new(0.0, 0.310, -0.020),
         _ => Vec3::ZERO,
     }
@@ -296,6 +380,7 @@ fn bind_articulated_rig_nodes(
                     let pivot = pivot_for_rider_node(rider_id, clean);
                     commands.entity(ent).insert(BoundRiderPart {
                         role,
+                        blink: matches!(clean, "eyes" | "eye_highlights"),
                         rest: *tf,
                         pivot,
                     });
@@ -351,8 +436,12 @@ fn step_player_animation(
         return;
     };
 
-    let dt = time.delta_secs().clamp(0.0, 0.05);
-    let elapsed = time.elapsed_secs();
+    let dt = time.delta_secs().clamp(0.0, 0.10);
+    runtime.elapsed += dt;
+    let elapsed = runtime.elapsed;
+    if let Some((side, strength)) = ctrl.impact {
+        runtime.follow.impact(side, strength);
+    }
     runtime.wing_sfx_cd = (runtime.wing_sfx_cd - dt).max(0.0);
     runtime.charge_sfx_cd = (runtime.charge_sfx_cd - dt).max(0.0);
     runtime.rail_sfx_cd = (runtime.rail_sfx_cd - dt).max(0.0);
@@ -409,7 +498,7 @@ fn step_player_animation(
     };
 
     if sm.step(&inputs, dt).is_some() {
-        runtime.prev_pose = runtime.active_pose;
+        runtime.prev_pose = runtime.base_pose;
     }
 
     secondary.step(
@@ -446,6 +535,35 @@ fn step_player_animation(
 
     // Blend smoothly from previous pose during transitions
     let mut pose = runtime.prev_pose.lerp(target_pose, sm.blend_alpha());
+
+    // Do not feed the additive springs back into the next crossfade.
+    runtime.base_pose = pose;
+    let (lean, recoil, compression) = runtime.follow.step(ctrl.steer, dt);
+    let load = kin.charge * 0.17 + compression * 0.22;
+    let stretch = kin.boost_flash * 0.095 - load;
+    pose.rider.root.scale_mult *= Vec3::new(1. - stretch * 0.5, 1. + stretch, 1. - stretch * 0.4);
+    pose.rider.root.rotation_euler.y -= lean * 0.14;
+    pose.rider.root.rotation_euler.z -= lean * 0.09 + recoil * 0.52;
+    pose.rider.root.rotation_euler.x -= compression * 0.36;
+    pose.rider.root.offset.x += recoil * 0.095;
+    pose.machine.root.offset.x += recoil * 0.12;
+    pose.machine.root.rotation_euler.z -= recoil * 0.20;
+    // Hands are a paired mesh. Rotate around the shoulder line to raise the
+    // outside arm while the inside arm tucks in.
+    pose.rider.hands.offset.x *= 0.38;
+    pose.rider.hands.rotation_euler.z -= lean * 0.32 - recoil * 0.39;
+    pose.rider.hands.scale_mult.x *= 1. + (lean.abs() * 0.12 + compression * 0.24);
+    if sm.current == PlayerAnimState::IdleHover {
+        let cycle = elapsed.rem_euclid(5.6);
+        let wave = (std::f32::consts::PI * ((cycle - 1.05) / 1.45).clamp(0., 1.))
+            .sin()
+            .powi(2);
+        pose.rider.hands.offset.y += wave * 0.115;
+        pose.rider.hands.rotation_euler.z += wave * (0.39 + (cycle * 16.).sin() * 0.15);
+        pose.rider.root.rotation_euler.y += wave * 0.27;
+        pose.rider.root.rotation_euler.z -= wave * 0.1;
+        pose.rider.root.scale_mult.y += 0.026 * (elapsed * 3.4).sin();
+    }
 
     // Layer deterministic secondary follow-through springs onto headgear, trailing cloth & facial flair
     pose.rider.headgear.offset += secondary.headgear_spring.value * char_prof.headgear_bounce_mult;
@@ -707,7 +825,8 @@ fn sample_state_pose(
         }
         PlayerAnimState::QuickSpinTwirl => {
             let progress = (spin.spin_angle / (std::f32::consts::TAU * 2.0)).clamp(0.0, 1.0);
-            let s = sample_quick_spin(progress, spin.spin_angle);
+            // The interpolated racer root already performs the full spin.
+            let s = sample_quick_spin(progress, 0.);
             pose.machine.root = PartDelta {
                 offset: s.machine_offset,
                 rotation_euler: s.machine_euler,
@@ -798,6 +917,15 @@ fn sample_state_pose(
         let _ = landing.step(dt);
     }
 
+    if matches!(
+        state,
+        PlayerAnimState::CruiseGlide | PlayerAnimState::DriftCarve
+    ) {
+        // Kinematics supplies the main bank. Add only the board's flexible tilt.
+        pose.machine.root.rotation_euler.z *= 0.43;
+        pose.rider.root.rotation_euler.z *= 0.6;
+    }
+
     runtime.spinner_angle =
         (runtime.spinner_angle + wheel_spin_rate * dt).rem_euclid(std::f32::consts::TAU);
     runtime.wing_flap_rad = wing_flap;
@@ -865,15 +993,13 @@ fn apply_rig_and_vfx_transforms(
     let pose = runtime.active_pose;
     let mach_prof = machine_profile(&game_data.active_machine().id);
 
-    // Apply whole-machine squash/stretch/bob directly to MachineModelRoot (prevents child shear!)
+    let deck = pose.machine.root.apply_to(&Transform::IDENTITY);
     for mut tf in &mut machine_root_q {
-        *tf = pose.machine.root.apply_to(&Transform::IDENTITY);
+        *tf = deck;
     }
-
-    // Apply rider root posture atop the seat (0, 0.35, 0.05)
-    let rider_rest = Transform::from_xyz(0.0, 0.35, 0.05);
+    let sockets = Sockets::get(&game_data.active_machine().id);
     for mut tf in &mut rider_root_q {
-        *tf = pose.rider.root.apply_to(&rider_rest);
+        *tf = sockets.seated(deck, pose.rider.root);
     }
 
     // Apply pivot-aware articulated transforms to every bound machine part
@@ -895,7 +1021,7 @@ fn apply_rig_and_vfx_transforms(
 
     // Apply pivot-aware articulated transforms to every bound rider part
     for (part, mut tf) in &mut rider_parts_q {
-        let delta = match part.role {
+        let mut delta = match part.role {
             RiderPartRole::Body => pose.rider.body,
             RiderPartRole::Hands => pose.rider.hands,
             RiderPartRole::Feet => pose.rider.feet,
@@ -909,6 +1035,11 @@ fn apply_rig_and_vfx_transforms(
                 scale_mult: Vec3::ONE,
             },
         };
+        if part.blink {
+            let phase = runtime.elapsed.rem_euclid(4.7);
+            let lid = (1. - (phase - 3.12).abs() / 0.095).clamp(0., 1.);
+            delta.scale_mult.y *= 1. - lid * 0.93;
+        }
         *tf = apply_pivot_delta(
             &part.rest,
             part.pivot,
@@ -941,7 +1072,23 @@ fn apply_rig_and_vfx_transforms(
         };
         vis.set_if_neq(desired);
         if show {
-            tf.scale = Vec3::splat(scale.clamp(0.1, 4.0));
+            let s = scale.clamp(0.1, 4.0);
+            match slot {
+                VfxSlot::GlideWind => {
+                    // Skim the wake along the wingtips, leaving the rider's
+                    // silhouette and the landing indicator unobstructed.
+                    tf.scale = Vec3::new(1.12 * s, 0.24 * s, 0.97 * s);
+                    tf.translation =
+                        Vec3::new(0., -0.14, 0.44 + 0.14 * (runtime.elapsed * 7.).sin());
+                }
+                VfxSlot::BoostCone => {
+                    let [_, y, z] = Sockets::get(&game_data.active_machine().id).exhaust;
+                    tf.translation = deck.transform_point(Vec3::new(0., y, z + 0.48 * s));
+                    tf.rotation = deck.rotation;
+                    tf.scale = Vec3::new(0.81 * s, 0.81 * s, s);
+                }
+                _ => tf.scale = Vec3::splat(s),
+            }
         }
     }
 }
