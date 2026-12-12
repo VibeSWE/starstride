@@ -57,7 +57,7 @@ pub struct FeedbackHudPlugin;
 
 impl Plugin for FeedbackHudPlugin {
     fn build(&self, app: &mut App) {
-        if app.world().contains_resource::<super::mobile::TouchInput>() {
+        if super::mobile::uses_touch(app) {
             return;
         }
         app.init_resource::<FeedbackHudCache>()

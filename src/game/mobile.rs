@@ -51,7 +51,21 @@ mod browser {
     pub fn show(_: &str) {}
 }
 
-pub(super) use browser::enabled;
+const TOUCH_ONLY: bool = cfg!(all(target_arch = "wasm32", feature = "touch-only"));
+
+pub(super) fn enabled() -> bool {
+    // This also mounts the controls before the window is sized.
+    let active = browser::enabled();
+    assert!(
+        !TOUCH_ONLY || active,
+        "The touch build requires touch controls"
+    );
+    active
+}
+
+pub(super) fn uses_touch(app: &App) -> bool {
+    TOUCH_ONLY || app.world().contains_resource::<TouchInput>()
+}
 
 pub(super) fn install(app: &mut App) {
     scenery::install(app);

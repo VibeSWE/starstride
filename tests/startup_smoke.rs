@@ -120,6 +120,28 @@ fn full_game_plugin_boots_and_walks_every_state_without_panicking() {
 }
 
 #[test]
+fn grid_and_driving_effects_load_on_race_entry() {
+    fn effects_spawned(app: &mut App) -> bool {
+        app.world_mut()
+            .query::<&starstride::game::animator::PlayerAnimRuntime>()
+            .single(app.world())
+            .unwrap()
+            .vfx_spawned
+    }
+    let mut app = headless_app();
+    step(&mut app, 5);
+    assert_eq!(rival_count(&mut app), 0);
+    assert!(!effects_spawned(&mut app));
+    go_to(&mut app, AppState::Countdown);
+    assert_eq!(rival_count(&mut app), starstride::game::rivals::RIVAL_COUNT);
+    assert!(effects_spawned(&mut app));
+    go_to(&mut app, AppState::MainMenu);
+    assert_eq!(rival_count(&mut app), 0);
+    go_to(&mut app, AppState::Countdown);
+    assert_eq!(rival_count(&mut app), starstride::game::rivals::RIVAL_COUNT);
+}
+
+#[test]
 fn every_stadium_finale_runs_and_reaches_results() {
     let mut app = headless_app();
     step(&mut app, 3);

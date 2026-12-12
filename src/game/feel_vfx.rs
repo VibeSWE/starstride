@@ -109,7 +109,11 @@ impl Plugin for FeelVfxPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             Update,
-            (attach_feel_vfx_children, auto_spawn_setpieces).in_set(StarstrideSet::WorldSync),
+            (
+                attach_feel_vfx_children.run_if(not(in_state(AppState::MainMenu))),
+                auto_spawn_setpieces,
+            )
+                .in_set(StarstrideSet::WorldSync),
         )
         .add_systems(
             Update,

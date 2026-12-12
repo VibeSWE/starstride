@@ -1,7 +1,30 @@
 // Run with node --test tools/mobile_controls.test.mjs (Node 22.7+).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Controls, FrameBudget, preferTouch, renderScale } from "../web/controls.js";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import { Controls, FrameBudget, renderScale } from "../web/controls.js";
+
+const device = readFileSync(new URL("../web/device.js", import.meta.url), "utf8");
+function preferTouch(override, coarse, touchPoints, width, height) {
+  let touch;
+  const classList = {
+    toggle(name, value) {
+      assert.equal(name, "touch");
+      touch = value;
+    },
+  };
+  runInNewContext(device, {
+    URLSearchParams,
+    location: { search: override == null ? "" : "?touch=" + override },
+    matchMedia: () => ({ matches: coarse }),
+    navigator: { maxTouchPoints: touchPoints },
+    innerWidth: width,
+    innerHeight: height,
+    document: { documentElement: { classList } },
+  });
+  return touch;
+}
 
 test("phones and tablets pick touch automatically, with explicit overrides on hybrids", () => {
   assert(preferTouch(null, true, 0, 844, 390));
@@ -11,6 +34,53 @@ test("phones and tablets pick touch automatically, with explicit overrides on hy
   assert(!preferTouch(null, false, 10, 1920, 1080));
   assert(!preferTouch("0", true, 5, 390, 844));
   assert(preferTouch("1", false, 0, 1920, 1080));
+});
+
+// Exercise the actual inline loader before executing either generated module.
+const loader = readFileSync(new URL("./release_loader.html", import.meta.url), "utf8")
+  .split("<script>")[1].split("</script>")[0];
+
+function startDownload(touch, fetch) {
+  const builds = {};
+  for (const name of ["desktop", "touch"]) {
+    builds[name] = {
+      js: name + ".js", jsIntegrity: "js-" + name,
+      wasm: name + ".wasm", wasmIntegrity: "wasm-" + name,
+    };
+  }
+  const links = [];
+  const document = {
+    querySelector: () => ({ textContent: JSON.stringify(builds) }),
+    documentElement: { classList: { contains: name => name === "touch" && touch } },
+    createElement: () => ({}),
+    head: { append: link => links.push(link) },
+  };
+  const engine = runInNewContext(loader + "\nengine", { document, fetch });
+  return { engine, links };
+}
+
+test("each device requests a single matching engine and passes its response through", async () => {
+  for (const name of ["touch", "desktop"]) {
+    const calls = [];
+    const response = { ok: true };
+    const { engine, links } = startDownload(name === "touch", async (url, options) => {
+      calls.push([url, options.integrity]);
+      return response;
+    });
+    assert.equal(await engine.download, response);
+    assert.deepEqual(calls, [[name + ".wasm", "wasm-" + name]]);
+    assert.equal(engine.js, name + ".js");
+    assert.equal(links.length, 1);
+    assert.equal(links[0].href, engine.js);
+    assert.equal(links[0].integrity, "js-" + name);
+  }
+});
+
+test("an HTTP error or rejected download reaches the reload path", async () => {
+  for (const fetch of [async () => ({ ok: false }), async () => { throw new Error("offline"); }]) {
+    const { engine } = startDownload(true, fetch);
+    assert.equal(await engine.download, null);
+  }
 });
 
 function ride() {

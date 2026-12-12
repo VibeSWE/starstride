@@ -4,15 +4,16 @@ Run these commands from the repository root. You need Rust, Trunk, Python 3, Doc
 
 ## 1. Build and verify the release bundle
 
+Install Binaryen (`wasm-opt`), gzip and Brotli. The release script runs Trunk for both interfaces, verifies the files, and reports compressed engine sizes.
+
 ```sh
 rustup target add wasm32-unknown-unknown
-trunk build --release
-python3 tools/verify_wasm_bundle.py
+tools/build_wasm_release.sh
 ```
 
-Serve the whole `dist/` directory at the site root over HTTPS. Keep `web/`, `assets/`, the hashed JavaScript and WebAssembly files together with `index.html`. The generated bindings import `web/touch.js` on all browsers. Serve JavaScript as `application/javascript` or `text/javascript`, CSS as `text/css`, and WebAssembly as `application/wasm`. Revalidate the unversioned files under `web/` when deploying a new build. The bundled Nginx configuration handles these rules.
+Deploy the entire `dist/` directory at the site root. Both engine pairs must be present. The page checks the input device and the optional `?touch=1` or `?touch=0` override before fetching one pair. The loader starts the course preview requests while the engine downloads. If you need a single universal module for development, use `trunk build --release`.
 
-For smaller phone downloads, run `tools/build_wasm_release.sh` with Binaryen, gzip and Brotli installed. It optimizes the module, updates its filename and integrity hash, and verifies the bundle. The Dockerfile precompresses the site for transfer.
+The bundled Dockerfile precompresses the files. Nginx serves matching Brotli or gzip responses, uses `application/wasm` for WASM and caches fingerprinted files for one year. Keep `index.html` and the unversioned `web/` modules revalidating so a return visit picks up changes. Use HTTPS for browser Brotli support.
 
 Before publishing, check the [phone playtest](PLAYTEST_GUIDE.md#phone-playtest) and confirm the verifier passes.
 

@@ -1,7 +1,7 @@
 //! Three live AI rivals for Air Ride circuits and the City Trial Mega Island.
 //!
-//! Rivals are (re)spawned on a clean staggered grid whenever the active track
-//! changes or a session reset is requested, driven every frame in
+//! Rivals spawn on a clean staggered grid at session start, on an in-game track
+//! change or on a session reset. They are driven every frame in
 //! [`StarstrideSet::Physics`] with the same kinematics the player uses, and
 //! ranked against the player into [`LiveStandings`] for the HUD and Results.
 //!
@@ -122,9 +122,7 @@ impl Plugin for RivalsPlugin {
         app.insert_resource(LiveStandings::default())
             .add_systems(
                 Update,
-                (spawn_rivals_on_change, show_rivals)
-                    .chain()
-                    .in_set(StarstrideSet::WorldSync),
+                spawn_rivals_on_change.in_set(StarstrideSet::WorldSync),
             )
             .add_systems(
                 Update,
@@ -133,17 +131,6 @@ impl Plugin for RivalsPlugin {
                     .in_set(StarstrideSet::Feedback)
                     .run_if(in_state(AppState::Playing)),
             );
-    }
-}
-
-fn show_rivals(state: Res<State<AppState>>, mut rivals: Query<&mut Visibility, With<AiRival>>) {
-    let visible = if *state.get() == AppState::MainMenu {
-        Visibility::Hidden
-    } else {
-        Visibility::Inherited
-    };
-    for mut vis in &mut rivals {
-        vis.set_if_neq(visible);
     }
 }
 
@@ -257,6 +244,7 @@ fn spawn_rivals_on_change(
     data: Res<GameData>,
     terrain: Res<TerrainField>,
     mega: Res<MegaTerrainField>,
+    state: Res<State<AppState>>,
     reset: Option<Res<PendingSessionReset>>,
     existing: Query<Entity, With<AiRival>>,
     mut last_track: Local<Option<usize>>,
@@ -266,22 +254,22 @@ fn spawn_rivals_on_change(
     let reset_now = reset.as_ref().is_some_and(|r| r.requested);
     let reset_edge = reset_now && !*last_reset;
     *last_reset = reset_now;
-    let track_changed = *last_track != Some(data.active_track_index);
-    if !track_changed && !reset_edge {
+    // Browsing courses shouldn't fetch six hidden models for a grid that
+    // gets replaced when the player presses Start. Load it during countdown.
+    let track = data.active_track();
+    let grid = (*state.get() != AppState::MainMenu && !track.mode.is_free_run())
+        .then_some(data.active_track_index);
+    if *last_track == grid && !reset_edge {
         return;
     }
-    *last_track = Some(data.active_track_index);
-    *generation = generation.wrapping_add(1);
-
+    *last_track = grid;
     for entity in &existing {
         commands.entity(entity).despawn();
     }
-
-    let track = data.active_track();
-    // Free Run is a pure solo sandbox: no AI rivals.
-    if track.mode.is_free_run() {
+    if grid.is_none() {
         return;
     }
+    *generation = generation.wrapping_add(1);
     let seed = data.active_track_index.wrapping_mul(7) + *generation;
     let characters = pick_distinct_rival_indices(
         data.characters.len(),

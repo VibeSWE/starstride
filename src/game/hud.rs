@@ -181,7 +181,7 @@ pub struct HudPlugin;
 
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
-        if app.world().contains_resource::<super::mobile::TouchInput>() {
+        if super::mobile::uses_touch(app) {
             return;
         }
         app.init_resource::<ControlsHelpState>()

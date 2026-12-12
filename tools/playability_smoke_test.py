@@ -113,7 +113,7 @@ def main():
         errors.append(f"index.html: missing canvas with id {CANVAS_ID}")
     if not (finder.copies_web and finder.links_controls):
         errors.append("index.html must copy web/ and load web/touch.css")
-    for name in ("touch.css", "touch.js", "controls.js", "view.js"):
+    for name in ("device.js", "touch.css", "touch.js", "controls.js", "view.js"):
         path = ROOT / "web" / name
         if not path.is_file() or not path.stat().st_size:
             errors.append(f"Missing or empty web/{name}")

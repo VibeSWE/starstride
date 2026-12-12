@@ -6,6 +6,8 @@
 
 ## Phone playtest
 
+On a production build, check the network panel during a cold visit. The phone should fetch one `starstride-touch-…_bg.wasm` file. The course preview requests start while that file downloads. A normal reload should reuse the cached engine. Repeat with `?touch=0` and check that only the desktop engine loads. See the [download measurements](PERF_AND_FRAME_PACING.md#browser-downloads) for the timing method.
+
 Test the release build on both Android Chrome and iPhone Safari. Begin with a cold load and repeat with the cache warm. Record the device, OS, browser, orientation and graphics setting alongside any timing or capture. Desktop viewport tests can exercise layout and synthetic pointer input. Hardware checks cover real two-thumb handling, audio, GPU performance and operating-system gestures.
 
 1. Open the base URL. Check for the touch menu, readable rider and machine names, and reachable sound and help buttons. On a hybrid device, reload with `?touch=1` or `?touch=0` to force either interface.

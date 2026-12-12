@@ -4,10 +4,14 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Starstride — Arcade Hover Racer</title>
+    <link data-trunk rel="inline" href="web/device.js" />
     <link data-trunk rel="rust" data-cargo-profile="wasm-release" data-wasm-opt="0" />
     <link data-trunk rel="copy-dir" href="assets" />
     <link data-trunk rel="copy-dir" href="web" />
     <link rel="stylesheet" href="web/touch.css" />
+    <link rel="modulepreload" href="web/touch.js" />
+    <link rel="modulepreload" href="web/controls.js" />
+    <link rel="modulepreload" href="web/view.js" />
     <style>
       html,
       body {
@@ -124,7 +128,7 @@
       <div id="loading" role="status">
         <img src="assets/ui/starstride_logo.png" alt="Starstride" class="wordmark" />
         <div class="spinner"></div>
-        <div id="message">Downloading WebAssembly engine...</div>
+        <div id="message">Downloading Starstride…</div>
       </div>
       <canvas id="starstride-canvas" tabindex="0" aria-label="Starstride game"></canvas>
       <button id="fullscreen" class="pill" type="button" aria-pressed="false">⛶ Fullscreen</button>
@@ -179,7 +183,7 @@
         fail("Graphics paused. Reload to restart Starstride.");
       });
       function initializing() {
-        if (!loading.classList.contains("failed")) message.textContent = "Initializing WebGL2 renderer...";
+        if (!loading.classList.contains("failed")) message.textContent = "Preparing the track…";
       }
       document.addEventListener("load", (event) => {
         if (event.target.matches?.('link[rel="preload"][type="application/wasm"]')) initializing();
@@ -192,6 +196,7 @@
           const phone = document.getElementById("touch-ui");
           if (phone && !phone.dataset.screen) return false;
           stopWatchingCanvas();
+          performance.mark("starstride-ready");
           loading.classList.add("hidden");
           loading.setAttribute("aria-hidden", "true");
           canvas.focus({ preventScroll: true });

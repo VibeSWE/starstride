@@ -1,10 +1,7 @@
-import { Controls, FrameBudget, driving, preferTouch, renderScale } from "./controls.js";
+import { Controls, FrameBudget, driving, renderScale } from "./controls.js";
 import { icon, markup } from "./view.js";
 
-const active = preferTouch(
-  new URLSearchParams(location.search).get("touch"), matchMedia("(pointer: coarse)").matches,
-  navigator.maxTouchPoints, innerWidth, innerHeight,
-);
+const active = document.documentElement.classList.contains("touch");
 const controls = new Controls();
 const budget = new FrameBudget();
 const game = document.getElementById("game-container");
@@ -157,7 +154,6 @@ function fullscreen() {
 
 export function enabled() {
   if (!active || ui.isConnected) return active;
-  document.documentElement.classList.add("touch");
   scene = document.createElement("div");
   scene.id = "scene";
   canvas.before(scene);

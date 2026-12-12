@@ -61,11 +61,13 @@ trunk serve
 
 For a phone on the same trusted Wi-Fi network, open `http://<computer-LAN-IP>:8080/` using the computer's network address. The included Trunk configuration listens on all interfaces. Use a static HTTPS host for a shared build.
 
-Build the optimized static site into `dist/` with:
+For the smallest downloads, install Python 3, Binaryen (`wasm-opt`), Brotli and gzip. Build the static site into `dist/` and check the reported transfer sizes.
 
 ```bash
-trunk build --release
+tools/build_wasm_release.sh
 ```
+
+The site selects one engine per visit. The touch engine uses the HTML menus and omits the desktop text and UI renderer. Plain `trunk build --release` still produces a single universal engine.
 
 To serve the bundle with Docker or deploy it on Kubernetes, follow the build, deployment, and verification steps in the hosting guide. [Dockerfile](Dockerfile) · [Kubernetes template](deploy/k8s/starstride-template.yaml) · [WASM self-hosting guide](docs/SELF_HOSTING_WASM.md)
 
@@ -80,6 +82,7 @@ cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
 cargo check --target wasm32-unknown-unknown
+cargo check --target wasm32-unknown-unknown --features touch-only
 node --test tools/mobile_controls.test.mjs
 ```
 

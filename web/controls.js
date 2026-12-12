@@ -2,13 +2,6 @@
 // thumb, and latch momentary taps so a short press survives a slow frame.
 export const driving = screen => screen === "playing" || screen === "countdown";
 
-// A tablet with a mouse may report a fine primary pointer. Avoid
-// switching ordinary desktop browsers just because the window is small.
-export function preferTouch(override, coarse, touchPoints, width, height) {
-  if (override === "1" || override === "0") return override === "1";
-  return coarse || (touchPoints > 0 && Math.min(width, height) <= 1024);
-}
-
 const neutral = () => ({ x: 0, y: 0, charge: false, garage: false });
 const activeControls = new Set(["stick", "charge", "garage", "spin", "signature", "ability"]);
 

@@ -1,3 +1,4 @@
+#[cfg(not(target_arch = "wasm32"))]
 use avian3d::prelude::*;
 use bevy::ecs::system::SystemParam;
 use bevy::light::NotShadowCaster;
@@ -364,6 +365,7 @@ pub(super) fn switch_map(
             track.ground_color,
         ),
     ));
+    #[cfg(not(target_arch = "wasm32"))]
     commands.spawn((
         TrackScoped,
         RigidBody::Static,

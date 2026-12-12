@@ -49,8 +49,28 @@ On the island, the mobile camera hides mesh primitives entirely beyond the opaqu
 
 Use a physical phone for frame-time, thermal and battery measurements. Software WebGL on a desktop is useful for testing the switching logic and the HUD at different resolutions.
 
+## Browser downloads
+
+Run `tools/build_wasm_release.sh`, then serve the production image over HTTPS or localhost. Use a fresh browser profile for each cold run. Load `/?touch=1` and wait for the rider and track to appear before collecting the following in the browser console.
+
+```js
+const page = performance.getEntriesByType("navigation")[0];
+const files = [page, ...performance.getEntriesByType("resource")]
+  .filter(entry => new URL(entry.name).origin === location.origin);
+console.table({
+  requests: files.length,
+  encodedBytes: files.reduce((n, entry) => n + entry.encodedBodySize, 0),
+  menuMs: performance.getEntriesByName("starstride-ready")[0]?.startTime,
+  engineTransfers: files.filter(e => e.name.endsWith(".wasm")).map(e => e.transferSize),
+});
+```
+
+Expect one engine request per page load. Check `transferSize` for a cache hit on a normal reload. `encodedBodySize` describes the compressed resource even when it was cached. Record the initial menu and race entry separately. Starting a race fetches its opponents, driving effects and gameplay sounds.
+
+A Chromium browser test at 844 × 390 with Brotli compared the release to `14292fc`. The initial menu went from 37 requests and 5,297,353 encoded bytes to 22 requests and 3,113,443 bytes. Median navigation to the touch menu was 9.47 s before and 5.39 s after, across three cold loads each. Only the WASM response was rate limited, using Nginx `limit_rate 500000` on localhost. The timing endpoint was the loading overlay becoming hidden. Real phone network latency, compilation and rendering costs vary.
+
 ## Geometry and transfer budgets
 
 The shared native/WebGL2 catalog contains **88 GLBs totaling 18,795,136 bytes**. Drawing scene zero of each file once would submit **2,075 primitive instances and 568,844 triangles** in one unbatched geometry pass. The audit walks scene nodes and counts indexed or non-indexed primitives per mesh instance. Actual frame draws depend on visible instances, batching, shadows and other passes. The largest GLB is `sunport_city.glb` at 4,989,080 bytes.
 
-Suggested initial review thresholds are **5 MiB per GLB**, **17 MiB for the raw catalog**, and **10 MiB gzip for the release WASM binary**. The catalog exceeds the 17 MiB review threshold and remains below the 20,000,000-byte limit in `validate_all_assets.py`. Check raw GLB sizes with the audit and compressed WASM size with `gzip -c -9 dist/*.wasm | wc -c` after a clean release Trunk build. Profile the busiest visible scene on each target to set a draw ceiling that meets the frame target.
+Suggested initial review thresholds are **5 MiB per GLB**, **17 MiB for the raw catalog**, and **10 MiB gzip for the release WASM binary**. The catalog exceeds the 17 MiB review threshold and remains below the 20,000,000-byte limit in `validate_all_assets.py`. Check raw GLB sizes with the audit. Read the per-engine gzip and Brotli sizes printed by the release script. Adding both engine sizes together overstates the transfer for one visit. Profile the busiest visible scene on each target to set a draw ceiling that meets the frame target.

@@ -52,3 +52,6 @@ jobs:
 
       - name: Check WebAssembly target
         run: cargo check --target wasm32-unknown-unknown
+
+      - name: Check touch-only WebAssembly target
+        run: cargo check --target wasm32-unknown-unknown --features touch-only

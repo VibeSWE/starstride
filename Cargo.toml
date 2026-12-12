@@ -14,6 +14,11 @@ path = "src/lib.rs"
 name = "starstride"
 path = "src/main.rs"
 
+[features]
+# The optimized site picks exactly one WASM module. The default Trunk build
+# still runs both interfaces, including automatic touch detection.
+touch-only = []
+
 [dependencies]
 # Bevy is trimmed to exactly what Starstride uses so the WebAssembly download
 # stays small. Deliberately NOT enabled: picking, gizmos, post-process / anti-alias
@@ -29,7 +34,6 @@ bevy = { version = "0.20", default-features = false, features = [
     "bevy_asset",
     "bevy_log",
     "bevy_state",
-    "reflect_auto_register",
     # Platform: native Linux windows, WebGL2 in browsers, input
     "bevy_winit",
     "bevy_window",
@@ -53,7 +57,6 @@ bevy = { version = "0.20", default-features = false, features = [
     "bevy_core_pipeline",
     "bevy_pbr",
     "bevy_gltf",
-    "bevy_scene",
     "bevy_world_serialization",
     # HUD / menus
     "bevy_text",
@@ -68,11 +71,17 @@ avian3d = { version = "0.8", default-features = false, features = ["3d", "parry-
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+bevy = { version = "0.20", default-features = false, features = ["bevy_scene", "reflect_auto_register"] }
+
 [dev-dependencies]
 # Test builds only: real system/component names in B0001 and missing-resource panics.
 bevy = { version = "0.20", default-features = false, features = ["debug"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+# Bevy dependencies enable the inventory backend transitively. Select the
+# static backend here, and register only our glTF components in web_scenes.
+bevy = { version = "0.20", default-features = false, features = ["reflect_auto_register_static"] }
 console_error_panic_hook = "0.1"
 wasm-bindgen = "0.2"
 

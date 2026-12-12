@@ -46,7 +46,7 @@ impl Plugin for AnimatorPlugin {
         app.add_systems(
             Update,
             (
-                ensure_vfx_children,
+                ensure_vfx_children.run_if(not(in_state(AppState::MainMenu))),
                 bind_articulated_rig_nodes,
                 step_player_animation,
                 apply_rig_and_vfx_transforms,

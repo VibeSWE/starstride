@@ -21,7 +21,7 @@ pub struct MenuPlugin;
 impl Plugin for MenuPlugin {
     fn build(&self, app: &mut App) {
         // The touch layout uses native browser buttons and the same actions.
-        if app.world().contains_resource::<super::mobile::TouchInput>() {
+        if super::mobile::uses_touch(app) {
             app.add_systems(
                 Update,
                 (
